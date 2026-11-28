@@ -8,24 +8,41 @@ Standalone C++ mod for Kingdom Hearts III, including KH0.2 integration. Builds
 - Windows x64, Visual Studio 2022 with MSVC 14.38, and a Windows SDK.
 - CMake 3.22 or newer, Ninja, Git, Python 3.11 or newer, and Rust/Cargo.
 - Access to the UE4SS fork pinned in `CMakeLists.txt`.
-- A licensed UEPseudo Git checkout containing the submodule commit pinned by UE4SS.
+- A licensed checkout of the official Re-UE4SS/UEPseudo repository containing the
+  exact commit pinned by KH3Runtime.
 - Matching licensed UE4.17 `Engine/Source/Runtime/Core` headers for the file adapter.
 
 Pillow and Java/JPEXS are needed only for UI resource authoring.
 
 ## Set up
 
-Copy `.env.example` to `.env` and set:
+1. Link your Epic Games and GitHub accounts, then accept the invitation to the
+   EpicGames GitHub organization. Sign in to GitHub with that linked account.
+   [Epic source access](https://www.unrealengine.com/ue-on-github) ·
+   [UE4SS source setup](https://docs.ue4ss.com/#build-instructions)
+2. Clone official UEPseudo into its own folder. This example assumes
+   `D:/src` already exists.
+
+   ```powershell
+   git clone https://github.com/Re-UE4SS/UEPseudo.git D:/src/UEPseudo
+   git -C D:/src/UEPseudo checkout --detach d09b7218bfe7392adeffb500fdeee0b42ca1cd27
+   ```
+
+   If GitHub shows “repository not found,” verify account linking, acceptance
+   of the EpicGames invitation, and the account Git uses to authenticate.
+   [Official UEPseudo repository](https://github.com/Re-UE4SS/UEPseudo)
+
+Copy `.env.example` to `.env` and set the local paths.
 
 ```dotenv
 KH3_DIR="path/to/your/EGS/KH3/runtime"
 KH3AP_UE417_CORE_ROOT="path/to/licensed/Engine/Source/Runtime/Core"
-KH3AP_UEPSEUDO_SOURCE="path/to/licensed/UEPseudo"
+KH3AP_UEPSEUDO_SOURCE="D:/src/UEPseudo"
 ```
 
 `KH3_DIR` is needed only for installation. Environment variables override `.env`;
 `KH3_ENV_FILE` selects an alternate file. Keep local settings and dependencies out
-of Git. Fetch the pinned UE4SS sources and check the toolchain:
+of Git. Fetch the pinned sources and check the toolchain.
 
 ```powershell
 .\scripts\setup.ps1
@@ -33,13 +50,15 @@ of Git. Fetch the pinned UE4SS sources and check the toolchain:
 ```
 
 `KH3AP_UEPSEUDO_SOURCE` must point to a Git checkout outside `vendor/ue4ss-goa`.
-Setup initializes the Unreal submodule from that checkout at the pinned commit;
-uncommitted source edits are not copied. `-UePseudoSource` overrides the setting
-for setup and release builds. Setup fails if the required commit is unavailable.
+Setup populates `vendor/ue4ss-goa/deps/first/Unreal` at the exact UEPseudo commit
+in KH3Runtime's `CMakeLists.txt`. It also prepares the other submodules at the
+revisions recorded by UE4SS. Use `scripts/setup.ps1` to update an existing build
+checkout. Git reports `deps/first/Unreal` as modified in the UE4SS checkout
+because KH3Runtime verifies a separate UEPseudo commit. `-UePseudoSource`
+overrides the setting for setup and release builds.
 
-UEPseudo requires the applicable Epic Games source license and repository access.
-See the upstream [build instructions](https://docs.ue4ss.com/#build-instructions)
-and [licensing terms](https://docs.ue4ss.com/dev/contributing.html#uepseudo-code-licensing).
+UEPseudo source is governed by Epic's licensing terms.
+[UEPseudo licensing](https://docs.ue4ss.com/dev/contributing.html#uepseudo-code-licensing)
 
 ## Build and test
 
@@ -53,7 +72,8 @@ Run from this repository root:
 
 Outputs are `build/KH3APProbeCpp/main.dll` and
 `build-diagnostics/KH3APProbeCpp/main.dll`; use `-BuildDir` to override. Each build
-validates dependencies and records DLL identity and build mode in adjacent metadata.
+verifies the UE4SS and UEPseudo commits and records them alongside the DLL hash
+and build mode.
 Player builds exclude diagnostics and agent automation.
 
 For focused tests, use `-Suite services` or `-Suite policies`. Policy tests need

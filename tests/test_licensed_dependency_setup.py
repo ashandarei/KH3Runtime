@@ -34,8 +34,8 @@ class LicensedDependencySetup(unittest.TestCase):
         self.git(self.source, "init", "-q")
         (self.source / "header.hpp").write_text("reviewed fixture")
         self.pin = self.commit(self.source)
-        (self.source / "header.hpp").write_text("newer unreviewed fixture")
-        self.commit(self.source)
+        (self.source / "header.hpp").write_text("former UE4SS gitlink fixture")
+        self.old_gitlink = self.commit(self.source)
         (self.source / "header.hpp").write_text("uncommitted fixture")
         self.vendor = self.root / "vendor/ue4ss-goa"
         self.vendor.mkdir(parents=True)
@@ -46,13 +46,14 @@ class LicensedDependencySetup(unittest.TestCase):
             '\turl = https://invalid.example/must-never-be-fetched.git\n')
         self.git(self.vendor, "add", ".gitmodules")
         self.git(self.vendor, "update-index", "--add", "--cacheinfo",
-                 f"160000,{self.pin},deps/first/Unreal")
+                 f"160000,{self.old_gitlink},deps/first/Unreal")
         self.git(self.vendor, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
                  "commit", "-qm", "fixture")
         revision = self.git(self.vendor, "rev-parse", "HEAD")
         (self.root / "CMakeLists.txt").write_text(
             'set(KH3AP_PINNED_UE4SS_REPOSITORY "https://github.com/fixture/unused.git")\n'
-            f'set(KH3AP_PINNED_UE4SS_COMMIT "{revision}")\n')
+            f'set(KH3AP_PINNED_UE4SS_COMMIT "{revision}")\n'
+            f'set(KH3AP_PINNED_UEPSEUDO_COMMIT "{self.pin}")\n')
 
     def setup(self, *args):
         env = os.environ.copy()
@@ -64,13 +65,15 @@ class LicensedDependencySetup(unittest.TestCase):
                                *map(str, args)], env=env, text=True, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, timeout=45)
 
-    def test_local_source_preserves_pin_without_public_fetch_or_tracked_changes(self):
+    def test_local_source_populates_official_pin_without_rewriting_ue4ss(self):
         result = self.setup("-UePseudoSource", self.source)
         self.assertEqual(result.returncode, 0, result.stdout)
         dest = self.vendor / "deps/first/Unreal"
         self.assertEqual(self.git(dest, "rev-parse", "HEAD"), self.pin)
         self.assertEqual((dest / "header.hpp").read_text(), "reviewed fixture")
-        self.assertEqual(self.git(self.vendor, "status", "--porcelain"), "")
+        self.assertEqual(self.git(self.vendor, "diff", "--cached"), "")
+        self.assertEqual(self.git(self.vendor, "status", "--porcelain").strip(), "M deps/first/Unreal")
+        self.assertIn(self.old_gitlink, self.git(self.vendor, "ls-tree", "HEAD", "--", "deps/first/Unreal"))
         self.assertNotIn("invalid.example", self.git(dest, "remote", "get-url", "origin"))
         second = self.setup("-UePseudoSource", self.source)
         self.assertEqual(second.returncode, 0, second.stdout)
@@ -79,6 +82,14 @@ class LicensedDependencySetup(unittest.TestCase):
         self.assertNotEqual(dirty.returncode, 0)
         self.assertIn("Preserve local changes", dirty.stdout)
         self.assertEqual((dest / "header.hpp").read_text(), "keep my work")
+
+    def test_clean_existing_checkout_switches_to_the_official_pin(self):
+        dest = self.vendor / "deps/first/Unreal"
+        self.git(self.vendor, "clone", str(self.source), str(dest))
+        self.assertEqual(self.git(dest, "rev-parse", "HEAD"), self.old_gitlink)
+        result = self.setup("-UePseudoSource", self.source)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.git(dest, "rev-parse", "HEAD"), self.pin)
 
     def test_missing_source_or_commit_fails_without_public_fallback(self):
         missing = self.setup()
