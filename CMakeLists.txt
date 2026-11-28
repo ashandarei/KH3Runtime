@@ -4,6 +4,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/cmake/write-if-different.cmake")
 
 set(KH3AP_PINNED_UE4SS_REPOSITORY "https://github.com/ashandarei/ue4ss-goa.git")
 set(KH3AP_PINNED_UE4SS_COMMIT "06dd053d3e537ec2b477ee76337661b15642d012")
+set(KH3AP_PINNED_UEPSEUDO_COMMIT "d09b7218bfe7392adeffb500fdeee0b42ca1cd27")
 set(KH3AP_PINNED_CORROSION_REPOSITORY "https://github.com/corrosion-rs/corrosion.git")
 set(KH3AP_PINNED_CORROSION_COMMIT "123be1e3d8170c86e121392e8bffa4def7dc3447")
 set(UE4SS_SRC "" CACHE PATH "Path to a local RE-UE4SS source checkout")
@@ -49,6 +50,7 @@ add_custom_target(kh3_verify_ue4ss
         "-DUE4SS_SRC=${UE4SS_SRC}"
         "-DKH3AP_PINNED_UE4SS_COMMIT=${KH3AP_PINNED_UE4SS_COMMIT}"
         "-DKH3AP_PINNED_UE4SS_REPOSITORY=${KH3AP_PINNED_UE4SS_REPOSITORY}"
+        "-DKH3AP_PINNED_UEPSEUDO_COMMIT=${KH3AP_PINNED_UEPSEUDO_COMMIT}"
         "-DKH3AP_ALLOW_UNPINNED_UE4SS=${KH3AP_ALLOW_UNPINNED_UE4SS}"
         "-DPROVENANCE_FILE=${PROVENANCE_FILE}"
         -P "${CMAKE_CURRENT_LIST_DIR}/cmake/verify-ue4ss.cmake"

@@ -8,6 +8,7 @@
 #include "kh3ap/core/input/runtime_controller_input.h"
 #include "kh3ap/features/story/minigames/minigame_reward_service.h"
 #include "kh3ap/core/objects/uobject_weak.h"
+#include "kh3ap/core/objects/actor_owning_world.h"
 #include "kh3ap/features/player/characters/character_profile.h"
 #include "kh3ap/features/player/player_state_ids.h"
 #include "kh3ap/features/player/player_ids.h"
@@ -191,6 +192,10 @@ namespace kh3ap
 
     bool RuntimeEnemyClearService::Impl::update_action_input(Clock::time_point now)
     {
+        if (blaster_active)
+        {
+            return update_gigas_blaster(now);
+        }
         if (!(input_controller.Get()))
         {
             return false;
@@ -232,6 +237,55 @@ namespace kh3ap
             release_at = now + enemy_clear_button_hold_duration;
             return true;
         }
+        if (observing_talk && interaction_actor.empty())
+        {
+            if (auto* actor = active_talk_actor(sora.Get()))
+            {
+                interaction_actor = actor->GetPathName();
+            }
+        }
+        if (observing_airstep)
+        {
+            auto* pawn = sora.Get();
+            auto* controller = input_controller.Get();
+            const bool same_context = is_uobject_valid_fast(pawn) && controlled_combat_pawn() == pawn &&
+                                      actor_world(pawn) == world.Get() &&
+                                      try_read_reflected_object_property_value(pawn, L"Controller") == controller;
+            if (!same_context)
+            {
+                release_at = now;
+            }
+            else if (!interaction_dispatched && now < release_at &&
+                     integer(pawn, L"GetStateID") == player_state_ids::shooter_mode)
+            {
+                auto* spot = try_read_reflected_object_property_value(
+                    controller, L"m_pAthleticFlowStartPointDispComponent");
+                if (is_uobject_valid_fast(spot))
+                {
+                    Call owner_call(spot, L"GetOwner");
+                    owner_call.invoke();
+                    auto* owner = try_read_function_object_param(owner_call.function, owner_call.params.data(),
+                                                                 L"ReturnValue");
+                    if (is_uobject_valid_fast(owner) && actor_owning_world(owner) == world.Get())
+                    {
+                        interaction_actor = owner->GetPathName();
+                        if (interaction_actor == expected_airstep_actor)
+                        {
+                            position_immediate = position(pawn);
+                            runtime_controller_action_input(controller, L"guard", true);
+                            interaction_dispatched = airstep_guard_held = true;
+                            airstep_guard_until = now + std::chrono::milliseconds(75);
+                            release_at = airstep_guard_until;
+                        }
+                    }
+                }
+            }
+            if (airstep_guard_held && (!same_context || now >= airstep_guard_until))
+            {
+                runtime_controller_action_input(controller, L"guard", false);
+                airstep_guard_held = false;
+            }
+        }
         if (now < release_at)
         {
             return true;
@@ -243,6 +297,59 @@ namespace kh3ap
         finish(L"completed", command == L"open_chest" ? L"chest_interaction_dispatched"
                                                       : L"native_input_released");
         return true;
+    }
+
+    void RuntimeEnemyClearService::Impl::accept_gigas_blaster(UObject* pawn, const std::string& text)
+    {
+        auto* vehicle = current_gigas(pawn);
+        const auto duration = JsonFieldReader::int64_field(text, "duration_ms").value_or(680);
+        if (!is_uobject_valid_fast(vehicle) || integer(vehicle, L"GetHitPoint") <= 0 ||
+            duration < 120 || duration > 1600)
+        {
+            throw std::runtime_error("gigas_blaster_requires_live_mount_and_bounded_hold");
+        }
+        blaster_vehicle = vehicle;
+        press_action(try_read_reflected_object_property_value(pawn, L"Controller"), L"right_trigger");
+        release_at = Clock::now() + std::chrono::milliseconds(duration);
+        blaster_active = true;
+        waiting = true;
+    }
+
+    bool RuntimeEnemyClearService::Impl::update_gigas_blaster(Clock::time_point now)
+    {
+        auto* pawn = sora.Get();
+        auto* controller = input_controller.Get();
+        auto* vehicle = blaster_vehicle.Get();
+        const bool valid = is_uobject_valid_fast(pawn) && is_uobject_valid_fast(controller) &&
+                           is_uobject_valid_fast(vehicle) && actor_world(pawn) == world.Get() &&
+                           try_read_reflected_object_property_value(pawn, L"Controller") == controller &&
+                           current_gigas(pawn) == vehicle && gameplay(pawn);
+        if (!valid || unix_ms() >= expires)
+        {
+            finish(L"completed", L"gigas_blaster_boundary");
+            return true;
+        }
+        if (now >= release_at)
+        {
+            finish(L"completed", L"gigas_blaster_released");
+            return true;
+        }
+        runtime_controller_gigas_trigger_input(controller, 1.0f);
+        return true;
+    }
+
+    void RuntimeEnemyClearService::Impl::release_gigas_blaster()
+    {
+        blaster_active = false;
+        blaster_vehicle = nullptr;
+        auto* controller = input_controller.Get();
+        input_controller = nullptr;
+        if (is_uobject_valid_fast(controller))
+        {
+            runtime_controller_gigas_trigger_input(controller, 0.0f);
+            runtime_controller_action_input(controller, L"right_trigger", false);
+            input_released = true;
+        }
     }
 
     void RuntimeEnemyClearService::Impl::accept_pooh_input(const std::string& text)
@@ -311,6 +418,16 @@ namespace kh3ap
     void RuntimeEnemyClearService::Impl::accept_press_action(UObject* pawn, const std::string& text)
     {
         const auto action = JsonFieldReader::string_field(text, "action").value_or(L"");
+        if (auto prompt = JsonFieldReader::string_field(text, "cover_prompt"))
+        {
+            const auto enemy = JsonFieldReader::string_field(text, "cover_enemy").value_or(L"");
+            if (action != L"interact" || (*prompt != L"take_cover" && *prompt != L"cover_shot") ||
+                (*prompt == L"cover_shot" && enemy.empty()) || !inspect_cover_state(pawn, *prompt, enemy))
+            {
+                finish(L"error", L"cover_prompt_changed_before_input");
+                return;
+            }
+        }
         if (action == L"tornado_dive_window")
         {
             using character_native::Site;
@@ -340,6 +457,18 @@ namespace kh3ap
         if (duration < minimum_stick_hold_ms || duration > maximum_duration)
         {
             throw std::runtime_error("action_hold_duration_out_of_range");
+        }
+        observing_talk = action == L"interact" &&
+                         JsonFieldReader::bool_field(text, "observe_talk").value_or(false);
+        observing_airstep = action == L"right_shoulder" &&
+                            JsonFieldReader::bool_field(text, "observe_airstep").value_or(false);
+        if (observing_airstep)
+        {
+            if (JsonFieldReader::string_field(text, "expected_pawn") != pawn_name || duration > 2500)
+            {
+                throw std::runtime_error("airstep_requires_current_pawn_and_bounded_aim");
+            }
+            expected_airstep_actor = JsonFieldReader::string_field(text, "airstep_actor").value_or(L"");
         }
         report(L"accepted", L"input_checkpoint");
         press_action(try_read_reflected_object_property_value(pawn, L"Controller"), action);

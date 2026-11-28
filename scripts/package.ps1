@@ -18,13 +18,15 @@ if ($Info.schema -ne 3 -or $Info.performance_diagnostics -isnot [bool] -or
     $Info.first_party_license -ne 'MIT') {
     throw 'Release packaging requires a hash-verified MIT player build with diagnostics and automation off.'
 }
-$PinMatch = [regex]::Match((Get-Content -LiteralPath (Join-Path $ProjectRoot 'CMakeLists.txt') -Raw),
-    'set\(KH3AP_PINNED_UE4SS_COMMIT "([0-9a-f]{40})"\)')
-$RequiredProvenance = @('ue4ss_revision', 'ue4ss_dirty', 'allow_unpinned_ue4ss', 'release_eligible')
+$Cmake = Get-Content -LiteralPath (Join-Path $ProjectRoot 'CMakeLists.txt') -Raw
+$PinMatch = [regex]::Match($Cmake, 'set\(KH3AP_PINNED_UE4SS_COMMIT "([0-9a-f]{40})"\)')
+$UePseudoPinMatch = [regex]::Match($Cmake, 'set\(KH3AP_PINNED_UEPSEUDO_COMMIT "([0-9a-f]{40})"\)')
+$RequiredProvenance = @('ue4ss_revision', 'uepseudo_revision', 'ue4ss_dirty', 'allow_unpinned_ue4ss', 'release_eligible')
 foreach ($Name in $RequiredProvenance) {
     if (-not $Info.PSObject.Properties[$Name]) { throw 'Release packaging requires reviewed UE4SS provenance.' }
 }
 if (-not $PinMatch.Success -or $Info.ue4ss_revision -cne $PinMatch.Groups[1].Value -or
+    -not $UePseudoPinMatch.Success -or $Info.uepseudo_revision -cne $UePseudoPinMatch.Groups[1].Value -or
     $Info.ue4ss_dirty -isnot [bool] -or $Info.ue4ss_dirty -or
     $Info.allow_unpinned_ue4ss -isnot [bool] -or $Info.allow_unpinned_ue4ss -or
     $Info.release_eligible -isnot [bool] -or -not $Info.release_eligible) {

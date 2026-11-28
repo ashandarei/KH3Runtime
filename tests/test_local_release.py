@@ -47,7 +47,15 @@ param($UePseudoSource)
 $Dependency = Join-Path (Split-Path $PSScriptRoot -Parent) 'vendor/ue4ss-goa'
 New-Item -ItemType Directory -Path $Dependency -Force > $null
 git -C $Dependency init -q
-git -C $Dependency -c user.name=Fixture -c user.email=fixture@example.invalid commit -q --allow-empty -m fixture
+$Unreal = Join-Path $Dependency 'deps/first/Unreal'
+New-Item -ItemType Directory -Path $Unreal -Force > $null
+git -C $Unreal init -q
+git -C $Unreal -c user.name=Fixture -c user.email=fixture@example.invalid commit -q --allow-empty -m fixture
+git -C $Dependency config -f .gitmodules submodule.deps/first/Unreal.path deps/first/Unreal
+git -C $Dependency config -f .gitmodules submodule.deps/first/Unreal.url unused
+git -C $Dependency add .gitmodules
+git -C $Dependency update-index --add --cacheinfo ("160000," + ('3' * 40) + ",deps/first/Unreal")
+git -C $Dependency -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm fixture
 """)
         (self.root / "scripts/test.ps1").write_text("""
 param($BuildDir, $VcVarsVer, $VsDevCmd)
@@ -68,10 +76,12 @@ Copy-Item (Join-Path $Root 'fixture.toolchain.json') (Join-Path $BuildDir 'toolc
         info = {"schema": 3, "sha256": hashlib.sha256(dll).hexdigest(),
                 "runtime_inputs_sha256": hashlib.sha256(b"{}").hexdigest(),
                 "first_party_license": "MIT", "performance_diagnostics": False,
-                "automation_handlers": False, "ue4ss_revision": "1" * 40,
+                "automation_handlers": False, "ue4ss_revision": "1" * 40, "uepseudo_revision": "2" * 40,
                 "ue4ss_dirty": False, "allow_unpinned_ue4ss": False, "release_eligible": True}
         (self.root / "fixture.build.json").write_text(json.dumps(info))
-        (self.root / "CMakeLists.txt").write_text('set(KH3AP_PINNED_UE4SS_COMMIT "' + "1" * 40 + '")\n')
+        (self.root / "CMakeLists.txt").write_text(
+            'set(KH3AP_PINNED_UE4SS_COMMIT "' + "1" * 40 + '")\n'
+            'set(KH3AP_PINNED_UEPSEUDO_COMMIT "' + "2" * 40 + '")\n')
         toolchain = {"msvc": "14.38.fixture", "windows_sdk": "10.fixture", "architecture": "x64",
                      "tools": {name: {"version": "fixture", "sha256": "0" * 64} for name in
                                ("cl.exe", "link.exe", "rc.exe", "cmake.exe", "ninja.exe", "git.exe", "cargo.exe", "rustc.exe")}}
@@ -107,6 +117,7 @@ Copy-Item (Join-Path $Root 'fixture.toolchain.json') (Join-Path $BuildDir 'toolc
         with zipfile.ZipFile(archive) as package:
             report = json.loads(package.read("release-provenance.json"))
             self.assertEqual(report["source"]["commit"], self.git("rev-parse", "HEAD"))
+            self.assertEqual(["ue4ss-goa", "uepseudo"], [dep["name"] for dep in report["dependencies"]])
             self.assertEqual(report["tests"]["diagnostic_build"], "passed")
             self.assertEqual(package.read("KH3APProbeCpp/dlls/main.dll"), (self.root / "fixture.dll").read_bytes())
             self.assertNotIn(str(self.headers), json.dumps(report))

@@ -46,18 +46,20 @@ def snapshot(repo: Path, headers: Path) -> dict:
 
 
 def dependency_records(repo: Path, build: Path) -> list[dict]:
-    roots = [("ue4ss-goa", repo / "vendor/ue4ss-goa")]
+    ue4ss = repo / "vendor/ue4ss-goa"
+    roots = [("ue4ss-goa", ue4ss), ("uepseudo", ue4ss / "deps/first/Unreal")]
     roots.extend((path.name, path) for path in sorted((build / "_deps").glob("*-src")))
     records = []
     for name, path in roots:
         if not (path / ".git").exists():
             continue
-        changes = subprocess.check_output(["git", "-C", str(path), "diff", "--binary", "HEAD"])
+        selected_paths = ("--", ".", ":(exclude)deps/first/Unreal") if name == "ue4ss-goa" else ()
+        changes = subprocess.check_output(["git", "-C", str(path), "diff", "--binary", "HEAD", *selected_paths])
         records.append({"name": name, "commit": git(path, "rev-parse", "HEAD"),
                         "tracked_diff_sha256": hashlib.sha256(changes).hexdigest(),
-                        "submodules": git(path, "submodule", "status", "--recursive").splitlines()})
-    if not records or records[0]["name"] != "ue4ss-goa":
-        raise ValueError("Missing UE4SS dependency checkout")
+                        "submodules": git(path, "submodule", "status", "--recursive", *selected_paths).splitlines()})
+    if [record["name"] for record in records[:2]] != ["ue4ss-goa", "uepseudo"]:
+        raise ValueError("Missing UE4SS or official UEPseudo dependency checkout")
     return records
 
 

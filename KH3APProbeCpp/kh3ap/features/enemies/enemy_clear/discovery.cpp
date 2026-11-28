@@ -4,9 +4,11 @@
 #include "kh3ap/features/enemies/enemy_clear/support.h"
 #include "kh3ap/features/treasure/chest_persistence_service.h"
 #include "kh3ap/core/reflection/reflection_core.h"
+#include "kh3ap/core/objects/actor_owning_world.h"
 #include "kh3ap/features/enemies/titan_arena.h"
 #include "kh3ap/features/player/player_state_ids.h"
 #include "kh3ap/bridge/utilities.h"
+#include "kh3ap/bridge/serialization/json_fields.h"
 
 #include <Unreal/UObject.hpp>
 #include <Unreal/UClass.hpp>
@@ -22,6 +24,7 @@
 #include <stdexcept>
 #include <cmath>
 #include <cstring>
+#include <cwctype>
 #include <sstream>
 #include <unordered_map>
 #include <utility>
@@ -32,6 +35,24 @@ namespace kh3ap
     namespace
     {
         constexpr auto max_spawn_point_results = 128;
+        constexpr uint8_t talk_reactor_command = 2; // ETresReactorCommandID::TRES_RCID_TALK
+
+        auto door_vector(RC::Unreal::UObject* object, const wchar_t* function)
+            -> std::array<float, 3>
+        {
+            enemy_clear_detail::Call query(object, function);
+            auto* result = query.field(L"ReturnValue");
+            std::array<float, 3> value{};
+            if (result->GetClass().GetName() != L"StructProperty" ||
+                result->GetElementSize() != sizeof(value))
+            {
+                throw std::runtime_error("door_vector_layout");
+            }
+            query.invoke();
+            std::memcpy(value.data(), result->ContainerPtrToValuePtr<void>(query.params.data()),
+                        sizeof(value));
+            return value;
+        }
     }
 
     using namespace RC::Unreal;
@@ -82,6 +103,7 @@ namespace kh3ap
         for (const auto& [class_name, kind] :
              std::array{std::pair{L"/Script/TresGame.TresTreasureBox", L"chest"},
                         std::pair{L"/Script/TresGame.TresVehiclePawnSpecialShip", L"ship"},
+                        std::pair{L"/Script/TresGame.TresVehiclePawnGigas", L"gigas"},
                         std::pair{L"/Script/TresGame.TresGimmickActor", L"ingredient_gimmick"},
                         std::pair{L"/Script/TresGame.TresMapJumpTriggerBox", L"map_trigger"},
                         std::pair{L"/Script/TresGame.TresMapJumpDirectionalTriggerBox",
@@ -116,7 +138,8 @@ namespace kh3ap
                 }
             }
         }
-        // Inspect current-world prize actors without collecting or moving them.
+        // Classify the loaded actors in the pawn's world without altering them.
+        const bool in_garden = world_name == L"/Game/Maps/GardenOfAssemblage/umap/GoA_01.GoA_01";
         auto* actor_class =
             UObjectGlobals::StaticFindObject<UClass*>(nullptr, nullptr, L"/Script/Engine.Actor");
         for (auto* actor : actors_of_class(pawn, actor_class))
@@ -127,13 +150,14 @@ namespace kh3ap
             }
             const auto name = actor->GetClassPrivate()->GetName();
             const auto path = actor->GetPathName();
+            const bool garden_portal = in_garden && name == L"Portal_Base_C";
             const bool titan_obstacle =
                 std::any_of(std::begin(titan_arena_obstacles), std::end(titan_arena_obstacles),
                             [&](auto expected)
                             {
                                 return path == expected;
                             });
-            if (!titan_obstacle && (name.find(L"Prize") == std::wstring::npos ||
+            if (!garden_portal && !titan_obstacle && (name.find(L"Prize") == std::wstring::npos ||
                                     name.find(L"Gimmick") != std::wstring::npos))
             {
                 continue;
@@ -152,8 +176,8 @@ namespace kh3ap
             {
                 distance += std::pow(pos[i] - position_before[i], 2.0);
             }
-            entries.push_back(
-                {actor, titan_obstacle ? L"titan_obstacle" : L"prize", pos, std::sqrt(distance)});
+            const auto kind = garden_portal ? L"garden_portal" : titan_obstacle ? L"titan_obstacle" : L"prize";
+            entries.push_back({actor, kind, pos, std::sqrt(distance)});
             if (entries.size() > max_inspected_scene_objects)
             {
                 throw std::runtime_error("scene_object_limit_exceeded");
@@ -184,6 +208,43 @@ namespace kh3ap
                 << ",\"collision_enabled\":" << boolean(e.actor, L"GetActorEnableCollision")
                 << ",\"distance\":" << e.distance << ",\"position\":";
             json_position(out, e.pos);
+            if (e.kind == L"garden_portal")
+            {
+                auto* reactor = try_read_reflected_object_property_value(e.actor, L"TresReactor");
+                out << ",\"story_flag\":\"" << json_escape(property_name(e.actor, L"FinishedFlagName"))
+                    << "\",\"locked_key\":\"" << json_escape(property_name(e.actor, L"LockedKeyItem"))
+                    << '"';
+                if (is_uobject_valid_fast(reactor))
+                {
+                    out << ",\"reactor_position\":";
+                    json_position(out, door_vector(reactor, L"K2_GetComponentLocation"));
+                    out << ",\"reactor_active\":" << property_bool(reactor, L"m_bIsGimmickActive", false);
+                }
+            }
+            if (e.kind == L"gigas")
+            {
+                out << ",\"ridden\":" << boolean(e.actor, L"IsRidden")
+                    << ",\"boarding\":" << boolean(e.actor, L"IsRideEvent")
+                    << ",\"leaving\":" << boolean(e.actor, L"IsLeaveEvent")
+                    << ",\"hp\":" << integer(e.actor, L"GetHitPoint")
+                    << ",\"max_hp\":" << integer(e.actor, L"GetMaxHitPoint");
+            }
+            if (e.kind == L"directional_map_trigger")
+            {
+                auto* collision = try_read_reflected_object_property_value(e.actor, L"CollisionComponent");
+                if (is_uobject_valid_fast(collision) &&
+                    property_bool(collision, L"bGenerateOverlapEvents", false))
+                {
+                    out << ",\"door_center\":";
+                    json_position(out, door_vector(collision, L"K2_GetComponentLocation"));
+                    out << ",\"door_forward\":";
+                    json_position(out, door_vector(e.actor, L"GetActorForwardVector"));
+                    out << ",\"door_box_forward\":";
+                    json_position(out, door_vector(collision, L"GetForwardVector"));
+                    out << ",\"door_extent\":";
+                    json_position(out, door_vector(collision, L"GetScaledBoxExtent"));
+                }
+            }
             if (e.kind == L"ingredient_gimmick")
             {
                 Call bounds(e.actor, L"GetActorBounds");
@@ -340,6 +401,15 @@ namespace kh3ap
             t.hp_before = t.hp_after = integer(actor, L"GetHitPoint");
             t.max_hp = integer(actor, L"GetMaxHitPoint");
             t.state_before = t.state_after = state;
+            if (t.max_hp >= 500)
+            {
+                auto* queue = try_read_reflected_object_property_value(actor, L"MyStateComp");
+                auto* action = try_read_reflected_object_property_value(queue, L"m_pCurrentState");
+                if (is_uobject_valid_fast(action) && is_uobject_valid_fast(action->GetClassPrivate()))
+                {
+                    t.action = action->GetClassPrivate()->GetName();
+                }
+            }
             t.team = enemy_team;
             t.location = position(actor);
             t.invincible = boolean(actor, L"IsConditionInvincible");
@@ -477,6 +547,204 @@ namespace kh3ap
         inspect_scene(pawn);
         finish(L"completed", L"scene_snapshot");
         return;
+    }
+
+    void RuntimeEnemyClearService::Impl::accept_inspect_talk(UObject* pawn, const std::string&)
+    {
+        auto* current_world = actor_owning_world(pawn);
+        if (!is_uobject_valid_fast(current_world))
+        {
+            throw std::runtime_error("talk_world_unavailable");
+        }
+        std::vector<UObject*> components;
+        UObjectGlobals::FindAllOf(L"TresReactorComponent", components);
+        const auto origin = position(pawn);
+        std::ostringstream out;
+        out << '[';
+        bool first = true;
+        for (auto* component : components)
+        {
+            if (!is_uobject_valid_fast(component) || reactor_command(component) != talk_reactor_command ||
+                !property_bool(component, L"m_bIsGimmickActive", false))
+            {
+                continue;
+            }
+            Call owner_call(component, L"GetOwner");
+            owner_call.invoke();
+            auto* owner = try_read_function_object_param(owner_call.function, owner_call.params.data(),
+                                                         L"ReturnValue");
+            if (!is_uobject_valid_fast(owner) || actor_owning_world(owner) != current_world ||
+                property_bool(owner, L"bHidden", false))
+            {
+                continue;
+            }
+            const auto actor_position = position(owner);
+            const auto center = door_vector(component, L"K2_GetComponentLocation");
+            const auto distance = std::hypot(center[0] - origin[0], center[1] - origin[1],
+                                             center[2] - origin[2]);
+            if (!std::isfinite(distance) || distance > 10000)
+            {
+                continue;
+            }
+            if (!first)
+            {
+                out << ',';
+            }
+            first = false;
+            out << "{\"kind\":\"talk\",\"actor\":\"" << json_escape(owner->GetPathName())
+                << "\",\"class\":\"" << json_escape(owner->GetClassPrivate()->GetPathName())
+                << "\",\"component\":\"" << json_escape(component->GetPathName())
+                << "\",\"distance\":" << distance << ",\"position\":";
+            json_position(out, actor_position);
+            out << ",\"center\":";
+            json_position(out, center);
+            out << '}';
+        }
+        out << ']';
+        scene_objects = out.str();
+        finish(L"completed", L"talk_snapshot");
+    }
+
+    void RuntimeEnemyClearService::Impl::accept_inspect_landmarks(UObject* pawn, const std::string& text)
+    {
+        const auto lower = [](std::wstring value)
+        {
+            std::transform(value.begin(), value.end(), value.begin(),
+                           [](wchar_t character) { return static_cast<wchar_t>(std::towlower(character)); });
+            return value;
+        };
+        const auto query = lower(JsonFieldReader::string_field(text, "query").value_or(L""));
+        if (query.size() < 3 || query.size() > 96)
+        {
+            throw std::runtime_error("landmark_query_requires_a_name_fragment");
+        }
+        using Point = std::array<float, 3>;
+        struct Landmark
+        {
+            UObject* actor;
+            std::wstring path, type;
+            Point location;
+            double distance;
+        };
+        std::vector<Landmark> matches;
+        auto* actor_class = UObjectGlobals::StaticFindObject<UClass*>(nullptr, nullptr, L"/Script/Engine.Actor");
+        for (auto* actor : actors_of_class(pawn, actor_class))
+        {
+            if (!is_uobject_valid_fast(actor) || !is_uobject_valid_fast(actor->GetClassPrivate()))
+            {
+                continue;
+            }
+            auto path = actor->GetPathName();
+            auto type = actor->GetClassPrivate()->GetName();
+            if (lower(path).find(query) == std::wstring::npos && lower(type).find(query) == std::wstring::npos)
+            {
+                continue;
+            }
+            const auto location = position(actor);
+            const auto distance = std::hypot(location[0] - position_before[0], location[1] - position_before[1],
+                                             location[2] - position_before[2]);
+            if (std::isfinite(distance))
+            {
+                matches.push_back({actor, std::move(path), std::move(type), location, distance});
+            }
+        }
+        std::sort(matches.begin(), matches.end(), [](const auto& first, const auto& second)
+        {
+            return first.distance < second.distance;
+        });
+        std::ostringstream out;
+        out << std::boolalpha << '[';
+        for (size_t index = 0; index < std::min(matches.size(), size_t{256}); ++index)
+        {
+            const auto& match = matches[index];
+            if (index)
+            {
+                out << ',';
+            }
+            out << "{\"actor\":\"" << json_escape(match.path) << "\",\"class\":\"" << json_escape(match.type)
+                << "\",\"hidden\":" << property_bool(match.actor, L"bHidden", false)
+                << ",\"collision_enabled\":" << boolean(match.actor, L"GetActorEnableCollision")
+                << ",\"distance\":" << match.distance << ",\"position\":";
+            json_position(out, match.location);
+            out << ",\"rotation\":";
+            json_position(out, rotation(match.actor));
+            out << '}';
+        }
+        out << ']';
+        scene_objects = out.str();
+        finish(L"completed", L"landmark_snapshot");
+    }
+
+    void RuntimeEnemyClearService::Impl::accept_inspect_airstep(UObject* pawn, const std::string&)
+    {
+        auto* current_world = actor_owning_world(pawn);
+        if (!is_uobject_valid_fast(current_world))
+        {
+            throw std::runtime_error("airstep_world_unavailable");
+        }
+        std::vector<UObject*> components;
+        UObjectGlobals::FindAllOf(L"TresLockonTargetComponent", components);
+        std::ostringstream out;
+        out << std::boolalpha << '[';
+        bool first = true;
+        for (auto* component : components)
+        {
+            if (!is_uobject_valid_fast(component) ||
+                !property_bool(component, L"m_bPermissionMoveFlow", false) ||
+                !property_bool(component, L"m_bIsGimmickActive", false))
+            {
+                continue;
+            }
+            Call owner_call(component, L"GetOwner");
+            owner_call.invoke();
+            auto* owner = try_read_function_object_param(owner_call.function, owner_call.params.data(),
+                                                         L"ReturnValue");
+            if (!is_uobject_valid_fast(owner) || actor_owning_world(owner) != current_world)
+            {
+                continue;
+            }
+            const auto point = door_vector(component, L"K2_GetComponentLocation");
+            const auto distance = std::hypot(point[0] - position_before[0], point[1] - position_before[1],
+                                             point[2] - position_before[2]);
+            if (!std::isfinite(distance) || distance > 6500)
+            {
+                continue;
+            }
+            if (!first)
+            {
+                out << ',';
+            }
+            first = false;
+            out << "{\"actor\":\"" << json_escape(owner->GetPathName())
+                << "\",\"component\":\"" << json_escape(component->GetPathName())
+                << "\",\"distance\":" << distance << ",\"position\":";
+            json_position(out, point);
+            out << '}';
+        }
+        out << ']';
+        scene_objects = out.str();
+        finish(L"completed", L"airstep_anchors_observed");
+    }
+
+    UObject* RuntimeEnemyClearService::Impl::active_talk_actor(UObject* pawn)
+    {
+        auto* queue = try_read_reflected_object_property_value(pawn, L"MyStateComp");
+        auto* state = try_read_reflected_object_property_value(queue, L"m_pCurrentState");
+        auto* talk_class = UObjectGlobals::StaticFindObject<UClass*>(
+            nullptr, nullptr, L"/Script/TresGame.TresPlayerState_Talk");
+        if (!is_uobject_valid_fast(state) || !is_uobject_valid_fast(talk_class) ||
+            !state->IsA(talk_class))
+        {
+            return nullptr;
+        }
+        auto* actor = try_read_reflected_object_property_value(state, L"m_pTargetActor");
+        auto* reactor = try_read_reflected_object_property_value(state, L"m_pComponent");
+        auto* reactor_class = UObjectGlobals::StaticFindObject<UClass*>(
+            nullptr, nullptr, L"/Script/TresGame.TresReactorComponent");
+        return is_uobject_valid_fast(actor) && is_uobject_valid_fast(reactor) &&
+                       is_uobject_valid_fast(reactor_class) && reactor->IsA(reactor_class) &&
+                       actor_owning_world(actor) == world.Get() &&
+                       reactor_command(reactor) == talk_reactor_command ? actor : nullptr;
     }
 
 } // namespace kh3ap

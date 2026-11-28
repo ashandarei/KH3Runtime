@@ -96,6 +96,7 @@ class ReleasePackaging(unittest.TestCase):
         self.dll = self.root / "build/KH3APProbeCpp/main.dll"
         self.dll.write_bytes(b"synthetic DLL fixture: release gate test only")
         self.info = {"schema": 3, "ue4ss_revision": "06dd053d3e537ec2b477ee76337661b15642d012",
+                     "uepseudo_revision": "d09b7218bfe7392adeffb500fdeee0b42ca1cd27",
                      "ue4ss_dirty": False, "allow_unpinned_ue4ss": False, "release_eligible": True, "first_party_license": "MIT",
                      "performance_diagnostics": False, "automation_handlers": False,
                      "sha256": hashlib.sha256(self.dll.read_bytes()).hexdigest(),
@@ -144,7 +145,7 @@ class ReleasePackaging(unittest.TestCase):
         self.assertFalse((self.root / "dist").exists())
 
     def test_unreviewed_dependency_is_rejected(self):
-        for change in ({"ue4ss_revision": "0" * 40}, {"ue4ss_dirty": True},
+        for change in ({"ue4ss_revision": "0" * 40}, {"uepseudo_revision": "0" * 40}, {"ue4ss_dirty": True},
                        {"allow_unpinned_ue4ss": True}, {"release_eligible": False},
                        {"ue4ss_dirty": "false"}, {"release_eligible": "true"}):
             with self.subTest(change=change):
@@ -170,19 +171,38 @@ class DependencyProvenance(unittest.TestCase):
             root = Path(directory)
             checkout = root / "dependency"
             checkout.mkdir()
-            def git(*args):
-                return subprocess.check_output(["git", "-C", str(checkout), *args], text=True).strip()
+            def git(*args, cwd=checkout):
+                return subprocess.check_output(["git", "-C", str(cwd), *args], text=True).strip()
+
+            def commit(cwd):
+                git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                    "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "test fixture", cwd=cwd)
+                return git("rev-parse", "HEAD", cwd=cwd)
+
             git("init", "--quiet")
+            unreal = checkout / "deps/first/Unreal"
+            unreal.mkdir(parents=True)
+            git("init", "--quiet", cwd=unreal)
+            header = unreal / "header.hpp"
+            header.write_text("official fixture\n")
+            git("add", "header.hpp", cwd=unreal)
+            official = commit(unreal)
+            header.write_text("former gitlink fixture\n")
+            git("add", "header.hpp", cwd=unreal)
+            former = commit(unreal)
+            git("checkout", "--quiet", "--detach", official, cwd=unreal)
+            git("config", "-f", ".gitmodules", "submodule.deps/first/Unreal.path", "deps/first/Unreal")
+            git("config", "-f", ".gitmodules", "submodule.deps/first/Unreal.url", "unused")
             source = checkout / "source.cpp"
             source.write_text("reviewed\n")
-            git("add", "source.cpp")
-            git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
-                "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "test fixture")
-            revision = git("rev-parse", "HEAD")
+            git("add", ".gitmodules", "source.cpp")
+            git("update-index", "--add", "--cacheinfo", f"160000,{former},deps/first/Unreal")
+            revision = commit(checkout)
             output = root / "provenance.json"
             def verify(pin=revision, research=False):
                 return subprocess.run(["cmake", f"-DUE4SS_SRC={checkout}",
                     f"-DKH3AP_PINNED_UE4SS_COMMIT={pin}",
+                    f"-DKH3AP_PINNED_UEPSEUDO_COMMIT={official}",
                     "-DKH3AP_PINNED_UE4SS_REPOSITORY=fixture",
                     f"-DKH3AP_ALLOW_UNPINNED_UE4SS={'ON' if research else 'OFF'}",
                     f"-DPROVENANCE_FILE={output}", "-P", str(ROOT / "cmake/verify-ue4ss.cmake")],
@@ -190,10 +210,20 @@ class DependencyProvenance(unittest.TestCase):
             self.assertEqual(0, verify().returncode)
             clean = json.loads(output.read_text())
             self.assertEqual(revision, clean["ue4ss_revision"])
+            self.assertEqual(official, clean["uepseudo_revision"])
             self.assertTrue(clean["release_eligible"])
             stamp = output.stat().st_mtime_ns
             self.assertEqual(0, verify().returncode)
             self.assertEqual(stamp, output.stat().st_mtime_ns)
+            git("checkout", "--quiet", "--detach", former, cwd=unreal)
+            self.assertIn("Expected official UEPseudo revision", verify().stderr)
+            git("checkout", "--quiet", "--detach", official, cwd=unreal)
+            header.write_text("unreviewed source\n")
+            self.assertIn("UEPseudo checkout has local changes", verify().stderr)
+            git("restore", "header.hpp", cwd=unreal)
+            git("update-index", "--cacheinfo", f"160000,{official},deps/first/Unreal")
+            self.assertIn("ue4ss-goa has tracked local changes", verify().stderr)
+            git("restore", "--staged", "deps/first/Unreal")
             source.write_text("local edit\n")
             self.assertNotEqual(0, verify().returncode)
             self.assertEqual(0, verify(research=True).returncode)
