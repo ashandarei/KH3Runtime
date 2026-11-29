@@ -21,6 +21,8 @@ namespace kh3ap::enemy_remap_detail
 
     auto initialize_runtime_xiii_solo_phase(UObject* pawn) -> void;
     void initialize_replacement_movement_center(UObject* pawn, const RuntimeBossEntityBinding& binding);
+    void prepare_armored_xehanort_warp_points(UObject* pawn);
+    void retire_armored_xehanort_warp_points(UObject* pawn);
 
     auto install_kg_replacement_reveal_guard() -> void;
 

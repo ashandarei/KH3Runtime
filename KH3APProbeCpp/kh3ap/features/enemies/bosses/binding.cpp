@@ -1,8 +1,12 @@
 #include "kh3ap/features/enemies/bosses/binding.h"
 #include "kh3ap/features/enemies/bosses/encounter_repairs.h"
+#include "kh3ap/features/enemies/bosses/xemnas_center.h"
 #include "kh3ap/features/enemies/titan_arena.h"
 #include "kh3ap/features/enemies/level_entity_remap.h"
+#include "kh3ap/core/objects/actor_owning_world.h"
+#include "kh3ap/core/objects/asset_load_helpers.h"
 #include "kh3ap/core/reflection/reflection_core.h"
+#include <Unreal/AActor.hpp>
 #include <Unreal/FProperty.hpp>
 #include <Unreal/Property/FStructProperty.hpp>
 #include <Unreal/UClass.hpp>
@@ -53,6 +57,68 @@ namespace kh3ap::enemy_remap_detail
     namespace
     {
         constexpr auto boss_binding_observation_log_limit = 64;
+
+        bool is_host_center_marker(UObject* marker, UObject* world)
+        {
+            return world && is_uobject_valid_fast(marker) &&
+                   is_uobject_a_fast(marker, AActor::StaticClass()) &&
+                   marker->GetName().starts_with(L"CenterActor") &&
+                   actor_owning_world(marker) == world;
+        }
+    }
+
+    auto read_host_boss_arena_anchor(UObject* entity) -> std::optional<HostBossArenaAnchor>
+    {
+        if (!is_uobject_valid_fast(entity))
+        {
+            return std::nullopt;
+        }
+        auto* world = actor_owning_world(entity);
+        auto** user_object = data_xemnas_center_slot(entity);
+        auto* marker = user_object ? *user_object : nullptr;
+        if (!is_host_center_marker(marker, world))
+        {
+            // Some arenas place CenterActor in the enemy level without assigning user data.
+            auto* level = entity->GetOuterPrivate();
+            marker = is_uobject_valid_fast(level)
+                         ? find_loaded_runtime_asset(level->GetPathName() + L".CenterActor")
+                         : nullptr;
+            if (!is_host_center_marker(marker, world) || marker->GetOuterPrivate() != level)
+            {
+                marker = nullptr;
+            }
+        }
+
+        HostBossArenaAnchor anchor{.position = {}, .has_center_actor = marker != nullptr};
+        if (marker)
+        {
+            const auto location = static_cast<AActor*>(marker)->K2_GetActorLocation();
+            anchor.position = {static_cast<float>(location.X()), static_cast<float>(location.Y()),
+                               static_cast<float>(location.Z())};
+        }
+        else
+        {
+            auto* spawn = entity->GetPropertyByNameInChain(L"m_SpawnLocation");
+            if (!spawn || !spawn->IsA<FStructProperty>() ||
+                spawn->GetElementSize() != sizeof(anchor.position))
+            {
+                return std::nullopt;
+            }
+            auto* structure = static_cast<FStructProperty*>(spawn)->GetStruct();
+            if (!is_uobject_valid_fast(structure) || structure->GetName() != L"Vector")
+            {
+                return std::nullopt;
+            }
+            std::memcpy(anchor.position.data(), spawn->ContainerPtrToValuePtr<void>(entity),
+                        sizeof(anchor.position));
+        }
+        const bool valid = std::all_of(anchor.position.begin(), anchor.position.end(),
+                                       [](float coordinate)
+                                       {
+                                           return std::isfinite(coordinate) &&
+                                                  std::abs(coordinate) <= 10000000.f;
+                                       });
+        return valid ? std::optional{anchor} : std::nullopt;
     }
 
     [[nodiscard]] static auto resolve_loaded_boss_entity(std::wstring_view path) -> UObject*
@@ -160,7 +226,7 @@ namespace kh3ap::enemy_remap_detail
         return pawn && has_runtime_boss_replacement_class(pawn);
     }
 
-    [[nodiscard]] static auto tracked_boss_entity_class(
+    auto tracked_boss_entity_class(
             UObject* level_entity,
             std::wstring* level_entity_path)
             -> std::optional<std::wstring>

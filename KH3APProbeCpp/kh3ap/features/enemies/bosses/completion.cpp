@@ -803,6 +803,7 @@ namespace kh3ap::enemy_remap_detail
         prepare_luxord_partner_hp_gate(pawn);
         prepare_master_xehanort_action(pawn);
         prepare_runtime_xemnas_center(pawn);
+        prepare_armored_xehanort_warp_points(pawn);
 
         UFunction* const function =
                 get_frame_node(callback_context.TheStack);
@@ -906,6 +907,7 @@ namespace kh3ap::enemy_remap_detail
             }
         }
         retire_runtime_xemnas_center(pawn);
+        retire_armored_xehanort_warp_points(pawn);
         dispatch_runtime_boss_wipe_out(pawn, binding);
     }
 
@@ -961,6 +963,7 @@ namespace kh3ap::enemy_remap_detail
             const auto counts = read_runtime_boss_completion_counts(binding);
             if (!counts.synchronized || !native_boss_defeat_confirmed(counts.spawn_count, counts.kill_count_after)) continue;
             retire_runtime_xemnas_center(pawn);
+            retire_armored_xehanort_warp_points(pawn);
             dispatch_runtime_boss_wipe_out(pawn, binding);
         }
     }
