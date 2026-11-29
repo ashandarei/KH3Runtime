@@ -61,6 +61,20 @@ namespace kh3ap::character_swap
                           L"he_06_camera_ms130:PersistentLevel.ms130m";
     }
 
+    constexpr auto caribbean_high_seas = L"/Game/Levels/ca/ca_02/ca_02.ca_02";
+
+    constexpr bool is_caribbean_boarding_retry(std::wstring_view world, std::wstring_view tag)
+    {
+        return world == caribbean_high_seas &&
+               (tag == L"ca_02_Lv_Retry_06" || tag == L"TGS_ca_02_Lv_Retry_06");
+    }
+
+    constexpr bool is_below_caribbean_boarding_start(float x_offset, float y_offset, float z_offset)
+    {
+        return x_offset > -300.0f && x_offset < 300.0f &&
+               y_offset > -300.0f && y_offset < 300.0f && z_offset < -150.0f;
+    }
+
     constexpr bool is_remind_maze_exit_cinematic(std::wstring_view world, std::wstring_view matinee)
     {
         return world == L"/Game/Levels/kg_DLC/kg_05/kg_05.kg_05" &&

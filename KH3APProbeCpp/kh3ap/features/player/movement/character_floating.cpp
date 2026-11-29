@@ -2,6 +2,7 @@
 #include <polyhook2/Detour/x64Detour.hpp>
 #include "kh3ap/features/player/movement/character_floating.h"
 #include "kh3ap/features/player/characters/character_profile.h"
+#include "kh3ap/features/player/player_ids.h"
 #include "kh3ap/features/player/player_state_ids.h"
 #include "kh3ap/features/player/characters/character_swap.h"
 #include "kh3ap/features/player/characters/character_camera.h"
@@ -109,7 +110,11 @@ namespace kh3ap::character_floating
             auto* pawn = local_pawn();
             try
             {
-                if (character_swap::owns_swap_pawn(pawn) && !character_ground_slam::ready(pawn))
+                // Ground-slam support covers the attack after the dive.
+                // Kairi can also play the native grab that leads into it.
+                if (character_swap::owns_swap_pawn(pawn) &&
+                    (character_swap::owned_player_id(pawn) != player_id_value(PlayerId::Kairi) ||
+                     !character_ground_slam::ready(pawn)))
                 {
                     pawn = character_swap::return_to_sora_for_encounter(pawn);
                 }
