@@ -23,6 +23,8 @@ namespace kh3ap
         {
         }
 
+        void tick_pawns(std::chrono::steady_clock::time_point now);
+
         RuntimeColorServiceConfig config;
         RuntimeColorApplyState state{};
 
@@ -121,6 +123,7 @@ namespace kh3ap
         bool pawn_discovery_pending_{true};
         std::chrono::steady_clock::time_point pawn_retry_at_{};
         std::chrono::steady_clock::time_point alternate_context_retry_at_{};
+        std::chrono::steady_clock::time_point pawn_work_retry_at_{};
         bool weapons_dirty_{true};
         std::chrono::steady_clock::time_point weapon_retry_at_{};
         uint64_t equipment_generation_{};
