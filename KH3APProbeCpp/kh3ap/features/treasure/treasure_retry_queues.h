@@ -1,5 +1,6 @@
 #pragma once
 
+#include "kh3ap/core/events/deferred_queue_deadline.h"
 #include <Unreal/FWeakObjectPtr.hpp>
 #include <chrono>
 #include <mutex>
@@ -37,11 +38,17 @@ namespace kh3ap
             -> TreasureRetryScheduleResult;
         auto pop_due(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now())
             -> std::vector<DeferredTreasureProbe>;
+        [[nodiscard]] auto has_pending() const -> bool { return deadline_.pending(); }
+        [[nodiscard]] auto is_due(std::chrono::steady_clock::time_point now) const -> bool
+        {
+            return deadline_.due(now);
+        }
         [[nodiscard]] auto size() const -> size_t;
 
     private:
         mutable std::mutex mutex_;
         std::vector<DeferredTreasureProbe> pending_;
+        DeferredQueueDeadline deadline_;
     };
 
     // Separate instances keep each discovery route's capacity and retry policy.

@@ -370,6 +370,14 @@ namespace kh3ap
             revision = r;
         }
 
+        bool pending() const
+        {
+            return pawn.Get() && (pending_change || freeze_observer.pending() ||
+                                  player_state.rail_resolution_pending() || player_state.sliding() ||
+                                  !journal.deaths().empty() ||
+                                  observed_level_revision != character_level_revision.load(std::memory_order_acquire));
+        }
+
         bool tick()
         {
             if (!active(pawn.Get()))
@@ -470,6 +478,11 @@ namespace kh3ap
     bool Kh02ChallengeTracker::tick()
     {
         return impl->tick();
+    }
+
+    auto Kh02ChallengeTracker::pending() const -> bool
+    {
+        return impl->pending();
     }
 
     void Kh02ChallengeTracker::wardrobe(bool fully_equipped)

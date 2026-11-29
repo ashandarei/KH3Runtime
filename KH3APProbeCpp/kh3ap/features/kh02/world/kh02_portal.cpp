@@ -44,6 +44,7 @@ namespace kh3ap
         constexpr std::size_t minimum_jump_parameter_bytes = 17;
         constexpr std::size_t maximum_jump_parameter_bytes = 24;
         constexpr auto discovery_interval = std::chrono::seconds(1);
+        constexpr auto discovery_timeout = std::chrono::seconds(15);
         constexpr auto interaction_hold_duration = std::chrono::milliseconds(150);
         constexpr auto preparation_timeout = std::chrono::seconds(120);
         constexpr float notice_display_seconds = 15.0f;
@@ -129,7 +130,7 @@ namespace kh3ap
         bool provider_started{};
         FWeakObjectPtr world, portal, pending_pawn, pressed_controller;
         Clock::time_point release_at{};
-        Clock::time_point next_discovery{};
+        Clock::time_point next_discovery{}, discovery_deadline{};
         bool pending{};
         Kh02ArrivalPresentation preparation_loading;
         Kh02PortalLoading loading_screen;
@@ -203,7 +204,9 @@ namespace kh3ap
 
         auto work_pending() const -> bool
         {
-            if (reaction_notified || (pressed_controller.Get() && Clock::now() >= release_at))
+            if (reaction_notified ||
+                (discovery_deadline != Clock::time_point{} && Clock::now() >= next_discovery) ||
+                (pressed_controller.Get() && Clock::now() >= release_at))
             {
                 return true;
             }
@@ -263,6 +266,7 @@ namespace kh3ap
             auto* w = kh02_current_world();
             if (is_uobject_valid_fast(pawn) && actor_owning_world(pawn) != w)
             {
+                next_discovery = Clock::now() + discovery_interval;
                 return;
             }
             if (world.Get() != w)
@@ -283,11 +287,20 @@ namespace kh3ap
             {
                 return;
             }
-            if (is_uobject_valid_fast(portal.Get()) || !is_uobject_valid_fast(pawn) || Clock::now() < next_discovery)
+            if (is_uobject_valid_fast(portal.Get()))
+            {
+                discovery_deadline = {};
+                return;
+            }
+            if (Clock::now() < next_discovery)
             {
                 return;
             }
             next_discovery = Clock::now() + discovery_interval;
+            if (!is_uobject_valid_fast(pawn))
+            {
+                return;
+            }
             auto* portal_type = find_loaded_runtime_asset_class(
                 L"/Game/Maps/GardenOfAssemblage/uasset/Textures/Portals/Portal_Base.Portal_Base_C");
             if (!is_uobject_valid_fast(portal_type))
@@ -316,11 +329,16 @@ namespace kh3ap
                 }
                 portal = make_uobject_weak(actor);
                 bind_menu();
+                discovery_deadline = {};
             }
         }
 
         void tick(UObject* pawn, bool playable)
         {
+            if (discovery_deadline != Clock::time_point{} && Clock::now() >= discovery_deadline)
+            {
+                discovery_deadline = {};
+            }
             if (is_uobject_valid_fast(pressed_controller.Get()) && Clock::now() >= release_at)
             {
                 runtime_controller_action_input(pressed_controller.Get(), L"interact", false);
@@ -437,8 +455,18 @@ namespace kh3ap
         return impl->work_pending();
     }
 
+    void Kh02Portal::request_discovery(UObject* world)
+    {
+        if (world != impl->world.Get() || !impl->portal.Get())
+        {
+            impl->next_discovery = {};
+            impl->discovery_deadline = Clock::now() + discovery_timeout;
+        }
+    }
+
     void Kh02Portal::cancel()
     {
+        impl->discovery_deadline = {};
         impl->release_preparation_loading(impl->phase == "entering");
         impl->loading_screen.close();
         impl->pending = false;

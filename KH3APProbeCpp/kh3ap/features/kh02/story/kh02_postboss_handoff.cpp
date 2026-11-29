@@ -11,20 +11,29 @@ namespace kh3ap
     void Kh02PostBossHandoff::bind(UObject* actor)
     {
         matinee = make_uobject_weak(actor);
+        observing = true;
+        start_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
     }
 
     void Kh02PostBossHandoff::observe()
     {
-        if (auto* actor = matinee.Get(); is_uobject_valid_fast(actor))
+        if (auto* actor = matinee.Get(); observing && is_uobject_valid_fast(actor))
         {
-            state.observe_playing(flag(actor, L"bIsPlaying"));
+            const bool playing = flag(actor, L"bIsPlaying");
+            state.observe_playing(playing);
             state.observe_position(real(actor, L"InterpPosition"));
+            observing = playing || (!state.observed && std::chrono::steady_clock::now() < start_deadline);
+        }
+        else
+        {
+            observing = false;
         }
     }
 
     void Kh02PostBossHandoff::clear_for_retry()
     {
         matinee = {};
+        observing = false;
         state.clear_observation();
     }
 

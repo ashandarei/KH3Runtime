@@ -299,6 +299,13 @@ namespace kh3ap
         impl->tick(pawn, active);
     }
 
+    auto Kh02Hud::pending() const -> bool
+    {
+        return impl->ready && (!impl->world_active ||
+                              (!impl->minimap_applied && impl->active_nav != L"None") ||
+                              impl->mission_counter.dirty());
+    }
+
     void Kh02Hud::reset_world()
     {
         // Native loading replaces the UI parts as well as the host World.

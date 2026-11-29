@@ -36,6 +36,11 @@ namespace kh3ap
             return ice_slide.active;
         }
 
+        auto rail_resolution_pending() const -> bool
+        {
+            return !ice_slide.active && rail_state.Get();
+        }
+
         auto slide_centimeters() const -> double
         {
             return ice_slide.centimeters;

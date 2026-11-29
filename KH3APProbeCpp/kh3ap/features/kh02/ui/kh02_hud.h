@@ -17,6 +17,7 @@ namespace kh3ap
         bool prepare(RC::Unreal::UObject* context);
         void reset_world();
         void tick(RC::Unreal::UObject* pawn, bool active);
+        auto pending() const -> bool;
         void counter(int value, int maximum, bool visible);
         std::string snapshot() const;
 

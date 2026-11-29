@@ -5,6 +5,8 @@
 #include "kh02_world_context.h"
 #include "kh3ap/core/objects/uobject_weak.h"
 #include "kh3ap/core/input/runtime_player_control.h"
+#include "kh3ap/core/events/character_level_events.h"
+#include "kh3ap/core/events/world_context_events.h"
 #include "kh3ap/features/player/characters/character_swap.h"
 #include "kh3ap/features/kh02/transport/kh02_asset_companion.h"
 #include "kh3ap/features/kh02/story/kh02_story.h"
@@ -28,6 +30,7 @@ namespace kh3ap
     namespace
     {
         constexpr auto runtime_update_interval = std::chrono::milliseconds(100);
+        constexpr auto context_retry_window = std::chrono::seconds(2);
     }
 
     struct Kh02Runtime::Impl
@@ -53,16 +56,23 @@ namespace kh3ap
         Kh02RecoveryService recovery{{[this] { return config.gameplay_ready() && !config.game_over(); },
                                       [this](const std::string& message) { report(message); }}};
         FWeakObjectPtr observed_world;
+        uint64_t observed_context_revision{~uint64_t{0}};
+        uint64_t observed_provider_revision{~uint64_t{0}};
+        uint64_t observed_player_level{}, observed_enemy_profile{};
+        Kh02BattleLevelSettings observed_battle_settings;
         FWeakObjectPtr ready_reward_hero;
         Kh02WorldKind observed_kind{Kh02WorldKind::unavailable};
         kh02control::Identity active_provider;
         std::chrono::steady_clock::time_point next_update{}, next_recovery{};
+        std::chrono::steady_clock::time_point next_profile_retry{}, profile_retry_deadline{};
+        std::chrono::steady_clock::time_point next_context_retry{}, context_retry_deadline{};
+        bool was_gameplay_ready{}, had_frame_work{};
         std::string last_error, cleanup_error;
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
         std::string failure_story;
 #endif
-        uint64_t constructions{}, story_polls{}, frame_updates{}, preparation_ticks{}, exit_cleanups{}, portal_polls{},
-            recovery_ticks{};
+        uint64_t world_observations{}, constructions{}, story_polls{}, frame_updates{}, preparation_ticks{}, exit_cleanups{}, portal_polls{},
+            recovery_ticks{}, provider_checks{}, profile_updates{};
 
         auto ensure_story() -> Kh02Story&
         {
@@ -122,9 +132,12 @@ namespace kh3ap
                                   {"lifecycle",
                                    {{"phase", lifecycle.phase_name()},
                                     {"story_constructed", bool(story)},
+                                    {"world_observations", world_observations},
                                     {"constructions", constructions},
                                     {"story_polls", story_polls},
                                     {"frame_updates", frame_updates},
+                                    {"provider_checks", provider_checks},
+                                    {"profile_updates", profile_updates},
                                     {"preparation_ticks", preparation_ticks},
                                     {"exit_cleanups", exit_cleanups},
                                     {"portal_polls", portal_polls},
@@ -157,6 +170,8 @@ namespace kh3ap
                 observed_world = make_uobject_weak(world);
                 observed_kind = kind;
                 next_update = {};
+                profile_retry_deadline = {};
+                had_frame_work = false;
             }
             lifecycle.observe(kind, changed);
             if (lifecycle.phase() == Kh02Lifecycle::Phase::leaving)
@@ -182,21 +197,152 @@ namespace kh3ap
             }
         }
 
+        void tick_story(std::chrono::steady_clock::time_point now, bool context_changed)
+        {
+            auto& active_story = ensure_story();
+            const auto provider_revision = kh02_companion_health_revision();
+            const bool provider_changed = observed_provider_revision != provider_revision;
+            const bool frame_pending = active_story.needs_frame();
+            const bool gameplay_ready = config.gameplay_ready();
+            const bool story_due = context_changed || gameplay_ready != was_gameplay_ready ||
+                                   (had_frame_work && !frame_pending) ||
+                                   (now >= next_update && (frame_pending || active_story.needs_story_tick(observed_world.Get())));
+            const auto player_level = character_level_revision.load(std::memory_order_acquire);
+            const auto enemy_profile = active_story.enemy_profile_revision();
+            const auto battle_settings = config.battle_level_settings();
+            const bool profile_changed = context_changed || player_level != observed_player_level ||
+                                         enemy_profile != observed_enemy_profile || battle_settings != observed_battle_settings;
+            const bool profile_due = profile_changed ||
+                                     (now < profile_retry_deadline && now >= next_profile_retry);
+            was_gameplay_ready = gameplay_ready;
+            had_frame_work = frame_pending;
+            if (!provider_changed && !frame_pending && !story_due && !profile_due)
+            {
+                return;
+            }
+
+            if (provider_changed || frame_pending || story_due)
+            {
+                // Read live health before any movie/EOF or source callback.
+                // An OS process-exit notification also wakes a quiet room.
+                ++provider_checks;
+                const auto provider = kh02_companion_health();
+                observed_provider_revision = provider_revision;
+                if (!provider.ready || (active_provider.source_pid && provider.identity != active_provider))
+                {
+                    fail("kh02_provider_session_lost");
+                    return;
+                }
+                active_provider = provider.identity;
+                if (const auto reason = active_story.failure(); !reason.empty())
+                {
+                    fail(reason);
+                    return;
+                }
+            }
+            if (!frame_pending && !story_due && !profile_due)
+            {
+                return;
+            }
+            auto* pawn = config.player();
+            if (profile_due)
+            {
+                if (profile_changed)
+                {
+                    profile_retry_deadline = now + context_retry_window;
+                }
+                observed_player_level = player_level;
+                observed_battle_settings = battle_settings;
+                ++profile_updates;
+                if (active_story.tick_enemy_level(pawn))
+                {
+                    profile_retry_deadline = {};
+                }
+                next_profile_retry = now + runtime_update_interval;
+                // The native write can echo our own change through the observer.
+                observed_enemy_profile = active_story.enemy_profile_revision();
+            }
+            if (frame_pending)
+            {
+                ++frame_updates;
+                active_story.tick_frame(pawn);
+                if (const auto reason = active_story.failure(); !reason.empty())
+                {
+                    fail(reason);
+                    return;
+                }
+            }
+            if (!story_due)
+            {
+                return;
+            }
+            next_update = std::chrono::steady_clock::now() + runtime_update_interval;
+            ++story_polls;
+            active_story.tick(pawn, gameplay_ready && !config.game_over());
+            if (const auto reason = active_story.failure(); !reason.empty())
+            {
+                fail(reason);
+                return;
+            }
+            auto* ready_hero = Kh02Story::persistent_reward_context();
+            if (ready_hero && ready_reward_hero.Get() != ready_hero && config.shared_unlocks_ready)
+            {
+                config.shared_unlocks_ready();
+            }
+            ready_reward_hero = make_uobject_weak(ready_hero);
+        }
+
         void tick()
         {
-            auto* world = kh02_current_world();
-            const auto kind = kh02_world_kind(world);
-            observe_destination(world, kind);
+            const auto now = std::chrono::steady_clock::now();
+            const auto revision = world_context_revision.load(std::memory_order_acquire);
+            const bool context_changed = revision != observed_context_revision;
+            const bool portal_due = observed_kind == Kh02WorldKind::portal &&
+                                    context_retry_deadline == std::chrono::steady_clock::time_point{} &&
+                                    entry.portal_work_pending();
+            const bool preparing = lifecycle.phase() == Kh02Lifecycle::Phase::preparing;
+            const bool recovery_due = recovery.needs_tick() && now >= next_recovery;
+            const bool context_retry = now < context_retry_deadline && now >= next_context_retry;
+            const bool observe_context = context_changed || context_retry || portal_due || preparing || recovery_due;
+            bool story_context_changed = false;
+            auto kind = observed_kind;
+            UObject* world = nullptr;
+            if (observe_context)
+            {
+                observed_context_revision = revision;
+                ++world_observations;
+                world = kh02_current_world();
+                kind = kh02_world_kind(world);
+                if (kind == Kh02WorldKind::unavailable)
+                {
+                    if (context_changed)
+                    {
+                        context_retry_deadline = now + context_retry_window;
+                    }
+                    next_context_retry = now + runtime_update_interval;
+                }
+                else
+                {
+                    context_retry_deadline = {};
+                    const bool world_changed = observed_world.Get() != world;
+                    if (kind == Kh02WorldKind::portal && (context_changed || world_changed))
+                    {
+                        entry.notify_portal_context(world);
+                    }
+                    story_context_changed = context_changed || context_retry || world_changed;
+                }
+                observe_destination(world, kind);
+            }
+            // Native 0.2 save/bootstrap requests own a separate pending flag.
             entry.tick_bootstrap();
             if (lifecycle.phase() == Kh02Lifecycle::Phase::preparing && entry.failed_preparation())
             {
                 lifecycle.cancel_preparation();
                 observe_destination(world, kind);
             }
-            const auto now = std::chrono::steady_clock::now();
             if (recovery.active())
             {
-                if (recovery.needs_tick() && now >= next_recovery)
+                if (recovery_due)
                 {
                     next_recovery = now + runtime_update_interval;
                     ++recovery_ticks;
@@ -204,15 +350,14 @@ namespace kh3ap
                 }
                 return;
             }
-            if (kind == Kh02WorldKind::unavailable)
+            if (kind == Kh02WorldKind::unavailable || context_retry_deadline != std::chrono::steady_clock::time_point{})
             {
                 return;
             }
             if (kind != Kh02WorldKind::story)
             {
-                if (kind == Kh02WorldKind::portal && (entry.portal_work_pending() || now >= next_update))
+                if (kind == Kh02WorldKind::portal && (context_changed || entry.portal_work_pending()))
                 {
-                    next_update = now + runtime_update_interval;
                     ++portal_polls;
                     auto* portal_pawn = config.player();
                     auto* alternate = character_swap::current_hero();
@@ -235,56 +380,7 @@ namespace kh3ap
                 }
                 return;
             }
-            auto& active_story = ensure_story();
-            // Provider identity stays live before any movie/EOF callback.
-            const auto provider = kh02_companion_health();
-            if (!provider.ready || (active_provider.source_pid && provider.identity != active_provider))
-            {
-                fail("kh02_provider_session_lost");
-                return;
-            }
-            active_provider = provider.identity;
-            if (const auto reason = active_story.failure(); !reason.empty())
-            {
-                fail(reason);
-                return;
-            }
-            active_story.tick_enemy_level(config.player());
-            const bool frame_pending = active_story.needs_frame();
-            if (!frame_pending && now < next_update)
-            {
-                return;
-            }
-            auto* pawn = config.player();
-            if (frame_pending)
-            {
-                ++frame_updates;
-                active_story.tick_frame(pawn);
-                if (const auto reason = active_story.failure(); !reason.empty())
-                {
-                    fail(reason);
-                    return;
-                }
-            }
-            const auto after_frame = std::chrono::steady_clock::now();
-            if (after_frame < next_update)
-            {
-                return;
-            }
-            next_update = after_frame + runtime_update_interval;
-            ++story_polls;
-            active_story.tick(pawn, config.gameplay_ready() && !config.game_over());
-            if (const auto reason = active_story.failure(); !reason.empty())
-            {
-                fail(reason);
-                return;
-            }
-            auto* ready_hero = Kh02Story::persistent_reward_context();
-            if (ready_hero && ready_reward_hero.Get() != ready_hero && config.shared_unlocks_ready)
-            {
-                config.shared_unlocks_ready();
-            }
-            ready_reward_hero = make_uobject_weak(ready_hero);
+            tick_story(now, story_context_changed);
         }
     };
 

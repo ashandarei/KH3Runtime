@@ -318,7 +318,6 @@ namespace kh3ap::settings
     inline constexpr auto s_runtime_profile_log_interval = std::chrono::seconds(5);
     inline constexpr auto s_runtime_profile_slow_log_threshold = std::chrono::milliseconds(25);
     inline constexpr auto s_runtime_profile_slow_log_interval = std::chrono::seconds(1);
-    inline constexpr auto s_background_drain_interval = std::chrono::milliseconds(500);
     inline constexpr auto s_sora_controller_reacquire_interval = std::chrono::seconds(5);
     inline constexpr auto s_runtime_sora_state_sidecar_dirty_interval = std::chrono::seconds(1);
     inline constexpr auto s_runtime_sora_state_sidecar_fallback_interval = std::chrono::seconds(5);

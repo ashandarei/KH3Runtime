@@ -173,6 +173,11 @@ namespace kh3ap
         return impl->presentation_error;
     }
 
+    auto Kh02CutsceneSession::collapse_pending() const -> bool
+    {
+        return impl->collapse.needs_update();
+    }
+
     auto Kh02CutsceneSession::event_aqua_playing() const -> bool
     {
         return impl->event_aqua_scenes.playing();

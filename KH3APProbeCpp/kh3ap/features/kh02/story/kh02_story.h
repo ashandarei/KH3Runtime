@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -23,7 +24,9 @@ namespace kh3ap
         auto command(RC::Unreal::UObject* pawn, std::wstring_view action) -> std::optional<std::string>;
 #endif
         void tick(RC::Unreal::UObject* pawn, bool playable);
-        void tick_enemy_level(RC::Unreal::UObject* pawn);
+        auto needs_story_tick(RC::Unreal::UObject* world) const -> bool;
+        auto tick_enemy_level(RC::Unreal::UObject* pawn) -> bool;
+        auto enemy_profile_revision() const -> uint64_t;
         auto needs_frame() const -> bool;
         void tick_frame(RC::Unreal::UObject* pawn);
         auto prepare_entry(RC::Unreal::UObject* pawn) -> bool;

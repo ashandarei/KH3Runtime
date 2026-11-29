@@ -21,6 +21,7 @@ namespace kh3ap
         }
 
         auto needs_frame() const -> bool;
+        auto needs_update() const -> bool { return view_cleanup_pending; }
         auto snapshot() const -> nlohmann::json;
 
       private:

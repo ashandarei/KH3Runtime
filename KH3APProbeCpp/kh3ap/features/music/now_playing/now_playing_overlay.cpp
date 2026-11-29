@@ -1,5 +1,6 @@
 #include <memory>
 #include "kh3ap/features/music/now_playing/now_playing_overlay.h"
+#include "kh3ap/core/events/world_context_events.h"
 #include "kh3ap/features/music/now_playing/now_playing_movie_data.h"
 #include "kh3ap/features/music/now_playing/now_playing_gfx_lifecycle.h"
 #include "kh3ap/core/ui/embedded_movie_resource.h"
@@ -42,6 +43,7 @@ namespace kh3ap
         constexpr auto relative_call_instruction_bytes = 5;
         constexpr auto now_playing_update_interval = std::chrono::milliseconds(100);
         constexpr auto now_playing_asset_retry_interval = std::chrono::seconds(2);
+        constexpr auto now_playing_readiness_timeout = std::chrono::seconds(12);
         auto call_bool(UObject* owner, const wchar_t* name, const wchar_t* argument, bool value)
             -> void
         {
@@ -82,7 +84,13 @@ namespace kh3ap
         std::wstring displayed;
         bool shown{};
         using Clock = std::chrono::steady_clock;
-        Clock::time_point next{}, retry{};
+        std::wstring requested_title;
+        bool requested_visible{}, update_pending{};
+        uint64_t context_revision{~uint64_t{0}};
+        Clock::time_point next{}, retry{}, deadline{};
+#if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
+        uint64_t update_attempts{};
+#endif
         FWeakObjectPtr checked_member_function;
         bool native_layout_supported{}, unsupported_logged{};
 
@@ -168,7 +176,12 @@ namespace kh3ap
                 shown = false;
                 return nullptr;
             }
-            root = make_uobject_weak(current);
+            if (root.Get() != current)
+            {
+                displayed.clear();
+                shown = false;
+                root = make_uobject_weak(current);
+            }
             return current;
         }
 
@@ -314,22 +327,49 @@ namespace kh3ap
         }
         auto tick() -> void
         {
+            const auto revision = world_context_revision.load(std::memory_order_acquire);
+            const auto& title = config.title();
+            const bool visible = !title.empty() && config.visible();
+            if (revision != context_revision || title != requested_title || visible != requested_visible)
+            {
+                context_revision = revision;
+                requested_title = title;
+                requested_visible = visible;
+                update_pending = visible || shown || player.Get();
+                next = {};
+                retry = {};
+                if (update_pending)
+                {
+                    deadline = Clock::now() + now_playing_readiness_timeout;
+                }
+            }
+            if (!update_pending)
+            {
+                return;
+            }
             const auto now = Clock::now();
             if (now < next)
             {
                 return;
             }
+            if (now >= deadline)
+            {
+                update_pending = false;
+                return;
+            }
             next = now + now_playing_update_interval;
-            const auto& title = config.title();
-            const bool visible = config.visible() && !title.empty();
+#if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
+            ++update_attempts;
+#endif
             auto* movie_root = live_root();
             if (!is_uobject_valid_fast(movie_root))
             {
-                if (!visible || now < retry)
+                if (!requested_visible || unsupported_logged)
                 {
+                    update_pending = false;
                     return;
                 }
-                if (unsupported_logged)
+                if (now < retry)
                 {
                     return;
                 }
@@ -337,27 +377,25 @@ namespace kh3ap
                 call_bool(player.Get(), L"Close", L"Unload", true);
                 player = {};
                 root = {};
-                if (!open())
-                {
-                    return;
-                }
-                movie_root = root.Get();
+                open();
                 return; // Allow the movie's document constructor to initialize.
             }
             if (try_gfx_get_member_value_number(config.gfx, movie_root, L"ready") != 1.0)
             {
                 return;
             }
-            if (!title.empty() && title != displayed &&
-                try_gfx_set_member_value_string(config.gfx, movie_root, L"songTitle", title))
+            if (!requested_title.empty() && requested_title != displayed &&
+                try_gfx_set_member_value_string(config.gfx, movie_root, L"songTitle", requested_title))
             {
-                displayed = title;
+                displayed = requested_title;
             }
-            if (visible != shown &&
-                try_gfx_set_member_value_bool(config.gfx, movie_root, L"active", visible))
+            if (requested_visible != shown &&
+                try_gfx_set_member_value_bool(config.gfx, movie_root, L"active", requested_visible))
             {
-                shown = visible;
+                shown = requested_visible;
             }
+            update_pending = requested_visible != shown ||
+                             (!requested_title.empty() && requested_title != displayed);
         }
     };
     NowPlayingOverlay::NowPlayingOverlay(NowPlayingOverlayConfig config)
@@ -377,7 +415,7 @@ namespace kh3ap
         std::ostringstream out;
         out << std::boolalpha << "{\"bound\":" << is_uobject_valid_fast(root)
             << ",\"visible\":" << impl_->shown << ",\"title\":\"" << json_escape(impl_->displayed)
-            << '"';
+            << "\",\"update_attempts\":" << impl_->update_attempts;
         if (is_uobject_valid_fast(root))
         {
             for (const auto* name :

@@ -28,7 +28,6 @@
 #include <cstring>
 #include <stdexcept>
 #include <vector>
-#include <chrono>
 #include <limits>
 #include <iterator>
 
@@ -40,7 +39,6 @@ namespace kh3ap
     {
         constexpr size_t enemy_capture_limit = 256;
         constexpr size_t health_change_history_limit = 64;
-        constexpr auto hero_profile_check_interval = std::chrono::milliseconds(250);
         constexpr int sora_player_id = player_id_value(PlayerId::Sora);
         constexpr double maximum_native_stat_rate = 1'000;
         constexpr std::size_t reflected_parameter_limit_bytes = 64;
@@ -73,7 +71,6 @@ namespace kh3ap
         std::string error;
         std::function<Kh02BattleLevelSettings()> settings;
         FWeakObjectPtr profile_world;
-        FWeakObjectPtr profile_hero;
         int native_level{};
         int profile_level{};
 
@@ -85,9 +82,14 @@ namespace kh3ap
 
         std::vector<EnemyHealth> enemy_health;
         nlohmann::json health_changes = nlohmann::json::array();
-        std::chrono::steady_clock::time_point next_profile_check{};
+        uint64_t profile_revision{};
         Kh02BattleLevelObserver battle_level{
-            {this, [](void* context, int level) { static_cast<Impl*>(context)->apply(level); },
+            {this, [](void* context, int level)
+             {
+                 auto* self = static_cast<Impl*>(context);
+                 self->apply(level);
+                 ++self->profile_revision;
+             },
              [](void* context, const char* reason) { static_cast<Impl*>(context)->error = reason; }}};
 
         ~Impl()
@@ -257,34 +259,31 @@ namespace kh3ap
                 write_level(context, native_level);
             }
             profile_world = {};
-            profile_hero = {};
             native_level = 0;
             profile_level = 0;
             enemy_health.clear();
-            next_profile_check = {};
         }
 
-        void tick_hero(UObject* hero)
+        auto tick_hero(UObject* hero) -> bool
         {
-            if (!battle_level.ready() || !is_uobject_valid_fast(hero))
+            if (!battle_level.ready())
             {
-                return;
+                return true; // Preparation wakes the profile once assets exist.
+            }
+            if (!is_uobject_valid_fast(hero))
+            {
+                return false;
             }
             auto* world = actor_owning_world(hero);
             if (!is_uobject_valid_fast(world) || world != kh02_current_story_world())
             {
-                return;
-            }
-            const auto now = std::chrono::steady_clock::now();
-            if (profile_world.Get() == world && profile_hero.Get() == hero && now < next_profile_check)
-            {
-                return;
+                return false;
             }
             auto* controller = try_read_reflected_object_property_value(hero, L"Controller");
             if (!is_uobject_valid_fast(controller) ||
                 try_read_reflected_object_property_value(controller, L"Pawn") != hero)
             {
-                return;
+                return false;
             }
             if (profile_world.Get() != world)
             {
@@ -311,15 +310,14 @@ namespace kh3ap
                                                        settings ? settings() : Kh02BattleLevelSettings{}, final_boss);
             if (!target)
             {
-                return;
+                return false;
             }
             if (read_level(hero) != *target)
             {
                 write_level(hero, *target);
             }
             profile_level = *target;
-            profile_hero = make_uobject_weak(hero);
-            next_profile_check = now + hero_profile_check_interval;
+            return true;
         }
 
         bool prepare(UObject* context)
@@ -397,7 +395,11 @@ namespace kh3ap
                 {
                     apply(static_cast<int>(*next));
                 }
-                battle_level.mark_ready();
+                if (!battle_level.ready())
+                {
+                    ++profile_revision;
+                    battle_level.mark_ready();
+                }
                 tick_hero(kh02_story_player(context));
                 error.clear();
                 return true;
@@ -471,16 +473,22 @@ namespace kh3ap
         return impl->prepare(c);
     }
 
-    void Kh02EnemyStats::tick_hero(UObject* hero)
+    auto Kh02EnemyStats::tick_hero(UObject* hero) -> bool
     {
         try
         {
-            impl->tick_hero(hero);
+            return impl->tick_hero(hero);
         }
         catch (const std::exception& failure)
         {
             impl->error = failure.what();
+            return false;
         }
+    }
+
+    auto Kh02EnemyStats::profile_revision() const -> uint64_t
+    {
+        return impl->profile_revision;
     }
 
     void Kh02EnemyStats::release_hero(UObject* context)

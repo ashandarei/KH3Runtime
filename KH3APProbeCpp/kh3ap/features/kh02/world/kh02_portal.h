@@ -18,6 +18,7 @@ namespace kh3ap
         explicit Kh02Portal(std::function<bool(RC::Unreal::UObject*)> before_travel = {},
                             std::function<bool()> assets_notified = {});
         ~Kh02Portal();
+        void request_discovery(RC::Unreal::UObject* world);
         void cancel();
         void tick(RC::Unreal::UObject* pawn, bool playable);
         auto failed_preparation() const -> bool;

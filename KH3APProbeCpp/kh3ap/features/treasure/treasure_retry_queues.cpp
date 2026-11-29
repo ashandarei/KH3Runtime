@@ -19,6 +19,7 @@ namespace kh3ap
         }
         pending_.push_back(
             {std::move(weak_object), std::move(source_label), attempts, now + delay});
+        deadline_.publish(pending_);
         result.pending_count = pending_.size();
         return result;
     }
@@ -39,6 +40,7 @@ namespace kh3ap
             }
             ++entry;
         }
+        deadline_.publish(pending_);
         return due;
     }
 

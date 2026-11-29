@@ -17,6 +17,7 @@ namespace kh3ap
       public:
         void tick(RC::Unreal::UObject* pawn, bool challenge_complete);
         void clear_world();
+        auto has_pending() const -> bool { return !hero_checked; }
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
         auto snapshot(RC::Unreal::UObject* pawn, int challenge_state) const -> nlohmann::json;
 #endif

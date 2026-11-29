@@ -173,6 +173,8 @@ namespace kh3ap
         };
 
         mutable std::atomic<std::shared_ptr<const PublishedHealth>> published_health;
+        mutable std::atomic<uint64_t> health_revision{};
+        PTP_WAIT exit_wait{};
         HANDLE job{}, process{};
         HDESK desktop{};
         DWORD pid{};
@@ -196,7 +198,15 @@ namespace kh3ap
 
         void clear() noexcept
         {
+            if (exit_wait)
+            {
+                SetThreadpoolWait(exit_wait, nullptr, nullptr);
+                WaitForThreadpoolWaitCallbacks(exit_wait, TRUE);
+                CloseThreadpoolWait(exit_wait);
+                exit_wait = nullptr;
+            }
             published_health.store(nullptr);
+            health_revision.fetch_add(1, std::memory_order_release);
             control.reset();
             assets_ready.reset();
             ready = false;
@@ -275,6 +285,22 @@ namespace kh3ap
                 fail("companion_health_handle");
             }
             published_health.store(std::move(value));
+            health_revision.fetch_add(1, std::memory_order_release);
+        }
+
+        void watch_process_exit()
+        {
+            exit_wait = CreateThreadpoolWait(
+                [](PTP_CALLBACK_INSTANCE, void* context, PTP_WAIT, TP_WAIT_RESULT)
+                {
+                    static_cast<Impl*>(context)->health_revision.fetch_add(1, std::memory_order_release);
+                },
+                this, nullptr);
+            if (!exit_wait)
+            {
+                fail("companion_exit_notification");
+            }
+            SetThreadpoolWait(exit_wait, process, nullptr);
         }
 
         auto status() -> std::string
@@ -517,6 +543,7 @@ namespace kh3ap
             CloseHandle(child.hThread);
             impl->process_resumed_ms = GetTickCount64();
             impl->control = std::make_unique<kh02control::Client>();
+            impl->watch_process_exit();
             impl->publish_health();
             return impl->session();
         }
@@ -545,6 +572,11 @@ namespace kh3ap
             health->process && WaitForSingleObject(health->process, 0) == WAIT_TIMEOUT;
         session.ready = session.ready && session.running;
         return session;
+    }
+
+    auto Kh02CompanionProcess::health_revision() const -> uint64_t
+    {
+        return impl->health_revision.load(std::memory_order_acquire);
     }
 
     void Kh02CompanionProcess::wait_assets_ready(std::stop_token stopping) const

@@ -13,6 +13,7 @@ namespace kh3ap
                      std::map<int, int>& states, std::map<int, int>& counts, bool& pending_change);
 
         void tick();
+        auto pending() const -> bool { return !pending_freezes.empty(); }
 
         void reset()
         {

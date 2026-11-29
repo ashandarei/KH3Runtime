@@ -70,7 +70,8 @@ namespace kh3ap
         auto damage(WeakReference enemy, uint64_t identity, const kh02_tracking::Hit& hit, float applied_damage,
                     Clock::time_point at) -> Observation
         {
-            std::erase_if(damage_events, [identity](const Damage& previous) { return previous.identity == identity; });
+            std::erase_if(damage_events, [=](const Damage& previous)
+                          { return previous.identity == identity || at - previous.at > damage_history_retention; });
             if (!(applied_damage > 0 || hit.lethal))
             {
                 return Observation::ignored;

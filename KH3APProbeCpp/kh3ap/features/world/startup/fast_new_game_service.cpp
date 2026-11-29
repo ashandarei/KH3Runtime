@@ -23,23 +23,29 @@ namespace kh3ap {
         constexpr auto fast_new_game_retry_interval = std::chrono::seconds(1);
     }
 
-void RuntimeFastNewGameService::tick(bool initialized, bool title_active) {
-    if (!initialized || !title_active || new_game_dispatched_ || existing_saves_) return;
-    const auto now = std::chrono::steady_clock::now();
-    if (now >= next_poll_) {
-        next_poll_ = now + fast_new_game_retry_interval;
-        const auto bridge = bridge_();
-        if (bridge != last_bridge_) {
-            last_bridge_ = bridge;
-            failed_config_.clear();
-            last_evidence_.clear();
-        }
-        content_ = bridge ? read_text_file(*bridge / "fast_new_game_settings.json") : std::nullopt;
+void RuntimeFastNewGameService::refresh_settings()
+{
+    auto bridge = bridge_();
+    if (bridge != last_bridge_)
+    {
+        last_bridge_ = std::move(bridge);
+        last_evidence_.clear();
+        content_.reset();
+        settings_.reset();
     }
-    const auto& bridge = last_bridge_;
+    if (!settings_requests_.update(last_bridge_))
+    {
+        return;
+    }
+    auto changed = read_text_file(*last_bridge_ / "fast_new_game_settings.json");
+    if (changed == content_)
+    {
+        return;
+    }
+    content_ = std::move(changed);
+    settings_.reset();
     const auto& content = content_;
-    if (!bridge) return;
-    if (!content || *content == failed_config_) return;
+    if (!content) return;
     if (JsonFieldReader::int64_field(*content,"schema_version") != 1) return;
     const bool setup=JsonFieldReader::bool_field(*content,"enabled")==true;
     const bool direct=JsonFieldReader::bool_field(*content,"direct_new_game")==true;
@@ -60,9 +66,20 @@ void RuntimeFastNewGameService::tick(bool initialized, bool title_active) {
         return;
     }
     const StarterOptions options{static_cast<int>(*text),static_cast<int>(*voice),static_cast<int>(*keyboard)};
+    settings_ = Settings{options, static_cast<int>(difficulty), setup, direct};
+}
+
+void RuntimeFastNewGameService::tick(bool initialized, bool title_active) {
+    if (!initialized || !title_active || new_game_dispatched_ || existing_saves_) return;
+    refresh_settings();
+    if (!settings_) return;
+
+    const auto& bridge = last_bridge_;
+    const auto& [options, difficulty, setup, direct] = *settings_;
+    const auto now = std::chrono::steady_clock::now();
     try {
-        // File reads and object discovery stay throttled, but the startup
-        // guard runs every update so it precedes the one-frame notice enqueue.
+        // While automation is armed, the native startup guard must run before
+        // the one-frame notice enqueue.
         auto* title = title_.Get();
         if (!is_uobject_valid_fast(title)) {
         if (now < next_title_search_) return;
@@ -94,7 +111,7 @@ void RuntimeFastNewGameService::tick(bool initialized, bool title_active) {
         std::string evidence;
         bool selected=false;
         if (direct) {
-            selected=runtime_direct_new_game_tick(title,evidence,static_cast<int>(difficulty),
+            selected=runtime_direct_new_game_tick(title,evidence,difficulty,
                                                   new_game_dispatched_,movie_dismissed_);
             if (new_game_dispatched_) {
                 const auto observed = JsonFieldReader::int64_field(evidence, "difficulty")
@@ -113,7 +130,7 @@ void RuntimeFastNewGameService::tick(bool initialized, bool title_active) {
         }
     } catch (const std::exception& error) {
         // Fail closed until preferences change; leave the normal menus usable.
-        failed_config_ = *content;
+        settings_.reset();
         const std::string reason = error.what();
         write_text_file(*bridge / "fast_new_game_status.json",
             "{\"status\":\"error\",\"reason\":\"" + json_escape(std::wstring(reason.begin(),reason.end())) + "\"}");

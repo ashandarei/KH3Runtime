@@ -24,6 +24,7 @@ namespace kh3ap
         static auto prepare_journal_assets() -> bool;
         void initialize();
         void tick_bootstrap();
+        void notify_portal_context(RC::Unreal::UObject* world);
         void tick_portal(RC::Unreal::UObject* pawn, bool playable);
         void leave_portal();
         auto failed_preparation() const -> bool;

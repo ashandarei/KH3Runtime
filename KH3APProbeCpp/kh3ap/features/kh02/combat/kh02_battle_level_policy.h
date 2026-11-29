@@ -57,6 +57,7 @@ namespace kh3ap
     {
         bool enabled{true};
         int offset{};
+        auto operator==(const Kh02BattleLevelSettings&) const -> bool = default;
     };
 
     inline constexpr int kh02_aqua_battle_level = 50;

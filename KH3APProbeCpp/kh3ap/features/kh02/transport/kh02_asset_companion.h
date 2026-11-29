@@ -22,6 +22,7 @@ namespace kh3ap
     auto kh02_companion_session() -> Kh02CompanionSession;
     // Cheap health snapshot; does not enumerate windows or query the input desktop.
     auto kh02_companion_health() -> Kh02CompanionSession;
+    auto kh02_companion_health_revision() -> uint64_t;
     auto stop_kh02_companion_session(const kh02control::Identity& expected) -> bool;
     auto kh02_provider_enabled() -> bool;
     auto prepare_kh02_provider() -> bool;

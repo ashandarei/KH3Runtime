@@ -1,4 +1,6 @@
 #pragma once
+#include "kh3ap/bridge/transport/request_file_watcher.h"
+#include "kh3ap/features/world/startup/starter_options.h"
 #include <chrono>
 #include <filesystem>
 #include <functional>
@@ -13,14 +15,23 @@ public:
     void tick(bool initialized, bool title_active);
     static int dispatched_difficulty() { return dispatched_difficulty_; }
 private:
+    struct Settings
+    {
+        StarterOptions options;
+        int difficulty;
+        bool setup, direct;
+    };
+    void refresh_settings();
+
     inline static int dispatched_difficulty_{-1};
     std::function<std::optional<std::filesystem::path>()> bridge_;
-    std::chrono::steady_clock::time_point next_poll_{};
+    RequestFileWatcher settings_requests_{L"fast_new_game_settings.json"};
     std::chrono::steady_clock::time_point next_setup_{}, next_title_search_{};
     RC::Unreal::FWeakObjectPtr title_{};
     std::optional<std::string> content_;
+    std::optional<Settings> settings_;
     std::optional<std::filesystem::path> last_bridge_;
-    std::string failed_config_, last_evidence_;
+    std::string last_evidence_;
     bool new_game_dispatched_{}, movie_dismissed_{}, existing_saves_{};
 };
 }
