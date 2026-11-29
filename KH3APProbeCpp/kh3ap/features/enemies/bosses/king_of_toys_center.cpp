@@ -1,20 +1,12 @@
 #include "kh3ap/features/enemies/bosses/encounter_repairs.h"
 #include "kh3ap/features/enemies/bosses/binding.h"
 #include "kh3ap/features/enemies/bosses/master_xehanort_queries.h"
-#include "kh3ap/features/enemies/bosses/xemnas_center.h"
-#include "kh3ap/core/objects/actor_owning_world.h"
-#include "kh3ap/core/objects/asset_load_helpers.h"
 #include "kh3ap/core/platform/game_build.h"
 
 #include "kh3ap/core/reflection/reflected_function_call.h"
 
 #include <DynamicOutput/DynamicOutput.hpp>
-#include <Unreal/AActor.hpp>
-#include <Unreal/Property/FStructProperty.hpp>
 #include <Unreal/UClass.hpp>
-#include <Unreal/UScriptStruct.hpp>
-#include <algorithm>
-#include <cmath>
 #include <cstring>
 #include <Windows.h>
 
@@ -111,17 +103,6 @@ namespace kh3ap::enemy_remap_detail
             }
         }
 
-        bool is_center_marker(UObject* marker, UObject* entity)
-        {
-            if (!is_uobject_valid_fast(marker) ||
-                !is_uobject_a_fast(marker, AActor::StaticClass()) ||
-                !marker->GetName().starts_with(L"CenterActor"))
-            {
-                return false;
-            }
-            auto* world = actor_owning_world(entity);
-            return world && actor_owning_world(marker) == world;
-        }
     } // namespace
 
     void initialize_replacement_movement_center(UObject* pawn,
@@ -183,51 +164,12 @@ namespace kh3ap::enemy_remap_detail
                 return;
             }
         }
-        auto* entity = binding.level_entity;
-        auto** user_object = data_xemnas_center_slot(entity);
-        auto* marker = user_object ? *user_object : nullptr;
-        if (!is_center_marker(marker, entity))
-        {
-            // Some arenas place CenterActor in the enemy level without binding it as user data.
-            auto* level = entity->GetOuterPrivate();
-            marker = find_loaded_runtime_asset(level->GetPathName() + L".CenterActor");
-            if (!is_uobject_valid_fast(marker) || marker->GetOuterPrivate() != level ||
-                !is_center_marker(marker, entity))
-            {
-                marker = nullptr;
-            }
-        }
-        Position center{};
-        if (marker)
-        {
-            const auto location = static_cast<AActor*>(marker)->K2_GetActorLocation();
-            center = {static_cast<float>(location.X()), static_cast<float>(location.Y()),
-                      static_cast<float>(location.Z())};
-        }
-        else
-        {
-            // An unmarked encounter still supplies the original boss's world-space spawn.
-            auto* spawn = entity->GetPropertyByNameInChain(L"m_SpawnLocation");
-            if (!spawn || !spawn->IsA<FStructProperty>() ||
-                spawn->GetElementSize() != sizeof(center))
-            {
-                return;
-            }
-            auto* type = static_cast<FStructProperty*>(spawn)->GetStruct();
-            if (!is_uobject_valid_fast(type) || type->GetName() != L"Vector")
-            {
-                return;
-            }
-            std::memcpy(center.data(), spawn->ContainerPtrToValuePtr<void>(entity), sizeof(center));
-        }
-        if (!std::all_of(center.begin(), center.end(),
-                         [](float v)
-                         {
-                             return std::isfinite(v) && std::abs(v) <= 10000000.f;
-                         }))
+        const auto anchor = read_host_boss_arena_anchor(binding.level_entity);
+        if (!anchor)
         {
             return;
         }
+        const auto& center = anchor->position;
         std::memcpy(storage, center.data(), sizeof(center));
         if (path == ansem_class)
         {
@@ -236,6 +178,7 @@ namespace kh3ap::enemy_remap_detail
         Output::send<LogLevel::Normal>(
             STR("[KH3APProbeCpp] {} movement center=({},{},{}) source={} entity={}\n"),
             klass->GetName(), center[0], center[1], center[2],
-            marker ? STR("CenterActor") : STR("host_spawn"), binding.level_entity_path);
+            anchor->has_center_actor ? STR("CenterActor") : STR("host_spawn"),
+            binding.level_entity_path);
     }
 } // namespace kh3ap::enemy_remap_detail

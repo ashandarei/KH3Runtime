@@ -14,6 +14,10 @@ namespace kh3ap::enemy_remap_detail
     [[nodiscard]] auto has_runtime_boss_replacement_class(UObject* pawn)
             -> bool;
 
+    [[nodiscard]] auto tracked_boss_entity_class(UObject* entity,
+                                                 std::wstring* entity_path = nullptr)
+            -> std::optional<std::wstring>;
+
     [[nodiscard]] auto is_runtime_boss_replacement_pawn(UObject* pawn)
             -> bool;
 
@@ -34,4 +38,13 @@ namespace kh3ap::enemy_remap_detail
 
     [[nodiscard]] auto read_boss_arena_center(UObject* pawn)
             -> std::optional<std::array<float, 3>>;
+
+    struct HostBossArenaAnchor
+    {
+        std::array<float, 3> position;
+        bool has_center_actor;
+    };
+
+    [[nodiscard]] auto read_host_boss_arena_anchor(UObject* entity)
+            -> std::optional<HostBossArenaAnchor>;
 }
