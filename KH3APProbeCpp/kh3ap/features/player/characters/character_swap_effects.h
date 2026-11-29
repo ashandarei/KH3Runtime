@@ -16,6 +16,7 @@ namespace kh3ap::character_swap_effects
     void selected_class_ready(RC::Unreal::UObject* character_class);
     void notify_map_loading();
     void notify_player_started();
+    bool update_pending();
     void tick(std::chrono::steady_clock::time_point now);
     void departing(RC::Unreal::UObject* pawn);
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS

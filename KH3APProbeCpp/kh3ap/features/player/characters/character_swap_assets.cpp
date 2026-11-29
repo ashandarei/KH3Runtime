@@ -409,12 +409,17 @@ namespace kh3ap::character_swap_assets
 #endif
     }
 
+    bool update_pending()
+    {
+        return selection_pending || loading;
+    }
+
     void tick(Clock::time_point now)
     {
         try
         {
             // No world/pawn/asset discovery after completion, failure or cancellation.
-            if (!selection_pending && !loading)
+            if (!update_pending())
             {
                 return;
             }

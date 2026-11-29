@@ -36,6 +36,7 @@ namespace kh3ap::character_shotlock
     nlohmann::json snapshot(RC::Unreal::UObject* pawn);
     nlohmann::json diagnostic_scope_mode(RC::Unreal::UObject* pawn, int mode);
     bool diagnostic_race_start(RC::Unreal::UObject* pawn, int order);
+    bool diagnostic_race_pending();
     void diagnostic_race_tick(std::chrono::steady_clock::time_point now);
     void diagnostic_after_factory(RC::Unreal::UObject* pawn);
 #endif

@@ -21,6 +21,8 @@ namespace kh3ap
         void append_menu(RuntimeOptionsPageBuilder& page);
         void restore_selection(int player_id, std::function<bool(int)> persist);
         bool route(int controller, std::wstring_view key, int event, bool gamepad);
+        // Game-thread work check using only existing request and effect flags.
+        bool update_pending();
         // Returns the newly possessed pawn on the frame a handoff completes.
         RC::Unreal::UObject* tick(std::chrono::steady_clock::time_point now,
                                  const RuntimeBlockingUiState& blocking_ui);

@@ -20,6 +20,7 @@ namespace kh3ap::alternate_wall_run
                                            RC::Unreal::UObject* animation);
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
     bool diagnostic_move(RC::Unreal::UObject* pawn, float x, float y);
+    bool diagnostic_pending();
     void diagnostic_tick();
 #endif
 } // namespace kh3ap::alternate_wall_run

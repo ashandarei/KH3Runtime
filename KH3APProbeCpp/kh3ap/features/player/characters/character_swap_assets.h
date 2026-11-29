@@ -20,6 +20,7 @@ namespace kh3ap::character_swap_assets
     bool preparation_pending(int player_id);
     void notify_player_started();
     void notify_player_swap_started(RC::Unreal::UObject* outgoing_pawn);
+    bool update_pending();
     void tick(std::chrono::steady_clock::time_point now);
     void retain_return_class(RC::Unreal::UObject* sora);
     void retain_return_dependency(RC::Unreal::UObject* asset);

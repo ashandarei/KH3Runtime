@@ -511,6 +511,11 @@ namespace kh3ap::alternate_wall_run
         return true;
     }
 
+    bool diagnostic_pending()
+    {
+        return test_active;
+    }
+
     void diagnostic_tick()
     {
         if (!test_active)
