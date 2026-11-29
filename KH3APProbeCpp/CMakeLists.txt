@@ -233,6 +233,7 @@ add_library(${TARGET} SHARED
     kh3ap/features/journal/ingredient_journal_service.cpp
     kh3ap/features/journal/ingredient_journal_map_service.cpp
     kh3ap/features/story/minigames/minigame_reward_service.cpp
+    kh3ap/features/story/minigames/pooh_reward_tracker.cpp
     kh3ap/features/moogle_shop/workshop_service.cpp
     kh3ap/features/story/minigames/olympus_coliseum_completion_service.cpp
     kh3ap/features/story/world_fixes/kingdom_of_corona_qol_service.cpp

@@ -38,6 +38,7 @@ namespace kh3ap
 
         // Discovers ships from lifecycle events and paints bounded material slots per
         // call, so a ship of 300 blocks is spread over several frames.
+        [[nodiscard]] auto update_pending(std::chrono::steady_clock::time_point now) const -> bool;
         auto tick(
                 std::wstring_view seed,
                 RuntimeColorHarmonyMode mode,

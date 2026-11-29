@@ -12,6 +12,9 @@
 #include "kh3ap/core/objects/uobject_validity.h"
 #include "kh3ap/core/objects/uobject_weak.h"
 #include "kh3ap/bridge/transport/bridge_io_helpers.h"
+#if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
+#include "kh3ap/bridge/transport/request_file_watcher.h"
+#endif
 #include "kh3ap/bridge/session/command_guard.h"
 #include "kh3ap/bridge/serialization/json_fields.h"
 #include "kh3ap/bridge/utilities.h"
@@ -20,6 +23,7 @@
 #include <Unreal/UObject.hpp>
 #include <Unreal/UClass.hpp>
 #include <Unreal/FWeakObjectPtr.hpp>
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <sstream>
@@ -30,7 +34,6 @@ using namespace RC::Unreal;
 namespace kh3ap {
 namespace {
         constexpr auto space_save_selection_timeout = std::chrono::seconds(10);
-        constexpr auto space_save_diagnostic_interval = std::chrono::milliseconds(200);
 
 constexpr int32_t anchor=1902;
 constexpr wchar_t button_name[]=L"kh3apReturnToSpace";
@@ -83,7 +86,7 @@ struct RuntimeSaveSpaceService::Impl {
     FWeakObjectPtr pending_menu;
     Clock::time_point selected_at{};
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
-    Clock::time_point next_diagnostic{};
+    RequestFileWatcher diagnostic_requests{L"runtime_save_space_request.json"};
 #endif
     std::wstring source,phase=L"idle";
     explicit Impl(decltype(bridge) b):bridge(std::move(b)) {}
@@ -219,113 +222,252 @@ struct RuntimeSaveSpaceService::Impl {
         Output::send<LogLevel::Warning>(STR("[KH3APProbeCpp] SaveSpace installed={}\n"),installed);
     }
     void tick(Clock::time_point now);
+    void finish_selection(Clock::time_point now);
+#if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
+    void process_diagnostic_request();
+    std::wstring run_diagnostic_action(UObject* menu, std::wstring_view action,
+                                       const std::string& request);
+    std::wstring run_save_action(UObject* menu, std::wstring_view action,
+                                 const std::string& request);
+    std::string diagnostic_snapshot(UObject* menu, std::wstring_view id,
+                                    std::wstring_view reason) const;
+#endif
 };
-void RuntimeSaveSpaceService::Impl::tick(Clock::time_point now) {
-    if(!installed)return;
-    if(pending) {
-        auto* m=pending_menu.Get();
-        if(world()!=source||now-selected_at>space_save_selection_timeout||!valid_menu(m)) {
-            pending=false;phase=L"canceled_context_changed_or_timeout";
-        } else if(!field<uint8_t>(m,0xa1)) {
-            bool jumped=false;
-            if(pending_area>=0)jumped=Kh02Story::travel_to_visited_area(pending_area);
-            else
-            jumped=RuntimeSpaceService::return_from_closed_menu(source);
-            if(jumped){pending=false;phase=L"jump_dispatched";}
-        }
+
+void RuntimeSaveSpaceService::Impl::tick(Clock::time_point now)
+{
+    if (!installed)
+    {
+        return;
+    }
+    if (pending)
+    {
+        finish_selection(now);
     }
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
-    if(now<next_diagnostic)return;
-    next_diagnostic=now+space_save_diagnostic_interval;
-    const auto dir=bridge();if(!dir)return;
-    const auto path=*dir/L"runtime_save_space_request.json";
-    const auto text=read_text_file(path);if(!text)return;
-    const auto id=JsonFieldReader::string_field(*text,"request_id").value_or(L"");
-    const auto action=JsonFieldReader::string_field(*text,"command").value_or(L"inspect");
-    auto reason=std::wstring(runtime_command_request_failure(*text,GetCurrentProcessId(),
-        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count()));
-    auto* m=menu();
-    if(reason.empty()&&action!=L"inspect"&&JsonFieldReader::string_field(*text,"expected_world").value_or(L"")!=world())reason=L"expected_world_mismatch";
-    if(reason.empty()&&(action==L"area_next"||action==L"area_confirm"||action==L"area_back")){
-        if(!area_menu()||!Kh02Story::challenges_open())reason=L"area_select_required";
-        else {const auto* key=action==L"area_next"?L"Down":action==L"area_confirm"?L"Enter":L"Escape";
-            Kh02Story::route_challenges(0,key,0,false);Kh02Story::route_challenges(0,key,1,false);}
-    }else if(reason.empty()&&action==L"focus") {
-        auto* root=object(object(m,L"m_ASProxyUIComponent"),L"m_ASObject");
-        const auto index=custom(m)?try_gfx_get_member_value_number(gfx,custom(m),L"index"):std::nullopt;
-        if(!ready(m)||!index||!root||!try_gfx_invoke_int_arg(gfx,root,L"focusAnchor",static_cast<int32_t>(*index)))reason=L"ready_save_menu_required";
-    } else if(reason.empty()&&(action==L"save_open"||action==L"save_slot")) {
-        // Agent-only UI exercise: use the actual Save row and its list event,
-        // never the Sora-only direct-save service or a synthetic completion.
-        auto* controller=object(object(m,L"m_pUIManager"),L"m_pPlayerController");
-        auto* pawn=object(controller,L"Pawn");
-        auto* state=object(object(pawn,L"MyStateComp"),L"m_pCurrentState");
-        if(!character_swap::owns_swap_pawn(pawn)||character_swap::current_hero()!=pawn||
-            !state||state->GetClassPrivate()->GetName()!=L"TresPlayerState_SaveMenu") {
-            reason=L"owned_alternate_native_save_menu_required";
-        } else if(action==L"save_open") {
-            auto* save_row=row(m,0);
-            if(!ready(m)||!save_row||try_gfx_get_member_value_number(gfx,save_row,L"userParam")!=0||
-                try_gfx_get_member_value(gfx,save_row,L"enabled")!=L"ASType=2, ASBoolean=true") {
-                reason=L"enabled_save_row_required";
-            } else {
-                alignas(16) std::array<std::byte,0x30> event{};
-                *reinterpret_cast<int32_t*>(event.data()+0x10)=7;
-                *reinterpret_cast<int32_t*>(event.data()+0x14)=11;
-                *reinterpret_cast<int32_t*>(event.data()+0x18)=0;
-                if(!reinterpret_cast<Input>(original)(m,event.data())||!(field<uint32_t>(event.data(),0x24)&2))
-                    reason=L"native_save_row_rejected";
-            }
-        } else {
-            const auto slot=JsonFieldReader::int64_field(*text,"slot").value_or(-1);
-            auto* list=object(object(m,L"m_SaveDataList"),L"m_ASObject");
-            auto* root=object(m,L"m_SaveListRoot");
-            if(!save_slots::is_agent_test_slot(slot)||!valid_menu(m)||!field<uint8_t>(m,0xa2)||!list||!root||
-                try_gfx_get_member_value(gfx,root,L"visible")!=L"ASType=2, ASBoolean=true"||
-                try_gfx_get_member_value_number(gfx,list,L"userParam")!=7) {
-                reason=L"native_save_list_and_test_slot_required";
-            } else {
-                alignas(16) std::array<std::byte,0x30> event{};
-                *reinterpret_cast<UObject**>(event.data()+8)=list;
-                *reinterpret_cast<int32_t*>(event.data()+0x10)=7;
-                *reinterpret_cast<int32_t*>(event.data()+0x18)=7;
-                *reinterpret_cast<int32_t*>(event.data()+0x28)=static_cast<int32_t>(slot)-1;
-                if(!reinterpret_cast<Input>(original)(m,event.data())||!(field<uint32_t>(event.data(),0x24)&2))
-                    reason=L"native_save_slot_rejected";
-            }
-        }
-    } else if(reason.empty()&&action==L"cancel") {
-        if(!ready(m)||Kh02Story::challenges_open()) {
-            reason=L"ready_save_menu_required";
-        } else {
-            alignas(16) std::array<std::byte,0x30> cancel{};
-            *reinterpret_cast<int32_t*>(cancel.data()+0x10)=8;
-            reinterpret_cast<Input>(original)(m,cancel.data());
-        }
-    } else if(reason.empty()&&(action==L"select"||action==L"area_open")) {
-        if(!ready(m)||!custom(m))reason=L"ready_save_menu_required";
-        else {alignas(16) std::array<std::byte,0x30> e{};
-            *reinterpret_cast<int32_t*>(e.data()+0x10)=7;*reinterpret_cast<int32_t*>(e.data()+0x14)=anchor;
-            *reinterpret_cast<int32_t*>(e.data()+0x18)=anchor;input(m,e.data());}
-    } else if(reason.empty()&&action!=L"inspect")reason=L"unknown_command";
-    std::ostringstream out;out<<"{\"request_id\":\""<<json_escape(id)<<"\",\"process_id\":"<<GetCurrentProcessId()
-        <<",\"status\":\""<<(reason.empty()?"completed":"failed")<<"\",\"reason\":\""<<json_escape(reason)
-        <<"\",\"world\":\""<<json_escape(world())<<"\",\"phase\":\""<<json_escape(phase)
-        <<"\",\"ready\":"<<(ready(m)?"true":"false")<<",\"rows\":[";
-    bool comma=false;
-    for(int i=0;i<7;++i){auto* r=i==6?custom(m):row(m,i);if(!r)continue;
-        if(i==6){bool stock=false;for(int j=0;j<6;++j)stock|=row(m,j)==r;if(stock)continue;}
-        if(comma)out<<',';comma=true;out<<'{';bool c=false;
-        for(auto* key:{L"name",L"label",L"index",L"userParam",L"y",L"visible",L"enabled",L"selected",L"toUp",L"toDown"}) {
-            if(c)out<<',';c=true;out<<'"'<<json_escape(key)<<"\":\""<<json_escape(try_gfx_get_member_value(gfx,r,key))<<'"';}
-        out<<'}';}
-    auto* save_list=object(object(m,L"m_SaveDataList"),L"m_ASObject");
-    out<<"],\"save_list\":{\"visible\":\""<<json_escape(try_gfx_get_member_value(gfx,object(m,L"m_SaveListRoot"),L"visible"))
-       <<"\",\"user_param\":\""<<json_escape(try_gfx_get_member_value(gfx,save_list,L"userParam"))
-       <<"\",\"selected_index\":\""<<json_escape(try_gfx_get_member_value(gfx,save_list,L"selectedIndex"))<<"\"}}\n";
-    write_text_file_atomic_verified(*dir/L"runtime_save_space_result.json",out.str());try_remove_file(path);
+    process_diagnostic_request();
 #endif
 }
+
+void RuntimeSaveSpaceService::Impl::finish_selection(Clock::time_point now)
+{
+    auto* save_menu = pending_menu.Get();
+    if (world() != source || now - selected_at > space_save_selection_timeout || !valid_menu(save_menu))
+    {
+        pending = false;
+        phase = L"canceled_context_changed_or_timeout";
+        return;
+    }
+    if (field<uint8_t>(save_menu, 0xa1))
+    {
+        return;
+    }
+    const bool jumped = pending_area >= 0 ? Kh02Story::travel_to_visited_area(pending_area)
+                                          : RuntimeSpaceService::return_from_closed_menu(source);
+    if (jumped)
+    {
+        pending = false;
+        phase = L"jump_dispatched";
+    }
+}
+
+#if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
+void RuntimeSaveSpaceService::Impl::process_diagnostic_request()
+{
+    const auto directory = bridge();
+    if (!diagnostic_requests.update(directory))
+    {
+        return;
+    }
+    const auto path = *directory / L"runtime_save_space_request.json";
+    const auto request = read_text_file(path);
+    if (!request)
+    {
+        return;
+    }
+    const auto id = JsonFieldReader::string_field(*request, "request_id").value_or(L"");
+    const auto action = JsonFieldReader::string_field(*request, "command").value_or(L"inspect");
+    const auto now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count();
+    auto reason = std::wstring(runtime_command_request_failure(*request, GetCurrentProcessId(), now_ms));
+    auto* save_menu = menu();
+    if (reason.empty() && action != L"inspect")
+    {
+        if (JsonFieldReader::string_field(*request, "expected_world").value_or(L"") != world())
+        {
+            reason = L"expected_world_mismatch";
+        }
+        else
+        {
+            reason = run_diagnostic_action(save_menu, action, *request);
+        }
+    }
+    write_text_file_atomic_verified(*directory / L"runtime_save_space_result.json",
+                                   diagnostic_snapshot(save_menu, id, reason));
+    try_remove_file(path);
+}
+
+std::wstring RuntimeSaveSpaceService::Impl::run_diagnostic_action(
+    UObject* save_menu, std::wstring_view action, const std::string& request)
+{
+    if (action == L"area_next" || action == L"area_confirm" || action == L"area_back")
+    {
+        if (!area_menu() || !Kh02Story::challenges_open())
+        {
+            return L"area_select_required";
+        }
+        const auto* key = action == L"area_next" ? L"Down" : action == L"area_confirm" ? L"Enter" : L"Escape";
+        Kh02Story::route_challenges(0, key, 0, false);
+        Kh02Story::route_challenges(0, key, 1, false);
+        return {};
+    }
+    if (action == L"focus")
+    {
+        auto* root = object(object(save_menu, L"m_ASProxyUIComponent"), L"m_ASObject");
+        auto* custom_row = custom(save_menu);
+        const auto index = custom_row ? try_gfx_get_member_value_number(gfx, custom_row, L"index") : std::nullopt;
+        if (!ready(save_menu) || !index || !root ||
+            !try_gfx_invoke_int_arg(gfx, root, L"focusAnchor", static_cast<int32_t>(*index)))
+        {
+            return L"ready_save_menu_required";
+        }
+        return {};
+    }
+    if (action == L"save_open" || action == L"save_slot")
+    {
+        return run_save_action(save_menu, action, request);
+    }
+    if (action == L"cancel")
+    {
+        if (!ready(save_menu) || Kh02Story::challenges_open())
+        {
+            return L"ready_save_menu_required";
+        }
+        alignas(16) std::array<std::byte, 0x30> event{};
+        *reinterpret_cast<int32_t*>(event.data() + 0x10) = 8;
+        reinterpret_cast<Input>(original)(save_menu, event.data());
+        return {};
+    }
+    if (action == L"select" || action == L"area_open")
+    {
+        if (!ready(save_menu) || !custom(save_menu))
+        {
+            return L"ready_save_menu_required";
+        }
+        alignas(16) std::array<std::byte, 0x30> event{};
+        *reinterpret_cast<int32_t*>(event.data() + 0x10) = 7;
+        *reinterpret_cast<int32_t*>(event.data() + 0x14) = anchor;
+        *reinterpret_cast<int32_t*>(event.data() + 0x18) = anchor;
+        input(save_menu, event.data());
+        return {};
+    }
+    return L"unknown_command";
+}
+
+std::wstring RuntimeSaveSpaceService::Impl::run_save_action(
+    UObject* save_menu, std::wstring_view action, const std::string& request)
+{
+    // Exercise the actual Save row and list event under the alternate's save state.
+    auto* controller = object(object(save_menu, L"m_pUIManager"), L"m_pPlayerController");
+    auto* pawn = object(controller, L"Pawn");
+    auto* state = object(object(pawn, L"MyStateComp"), L"m_pCurrentState");
+    if (!character_swap::owns_swap_pawn(pawn) || character_swap::current_hero() != pawn ||
+        !state || state->GetClassPrivate()->GetName() != L"TresPlayerState_SaveMenu")
+    {
+        return L"owned_alternate_native_save_menu_required";
+    }
+    alignas(16) std::array<std::byte, 0x30> event{};
+    *reinterpret_cast<int32_t*>(event.data() + 0x10) = 7;
+    if (action == L"save_open")
+    {
+        auto* save_row = row(save_menu, 0);
+        if (!ready(save_menu) || !save_row || try_gfx_get_member_value_number(gfx, save_row, L"userParam") != 0 ||
+            try_gfx_get_member_value(gfx, save_row, L"enabled") != L"ASType=2, ASBoolean=true")
+        {
+            return L"enabled_save_row_required";
+        }
+        *reinterpret_cast<int32_t*>(event.data() + 0x14) = 11;
+        *reinterpret_cast<int32_t*>(event.data() + 0x18) = 0;
+        if (!reinterpret_cast<Input>(original)(save_menu, event.data()) || !(field<uint32_t>(event.data(), 0x24) & 2))
+        {
+            return L"native_save_row_rejected";
+        }
+        return {};
+    }
+    const auto slot = JsonFieldReader::int64_field(request, "slot").value_or(-1);
+    auto* list = object(object(save_menu, L"m_SaveDataList"), L"m_ASObject");
+    auto* root = object(save_menu, L"m_SaveListRoot");
+    if (!save_slots::is_agent_test_slot(slot) || !valid_menu(save_menu) || !field<uint8_t>(save_menu, 0xa2) ||
+        !list || !root || try_gfx_get_member_value(gfx, root, L"visible") != L"ASType=2, ASBoolean=true" ||
+        try_gfx_get_member_value_number(gfx, list, L"userParam") != 7)
+    {
+        return L"native_save_list_and_test_slot_required";
+    }
+    *reinterpret_cast<UObject**>(event.data() + 8) = list;
+    *reinterpret_cast<int32_t*>(event.data() + 0x18) = 7;
+    *reinterpret_cast<int32_t*>(event.data() + 0x28) = static_cast<int32_t>(slot) - 1;
+    if (!reinterpret_cast<Input>(original)(save_menu, event.data()) || !(field<uint32_t>(event.data(), 0x24) & 2))
+    {
+        return L"native_save_slot_rejected";
+    }
+    return {};
+}
+
+std::string RuntimeSaveSpaceService::Impl::diagnostic_snapshot(
+    UObject* save_menu, std::wstring_view id, std::wstring_view reason) const
+{
+    std::ostringstream out;
+    out << "{\"request_id\":\"" << json_escape(id) << "\",\"process_id\":" << GetCurrentProcessId()
+        << ",\"status\":\"" << (reason.empty() ? "completed" : "failed") << "\",\"reason\":\""
+        << json_escape(reason) << "\",\"world\":\"" << json_escape(world()) << "\",\"phase\":\""
+        << json_escape(phase) << "\",\"ready\":" << (ready(save_menu) ? "true" : "false") << ",\"rows\":[";
+
+    std::array<UObject*, 7> rows{};
+    for (int index = 0; index < 6; ++index)
+    {
+        rows[index] = row(save_menu, index);
+    }
+    auto* custom_row = custom(save_menu);
+    if (std::find(rows.begin(), rows.end(), custom_row) == rows.end())
+    {
+        rows.back() = custom_row;
+    }
+    bool wrote_row = false;
+    for (auto* menu_row : rows)
+    {
+        if (!menu_row)
+        {
+            continue;
+        }
+        if (wrote_row)
+        {
+            out << ',';
+        }
+        wrote_row = true;
+        out << '{';
+        bool wrote_field = false;
+        for (const auto* key : {L"name", L"label", L"index", L"userParam", L"y", L"visible",
+                                L"enabled", L"selected", L"toUp", L"toDown"})
+        {
+            if (wrote_field)
+            {
+                out << ',';
+            }
+            wrote_field = true;
+            out << '"' << json_escape(key) << "\":\""
+                << json_escape(try_gfx_get_member_value(gfx, menu_row, key)) << '"';
+        }
+        out << '}';
+    }
+    auto* save_root = object(save_menu, L"m_SaveListRoot");
+    auto* save_list = object(object(save_menu, L"m_SaveDataList"), L"m_ASObject");
+    out << "],\"save_list\":{\"visible\":\"" << json_escape(try_gfx_get_member_value(gfx, save_root, L"visible"))
+        << "\",\"user_param\":\"" << json_escape(try_gfx_get_member_value(gfx, save_list, L"userParam"))
+        << "\",\"selected_index\":\"" << json_escape(try_gfx_get_member_value(gfx, save_list, L"selectedIndex"))
+        << "\"}}\n";
+    return out.str();
+}
+#endif
 RuntimeSaveSpaceService::RuntimeSaveSpaceService(std::function<std::optional<std::filesystem::path>()> b):impl_(std::make_unique<Impl>(std::move(b))){}
 RuntimeSaveSpaceService::~RuntimeSaveSpaceService()=default;
 void RuntimeSaveSpaceService::install_once(){impl_->install();}

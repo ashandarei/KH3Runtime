@@ -75,6 +75,7 @@ namespace kh3ap
         impl_->pawn_generation_ = ~uint64_t{0};
         impl_->pawn_discovery_pending_ = true;
         impl_->weapons_dirty_ = true;
+        impl_->pawn_work_retry_at_ = {};
         impl_->gummi_.on_map_jump();
         impl_->link_repaints_.clear();
     }
@@ -91,6 +92,7 @@ namespace kh3ap
         // on a reused pawn, and do not require another character discovery.
         impl_->maybe_queue(character_swap::party_owner(), std::chrono::steady_clock::now());
         impl_->alternate_context_retry_at_ = {};
+        impl_->pawn_work_retry_at_ = {};
     }
 
     auto RuntimeColorService::reroll_colors() -> void
@@ -121,6 +123,7 @@ namespace kh3ap
                 // Remove the old mode's overrides before applying the new
                 // one, including parameters Coordinated deliberately skips.
                 impl_->restore_all_colored(now);
+                impl_->pawn_work_retry_at_ = {};
                 Output::send<LogLevel::Normal>(STR("[KH3APProbeCpp] Color mode changed {} -> {}\n"),
                                                color_randomization_mode_id(*previous),
                                                color_randomization_mode_id(mode));
@@ -138,35 +141,52 @@ namespace kh3ap
         if (impl_->reroll_requested_.exchange(false, std::memory_order_relaxed))
         {
             impl_->apply_reroll(now);
+            impl_->pawn_work_retry_at_ = {};
         }
         // Ahead of every Sora-based gate below: the world map and the Gummi
         // routes have no Sora at all.
-        impl_->gummi_.tick(impl_->seed_identity(), impl_->harmony_mode(), now);
-        impl_->state.prune_expired();
-        std::erase_if(impl_->mesh_dump_logged_,
+        if (impl_->gummi_.update_pending(now))
+        {
+            impl_->gummi_.tick(impl_->seed_identity(), impl_->harmony_mode(), now);
+        }
+        impl_->tick_pawns(now);
+    }
+
+    void RuntimeColorService::Impl::tick_pawns(std::chrono::steady_clock::time_point now)
+    {
+        const auto equipment_generation = color_equipment_generation.load(std::memory_order_acquire);
+        if (equipment_generation != equipment_generation_)
+        {
+            equipment_generation_ = equipment_generation;
+            weapons_dirty_ = true;
+            weapon_retry_at_ = {};
+            pawn_work_retry_at_ = {};
+        }
+        auto& pending = state.pending();
+        const bool discovery_due = color_objects::generation() != pawn_generation_ ||
+            (pawn_discovery_pending_ && now >= pawn_retry_at_);
+        const bool weapons_due = weapons_dirty_ && now >= weapon_retry_at_;
+        const bool link_due = std::any_of(link_repaints_.begin(), link_repaints_.end(),
+            [now](const auto& repaint) { return now >= repaint.due; });
+        if ((!discovery_due && !weapons_due && !link_due && pending.empty()) ||
+            now < pawn_work_retry_at_ || character_swap::handoff_pending())
+        {
+            return;
+        }
+        // Pace retries only while an actual request remains unfinished.
+        pawn_work_retry_at_ = now + Impl::apply_retry_interval;
+        state.prune_expired();
+        std::erase_if(mesh_dump_logged_,
                       [](const FWeakObjectPtr& weak)
                       {
                           return !is_uobject_valid_fast(weak.Get());
                       });
-        std::erase_if(impl_->last_attempt_at_,
+        std::erase_if(last_attempt_at_,
                       [](const auto& entry)
                       {
                           return !is_uobject_valid_fast(entry.first.Get());
                       });
-        const auto equipment_generation =
-            color_equipment_generation.load(std::memory_order_acquire);
-        if (equipment_generation != impl_->equipment_generation_)
-        {
-            impl_->equipment_generation_ = equipment_generation;
-            impl_->weapons_dirty_ = true;
-        }
-        auto& pending = impl_->state.pending();
-        if (character_swap::handoff_pending())
-        {
-            return;
-        }
-
-        auto& runtime_state = impl_->config.runtime_state;
+        auto& runtime_state = config.runtime_state;
         auto& pawn_state = runtime_state.grant_state().pawn_state();
         const auto& blocking_ui = runtime_state.ui_diagnostic_state().blocking_ui_state();
         const auto pawn_candidates =
@@ -177,32 +197,28 @@ namespace kh3ap
         UObject* reference_pawn = color_ready && pawn_state.candidate_trusted()
                                       ? pawn_state.object()
                                       : nullptr;
-        if (!color_ready && now >= impl_->alternate_context_retry_at_ &&
-            (!pending.empty() || !impl_->link_repaints_.empty() ||
-             (impl_->weapons_dirty_ && now >= impl_->weapon_retry_at_) ||
-             impl_->pawn_discovery_pending_ ||
-             color_objects::generation() != impl_->pawn_generation_) &&
+        if (!color_ready && now >= alternate_context_retry_at_ &&
             current_runtime_blocking_ui_status(blocking_ui).ready)
         {
             // Verify possession and loading/control readiness only while color work is pending.
-            impl_->alternate_context_retry_at_ = now + Impl::apply_retry_interval;
+            alternate_context_retry_at_ = now + Impl::apply_retry_interval;
             reference_pawn = character_swap::reward_context();
             color_ready = reference_pawn != nullptr;
         }
         if (reference_pawn)
         {
-            impl_->discover_pawns(reference_pawn, now);
+            discover_pawns(reference_pawn, now);
         }
         if (color_ready)
         {
-            impl_->repaint_links(now);
+            repaint_links(now);
         }
 
         if (pending.empty())
         {
             if (color_ready)
             {
-                impl_->color_equipped_weapons(now);
+                color_equipped_weapons(now);
             }
             return;
         }
@@ -213,7 +229,7 @@ namespace kh3ap
                       });
         if (pending.empty())
         {
-            impl_->last_blocked_reason_.clear();
+            last_blocked_reason_.clear();
             return;
         }
         if (!color_ready)
@@ -224,9 +240,9 @@ namespace kh3ap
             // a cutscene also prints nothing - yet they need opposite fixes.
             // Printed once per distinct reason, so a scene that blocks for
             // minutes costs one line.
-            if (s_debug_logging && safety_status.reason != impl_->last_blocked_reason_)
+            if (s_debug_logging && safety_status.reason != last_blocked_reason_)
             {
-                impl_->last_blocked_reason_ = safety_status.reason;
+                last_blocked_reason_ = safety_status.reason;
                 Output::send<LogLevel::Normal>(
                     STR("[KH3APProbeCpp] Color apply blocked reason={} details={} pending={}\n"),
                     safety_status.reason, safety_status.details,
@@ -234,31 +250,31 @@ namespace kh3ap
             }
             return;
         }
-        impl_->last_blocked_reason_.clear();
+        last_blocked_reason_.clear();
 
         std::erase_if(
             pending,
             [this, now](const RuntimeColorPendingPawn& entry)
             {
-                if (impl_->state.is_colored(entry.pawn.Get()))
+                if (state.is_colored(entry.pawn.Get()))
                 {
                     return true;
                 }
                 // Re-check map validity right before touching the pawn: a new
                 // transition may have started in the ticks since this entry was
                 // queued.
-                if (!impl_->world_is_allowed(entry.pawn.Get(), now))
+                if (!world_is_allowed(entry.pawn.Get(), now))
                 {
                     return false;
                 }
-                if (!impl_->ready_to_attempt(entry.pawn.Get(), now))
+                if (!ready_to_attempt(entry.pawn.Get(), now))
                 {
                     return false;
                 }
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
                 const auto apply_started = std::chrono::steady_clock::now();
 #endif
-                if (impl_->try_apply(entry, now))
+                if (try_apply(entry, now))
                 {
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
                     const auto applied_at = std::chrono::steady_clock::now();
@@ -269,24 +285,24 @@ namespace kh3ap
                         std::chrono::duration<double, std::milli>(applied_at - entry.queued_at)
                             .count(),
                         std::chrono::duration<double, std::milli>(applied_at -
-                                                                  impl_->world_first_seen_at_)
+                                                                  world_first_seen_at_)
                             .count(),
                         std::chrono::duration<double, std::milli>(applied_at - apply_started)
                             .count());
 #endif
-                    impl_->state.mark_colored(entry.pawn.Get());
-                    impl_->weapons_dirty_ = true;
+                    state.mark_colored(entry.pawn.Get());
+                    weapons_dirty_ = true;
                     if (character_is_link(entry.character_key))
                     {
                         log_link_readback(entry.pawn.Get(), entry.character_key,
                                           STR("after_apply"));
-                        impl_->link_repaints_.push_back({entry.pawn, entry.character_key,
+                        link_repaints_.push_back({entry.pawn, entry.character_key,
                                                          now + Impl::link_repaint_after[0], 0});
                     }
                     return true;
                 }
                 return false;
             });
-        impl_->color_equipped_weapons(now);
+        color_equipped_weapons(now);
     }
 } // namespace kh3ap

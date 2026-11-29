@@ -406,6 +406,25 @@ namespace kh3ap
 
         // Constructor/GC and native context events drive discovery. A pending
         // PostLoad/weak assignment retries only until the queued objects are ready.
+        auto discovery_due(std::chrono::steady_clock::time_point now) const -> bool
+        {
+            return color_objects::gummi_generation() != object_generation ||
+                   world_context_revision.load(std::memory_order_acquire) != context_generation ||
+                   (discovery_pending && now >= discovery_retry);
+        }
+
+        auto ship_work_pending(const Ship& ship) const -> bool
+        {
+            return ship.status == ShipStatus::Settling || ship.status == ShipStatus::Painting ||
+                   (ship.status == ShipStatus::Custom && ship.plans_seen != plans.size());
+        }
+
+        auto update_pending(std::chrono::steady_clock::time_point now) const -> bool
+        {
+            return discovery_due(now) || (active && std::any_of(ships.begin(), ships.end(),
+                [this](const Ship& ship) { return ship_work_pending(ship); }));
+        }
+
         auto refresh_objects(std::chrono::steady_clock::time_point now) -> void
         {
             const auto objects = color_objects::gummi_generation();
@@ -763,6 +782,11 @@ namespace kh3ap
         return out.str();
     }
 #endif
+
+    auto RuntimeColorGummi::update_pending(std::chrono::steady_clock::time_point now) const -> bool
+    {
+        return impl_->update_pending(now);
+    }
 
     auto RuntimeColorGummi::tick(std::wstring_view seed, RuntimeColorHarmonyMode mode,
                                  std::chrono::steady_clock::time_point now) -> void
