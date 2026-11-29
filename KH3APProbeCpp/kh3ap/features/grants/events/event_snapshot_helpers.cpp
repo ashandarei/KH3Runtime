@@ -26,7 +26,6 @@ namespace kh3ap
 {
     namespace
     {
-        constexpr auto event_snapshot_wait_log_interval = std::chrono::seconds(5);
         constexpr auto event_snapshot_log_limit = 24;
     }
 
@@ -407,28 +406,7 @@ namespace kh3ap
             DeferredEventStateResampleQueue& queue,
             EventStateSnapshotLogger snapshot_logger) -> void
     {
-        const auto now = std::chrono::steady_clock::now();
-        const auto result = queue.pop_due(now);
-        if (result.pending_count == 0)
-        {
-            return;
-        }
-
-        if (result.source_labels.empty())
-        {
-            if (queue.should_log_pending_wait(now, event_snapshot_wait_log_interval))
-            {
-                RC::Output::send<RC::LogLevel::Verbose>(
-                        STR("[KH3APProbeCpp] Deferred resample pending pending={} earliest_ms_remaining={}\n"),
-                        static_cast<uint64_t>(result.pending_count),
-                        result.earliest_ms_remaining.has_value()
-                                ? *result.earliest_ms_remaining
-                                : static_cast<int64_t>(-1));
-            }
-            return;
-        }
-
-        for (const auto& label : result.source_labels)
+        for (const auto& label : queue.pop_due())
         {
             RC::Output::send<RC::LogLevel::Verbose>(
                     STR("[KH3APProbeCpp] Deferred resample firing source={}\n"),

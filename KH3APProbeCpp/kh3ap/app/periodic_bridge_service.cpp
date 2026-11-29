@@ -48,7 +48,6 @@ namespace kh3ap
         constexpr auto manual_grant_fallback_interval = std::chrono::seconds(2);
 
         using ::kh3ap::settings::s_actor_get_location_path;
-        using ::kh3ap::settings::s_background_drain_interval;
         using ::kh3ap::settings::s_bp_get_equip_weapon_id_path;
         using ::kh3ap::settings::s_bridge_protocol_name;
         using ::kh3ap::settings::s_bridge_protocol_version;
@@ -513,34 +512,31 @@ namespace kh3ap
             }
         }
 
-        auto process_background_drain() -> void
+        auto process_due_retries(std::chrono::steady_clock::time_point now) -> void
         {
+            auto& treasure_state = config.runtime_state.treasure_state();
+            const bool treasure_state_due = treasure_state.treasure_state_retry_queue().is_due(now);
+            const bool treasure_actor_due = treasure_state.treasure_logic_actor_retry_queue().is_due(now);
+            const bool event_state_due = config.runtime_state.event_state().deferred_resample_queue().is_due(now);
+            if (!treasure_state_due && !treasure_actor_due && !event_state_due)
+            {
+                return;
+            }
+
             RuntimeConditionalProfileScope<s_enable_runtime_hot_path_profiling> profile{STR("on_update:background_drain")};
-            const bool has_treasure_state_retries =
-                    config.runtime_state.treasure_state()
-                            .treasure_state_retry_queue()
-                            .size() > 0;
-            const bool has_treasure_logic_actor_retries =
-                    config.runtime_state.treasure_state()
-                            .treasure_logic_actor_retry_queue()
-                            .size() > 0;
-            const bool has_event_state_resamples =
-                    config.runtime_state.event_state().deferred_resample_queue().size() > 0;
-            std::optional<TreasureRuntimeDeps> treasure_runtime_deps{};
-            if ((has_treasure_state_retries || has_treasure_logic_actor_retries) &&
-                config.treasure_deps)
+            if ((treasure_state_due || treasure_actor_due) && config.treasure_deps)
             {
-                treasure_runtime_deps.emplace(config.treasure_deps());
+                const auto deps = config.treasure_deps();
+                if (treasure_state_due)
+                {
+                    drain_due_open_treasure_state_retries(deps);
+                }
+                if (treasure_actor_due)
+                {
+                    drain_due_treasure_logic_actor_retries(deps);
+                }
             }
-            if (has_treasure_state_retries && treasure_runtime_deps.has_value())
-            {
-                drain_due_open_treasure_state_retries(*treasure_runtime_deps);
-            }
-            if (has_treasure_logic_actor_retries && treasure_runtime_deps.has_value())
-            {
-                drain_due_treasure_logic_actor_retries(*treasure_runtime_deps);
-            }
-            if (has_event_state_resamples && config.event_snapshot_deps)
+            if (event_state_due && config.event_snapshot_deps)
             {
                 const auto deps = config.event_snapshot_deps();
                 drain_due_deferred_event_state_resamples(deps);
@@ -677,13 +673,9 @@ namespace kh3ap
             }
             mark_phase(STR("manual_probe_poll"));
 
-            if (runtime_file_polling_ready &&
-                should_run_periodic_update(
-                        last_background_drain,
-                        now,
-                        s_background_drain_interval))
+            if (runtime_file_polling_ready)
             {
-                process_background_drain();
+                process_due_retries(now);
             }
             mark_phase(STR("background_drain"));
         }
@@ -706,7 +698,6 @@ namespace kh3ap
         uint64_t game_state_revision{};
         bool command_pending{};
         std::chrono::steady_clock::time_point next_command_retry{},next_map_retry{},next_shop_retry{},next_style_retry{};
-        std::chrono::steady_clock::time_point last_background_drain{};
         std::atomic<bool> keyblade_style_refresh_requested{false};
         std::atomic<bool> lifecycle_refresh_requested{false};
     };

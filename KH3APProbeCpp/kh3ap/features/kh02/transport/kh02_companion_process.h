@@ -15,6 +15,7 @@ namespace kh3ap
         auto start(std::wstring_view executable, const std::vector<std::wstring>& store_arguments = {}) -> Kh02CompanionSession;
         auto session() -> Kh02CompanionSession;
         auto health() const -> Kh02CompanionSession;
+        auto health_revision() const -> uint64_t;
         auto stop(const kh02control::Identity& expected) -> bool;
         auto stop() -> std::string;
         auto status() -> std::string;

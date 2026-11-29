@@ -20,6 +20,7 @@ namespace kh3ap
       public:
         void watch(RC::Unreal::UObject* actor);
         void request_sync(RC::Unreal::UObject* changed = nullptr);
+        auto has_pending() const -> bool { return story_targets_pending; }
         void tick(RC::Unreal::UObject* world);
         auto snapshot() const -> nlohmann::json;
         // Drop world references while retaining bounded diagnostic history.

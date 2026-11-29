@@ -132,7 +132,7 @@ namespace kh3ap
             {
                 return !m_native_hook_service.title_or_ui_controller_active() &&
                        !m_player_reacquire.ignored_map_active() &&
-                       !s_runtime_state.ui_diagnostic_state().blocking_ui_state().snapshot().active;
+                       !s_runtime_state.ui_diagnostic_state().blocking_ui_state().active();
             },
             [this]()
             {
@@ -151,9 +151,8 @@ namespace kh3ap
             },
             [this]()
             {
-                const auto settings = m_goa_settings.status();
-                return Kh02BattleLevelSettings{settings.battle_level_sync_enabled,
-                                               settings.battle_level_offset};
+                return Kh02BattleLevelSettings{m_goa_settings.battle_level_sync_enabled(),
+                                               m_goa_settings.battle_level_offset()};
             },
             [this]()
             {

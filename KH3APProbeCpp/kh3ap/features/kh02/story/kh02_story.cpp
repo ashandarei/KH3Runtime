@@ -105,6 +105,7 @@
 #include "kh3ap/core/objects/uobject_weak.h"
 #include "kh3ap/bridge/utilities.h"
 #include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/core/events/character_level_events.h"
 #include "kh3ap/features/kh02/progress/kh02_progress_policy.h"
 #include "kh3ap/core/input/runtime_controller_input.h"
 #include "kh3ap/core/input/runtime_player_control.h"
@@ -241,12 +242,20 @@ namespace kh3ap
             source_flags.on_changed(
                 [this]
                 {
+                    castle_tower_retry_watch =
+                        source_flags.value(L"gameflow_DW") == kh02_checkpoint::castle_tower_start &&
+                        source_flags.value(L"gameflow_DW_GEAR_GETCOUNT") == kh02_gear_counter::all_collected;
                     story_targets.request_sync();
                     publish_mirror_progress();
                 });
         }
 
         Kh02EntrySession entry;
+        int64_t last_progress_epoch{};
+        uint64_t last_shared_experience_revision{};
+        std::chrono::steady_clock::time_point aqua_asset_deadline{};
+        bool aqua_assets_pending{};
+        bool castle_tower_retry_watch{};
         Kh02AquaProgression aqua_progression;
         Kh02GameplayBinding gameplay;
         Kh02CastleGameplaySession castle;
@@ -1058,6 +1067,14 @@ namespace kh3ap
 
         void track_challenges(UObject* pawn)
         {
+            const auto now = std::chrono::steady_clock::now();
+            const auto epoch = reconciliation::epoch();
+            if (epoch != last_progress_epoch)
+            {
+                aqua_asset_deadline = {};
+            }
+            last_progress_epoch = epoch;
+            last_shared_experience_revision = shared_experience_revision.load(std::memory_order_acquire);
             // Castle Town uses an experimental DW host that the ordinary AP grant
             // gate excludes. Its entry routine already captured the possessed Sora
             // through GetPlayerPawn; keep using that weak, world-bound actor here.
@@ -1068,7 +1085,13 @@ namespace kh3ap
             auto saved = reconciliation::view();
             const bool ready = challenges_active() && saved && saved->kh02_progress_ready &&
                                progress_session.matches(saved->seed, saved->slot, saved->kh02_progress_revision);
-            if (ready && aqua_progression.prepare(pawn, entry_assets))
+            if (ready && aqua_asset_deadline == std::chrono::steady_clock::time_point{})
+            {
+                aqua_asset_deadline = now + std::chrono::seconds(15);
+            }
+            const bool aqua_ready = ready && aqua_progression.prepare(pawn, entry_assets);
+            aqua_assets_pending = ready && !aqua_ready && now < aqua_asset_deadline;
+            if (aqua_ready)
             {
                 aqua_progression.bind(pawn, progress_session.revision(), source_flags);
                 aqua_progression.refresh_sora(pawn);
@@ -1079,7 +1102,7 @@ namespace kh3ap
             }
             challenge_tracker.bind(ready ? pawn : nullptr, ready ? gameplay.world.Get() : nullptr,
                                    progress_session.revision());
-            if (ready && challenge_tracker.tick())
+            if (ready && challenge_tracker.pending() && challenge_tracker.tick())
             {
                 publish_mirror_progress();
             }
@@ -1291,6 +1314,25 @@ namespace kh3ap
             return opening_followup.finished(movie_bridge);
         }
 
+        auto needs_story_tick(UObject* world) const -> bool
+        {
+            // Mirror hosts still have source presentation whose native state
+            // can change without a callback. Castle Town's idle work has a
+            // producer, apart from the live Tower Retry handoff.
+            if (!world || entry_world.Get() != world || !entry.initialized || (entry.enabled && !entry.done()))
+            {
+                return true;
+            }
+            return castle_tower_retry_watch || postboss.observation_pending() || postboss.state.requested ||
+                   mirror_travel.has_pending() ||
+                   cutscenes.collapse_pending() || story_targets.has_pending() || help_callbacks.has_pending() ||
+                   information.pending() || timed_inputs.action_active() || native_movie.observing() ||
+                   castle.shooting_star.has_pending() || hud.pending() || aqua_assets_pending ||
+                   challenge_tracker.pending() || chest_observer.pending() ||
+                   last_progress_epoch != reconciliation::epoch() ||
+                   last_shared_experience_revision != shared_experience_revision.load(std::memory_order_acquire);
+        }
+
         void tick(UObject* pawn, bool playable)
         {
             if (auto* initializer = castle.initializer.Get(); is_uobject_valid_fast(initializer))
@@ -1480,9 +1522,14 @@ namespace kh3ap
     {
     }
 
-    void Kh02Story::tick_enemy_level(UObject* pawn)
+    auto Kh02Story::tick_enemy_level(UObject* pawn) -> bool
     {
-        impl->enemy_stats.tick_hero(kh02_story_player(pawn));
+        return impl->enemy_stats.tick_hero(kh02_story_player(pawn));
+    }
+
+    auto Kh02Story::enemy_profile_revision() const -> uint64_t
+    {
+        return impl->enemy_stats.profile_revision();
     }
 
     Kh02Story::~Kh02Story() = default;
@@ -1759,6 +1806,12 @@ namespace kh3ap
         auto* hero = kh02_story_player(pawn);
         impl->tick(hero, playable);
         impl->dressing_room.tick(hero, impl->challenges_active());
+    }
+
+    auto Kh02Story::needs_story_tick(UObject* world) const -> bool
+    {
+        return (impl->compat_failure_world.Get() == world && !impl->compat_failure.empty()) ||
+               impl->needs_story_tick(world);
     }
 
     auto Kh02Story::preparation_pending() const -> bool

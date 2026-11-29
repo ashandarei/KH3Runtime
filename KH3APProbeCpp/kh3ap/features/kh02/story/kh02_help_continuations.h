@@ -16,6 +16,7 @@ namespace kh3ap
                      int linkage, Kh02MapSession::Generation generation);
         void tick(RC::Unreal::UObject* world, const Kh02MapSession& session);
         void clear();
+        auto has_pending() const -> bool { return !pending.empty(); }
         auto completed() const -> uint64_t;
 
       private:

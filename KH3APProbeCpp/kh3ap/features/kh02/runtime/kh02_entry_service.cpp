@@ -105,6 +105,11 @@ namespace kh3ap
         impl->bootstrap.tick();
     }
 
+    void Kh02EntryService::notify_portal_context(RC::Unreal::UObject* world)
+    {
+        impl->portal.request_discovery(world);
+    }
+
     void Kh02EntryService::tick_portal(RC::Unreal::UObject* pawn, bool playable)
     {
         impl->portal.tick(pawn, playable);

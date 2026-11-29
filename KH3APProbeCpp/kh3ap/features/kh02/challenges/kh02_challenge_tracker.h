@@ -21,6 +21,7 @@ namespace kh3ap
         // Game thread only. A world or native-save revision change discards all
         // pending hits/deaths; no raw UObject survives an event boundary.
         void bind(RC::Unreal::UObject* pawn, RC::Unreal::UObject* world, uint64_t revision);
+        auto pending() const -> bool;
         bool tick();
         void wardrobe(bool fully_equipped);
         bool team_finish(int id);

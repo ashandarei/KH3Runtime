@@ -66,6 +66,8 @@ namespace kh3ap
         auto set_boss_randomization_enabled(bool enabled) -> bool;
         auto set_battle_level_sync_enabled(bool enabled) -> bool;
         auto set_battle_level_offset(int32_t offset) -> bool;
+        auto battle_level_sync_enabled() const -> bool { return battle_level_sync_enabled_.load(); }
+        auto battle_level_offset() const -> int32_t { return battle_level_offset_.load(); }
         auto set_experience_multiplier_half_steps(int32_t half_steps) -> bool;
         auto set_party_randomization_enabled(bool enabled) -> bool;
         auto set_party_reroll_every_room(bool enabled) -> bool;

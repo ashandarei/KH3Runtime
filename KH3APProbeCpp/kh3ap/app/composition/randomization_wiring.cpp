@@ -184,10 +184,7 @@ namespace kh3ap
                 return m_goa_settings.song_display() &&
                        !m_native_hook_service.title_or_ui_controller_active() &&
                        !m_player_reacquire.ignored_map_active() &&
-                       !s_runtime_state.ui_diagnostic_state()
-                            .blocking_ui_state()
-                            .snapshot()
-                            .active &&
+                       !s_runtime_state.ui_diagnostic_state().blocking_ui_state().active() &&
                        !runtime_sora_state_matches_kind(
                            RuntimeSoraStateKind::Cinematic,
                            m_sora_level_monitor.cached_runtime_sora_current_state_id,

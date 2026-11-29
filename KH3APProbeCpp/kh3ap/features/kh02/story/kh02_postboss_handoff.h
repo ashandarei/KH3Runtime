@@ -1,5 +1,6 @@
 #pragma once
 #include "kh02_postboss_handoff_state.h"
+#include <chrono>
 #include <Unreal/FWeakObjectPtr.hpp>
 #include <nlohmann/json_fwd.hpp>
 
@@ -10,6 +11,7 @@ namespace kh3ap
       public:
         void bind(RC::Unreal::UObject* actor);
         void observe();
+        auto observation_pending() const -> bool { return observing; }
         void clear_for_retry();
         auto dispatch(RC::Unreal::UObject* current_world, RC::Unreal::UObject* source_world, nlohmann::json& proof)
             -> bool;
@@ -23,5 +25,7 @@ namespace kh3ap
 
       private:
         RC::Unreal::FWeakObjectPtr matinee;
+        std::chrono::steady_clock::time_point start_deadline{};
+        bool observing{};
     };
 } // namespace kh3ap

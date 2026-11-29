@@ -63,7 +63,11 @@ namespace kh3ap
             hero_checked = false;
             handoff = Json::object();
         }
-        if (hero_checked || GetTickCount64() - hero_arrived_at < hero_possession_settle_ms || challenge_complete)
+        if (challenge_complete)
+        {
+            hero_checked = true;
+        }
+        if (hero_checked || GetTickCount64() - hero_arrived_at < hero_possession_settle_ms)
         {
             return;
         }

@@ -35,6 +35,7 @@ namespace kh3ap
         void tick(RC::Unreal::UObject* pawn, RC::Unreal::UObject* world, RC::Unreal::UObject* event_aqua);
         void cancel() noexcept;
         auto needs_frame() const -> bool;
+        auto collapse_pending() const -> bool;
         auto failure() const -> const std::string&;
         auto event_aqua_playing() const -> bool;
         auto collapse_actor() const -> RC::Unreal::UObject*;

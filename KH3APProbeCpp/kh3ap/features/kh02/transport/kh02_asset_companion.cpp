@@ -47,6 +47,11 @@ namespace kh3ap
         return companion_process().health();
     }
 
+    auto kh02_companion_health_revision() -> uint64_t
+    {
+        return companion_process().health_revision();
+    }
+
     auto stop_kh02_companion_session(const kh02control::Identity& expected) -> bool
     {
         return companion_process().stop(expected);

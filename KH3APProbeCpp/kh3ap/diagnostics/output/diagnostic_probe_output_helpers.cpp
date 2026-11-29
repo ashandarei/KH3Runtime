@@ -74,15 +74,11 @@ namespace kh3ap
             return;
         }
 
-        const size_t pending_resample_count =
-            runtime_state.event_state().deferred_resample_queue().size();
-        const size_t pending_treasure_state_count =
-            runtime_state.treasure_state().treasure_state_retry_queue().size();
-        const size_t pending_treasure_logic_count =
-            runtime_state.treasure_state().treasure_logic_actor_retry_queue().size();
-        const bool has_pending_work = pending_resample_count > 0 ||
-                                      pending_treasure_state_count > 0 ||
-                                      pending_treasure_logic_count > 0;
+        const auto& resamples = runtime_state.event_state().deferred_resample_queue();
+        const auto& treasure_states = runtime_state.treasure_state().treasure_state_retry_queue();
+        const auto& treasure_actors = runtime_state.treasure_state().treasure_logic_actor_retry_queue();
+        const bool has_pending_work = resamples.has_pending() || treasure_states.has_pending() ||
+                                      treasure_actors.has_pending();
         if (!has_pending_work ||
             !runtime_state.ui_diagnostic_state().heartbeat_state().should_log(now, log_interval))
         {
@@ -92,9 +88,9 @@ namespace kh3ap
         Output::send<LogLevel::Verbose>(
             STR("[KH3APProbeCpp] on_update heartbeat calls={} pending_resamples={} "
                 "pending_treasure_states={} pending_treasure_logic={}\n"),
-            on_update_call_count, static_cast<uint64_t>(pending_resample_count),
-            static_cast<uint64_t>(pending_treasure_state_count),
-            static_cast<uint64_t>(pending_treasure_logic_count));
+            on_update_call_count, static_cast<uint64_t>(resamples.size()),
+            static_cast<uint64_t>(treasure_states.size()),
+            static_cast<uint64_t>(treasure_actors.size()));
     }
 
     auto append_targeted_sora_state_probe_entry(const RuntimeDiagnosticProbeOutputDeps& deps,

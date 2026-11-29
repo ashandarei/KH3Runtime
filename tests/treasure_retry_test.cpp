@@ -1,6 +1,7 @@
 #include "kh3ap/features/treasure/treasure_retry_queues.h"
 #include "kh3ap/features/treasure/treasure_retry_processing.h"
 #include "kh3ap/core/objects/uobject_weak.h"
+#include "kh3ap/diagnostics/deferred_event_state_resample_queue.h"
 #include <cassert>
 #include <tuple>
 #include <vector>
@@ -29,22 +30,26 @@ namespace
         kh3ap::TreasureStateRetryQueue states;
         kh3ap::TreasureLogicActorRetryQueue actors;
         const auto now = Clock::time_point{};
+        assert(!states.has_pending() && !states.is_due(now));
         assert(states.schedule(&first, L"first", 0, 100ms, 2, now).pending_count == 1);
         assert(!states.schedule(&second, L"second", 2, 200ms, 2, now).dropped_oldest);
+        assert(states.has_pending() && !states.is_due(now + 99ms) && states.is_due(now + 100ms));
         assert(states.pop_due(now + 99ms).empty());
         auto due = states.pop_due(now + 100ms);
         assert(due.size() == 1 && due[0].object.Get() == &first);
         assert(due[0].source_label == L"first" && due[0].attempts == 0);
+        assert(!states.is_due(now + 199ms) && states.is_due(now + 200ms));
         assert(states.size() == 1 && actors.size() == 0);
         actors.schedule(&first, L"actor", 0, 10ms, 2, now);
         assert(states.size() == 1 && actors.size() == 1);
         states.schedule(&first, L"new first", 0, 300ms, 2, now);
         const auto overflow = states.schedule(&replacement, L"replacement", 1, 400ms, 2, now);
         assert(overflow.dropped_oldest && overflow.pending_count == 2);
+        assert(!states.is_due(now + 299ms) && states.is_due(now + 300ms));
         due = states.pop_due(now + 500ms);
         assert(due.size() == 2 && due[0].source_label == L"new first");
         assert(due[1].source_label == L"replacement" && due[1].attempts == 1);
-        assert(states.size() == 0);
+        assert(states.size() == 0 && !states.has_pending() && !states.is_due(now + 500ms));
 
         // Reusing a UObject address must not revive the queued old identity.
         ++first.serial;
@@ -52,8 +57,28 @@ namespace
         assert(due.size() == 1 && !due[0].object.Get());
         first.serial = 0;
         states.schedule(&first, L"no serial", 0, 0ms, 2, now);
+        assert(states.is_due(now));
         due = states.pop_due(now);
         assert(due.size() == 1 && !due[0].object.Get());
+    }
+
+    void event_resample_deadlines()
+    {
+        kh3ap::DeferredEventStateResampleQueue queue;
+        const auto now = Clock::time_point{};
+        assert(!queue.has_pending() && !queue.is_due(now));
+        queue.schedule(L"later", 2s, 2, now);
+        assert(!queue.is_due(now + 1s));
+        queue.schedule(L"earlier", 1s, 2, now);
+        assert(queue.has_pending() && queue.is_due(now + 1s));
+        assert((queue.pop_due(now + 1s) == std::vector<std::wstring>{L"earlier"}));
+        assert(!queue.is_due(now + 1999ms) && queue.is_due(now + 2s));
+
+        queue.schedule(L"latest", 4s, 2, now);
+        assert(queue.schedule(L"middle", 3s, 2, now).dropped_oldest);
+        assert(!queue.is_due(now + 2999ms) && queue.is_due(now + 3s));
+        assert((queue.pop_due(now + 5s) == std::vector<std::wstring>{L"latest", L"middle"}));
+        assert(!queue.has_pending() && !queue.is_due(now + 5s));
     }
 
     struct Probe
@@ -108,6 +133,7 @@ namespace
 int main()
 {
     queue_boundaries_and_identity();
+    event_resample_deadlines();
     processing_policy(4);
     processing_policy(2);
 }

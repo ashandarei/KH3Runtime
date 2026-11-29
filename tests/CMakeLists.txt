@@ -265,6 +265,7 @@ target_include_directories(tutorial_patch_batch_test PRIVATE "${KH3AP_PROBE_ROOT
 add_test(NAME tutorial_patch_batch COMMAND tutorial_patch_batch_test)
 
 add_executable(treasure_retry_test treasure_retry_test.cpp
+    "${KH3AP_ROOT}/diagnostics/deferred_event_state_resample_queue.cpp"
     "${KH3AP_ROOT}/features/treasure/treasure_retry_queues.cpp")
 target_include_directories(treasure_retry_test PRIVATE function_lookup_stubs "${KH3AP_PROBE_ROOT}")
 add_test(NAME treasure_retry COMMAND treasure_retry_test)
