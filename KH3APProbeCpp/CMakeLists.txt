@@ -267,6 +267,9 @@ add_library(${TARGET} SHARED
     kh3ap/features/world/space/space_rewards.cpp
     kh3ap/features/world/space/space_battle_markers.cpp
     kh3ap/features/player/characters/character_swap.cpp
+    kh3ap/features/player/characters/character_swap_encounters.cpp
+    kh3ap/features/player/characters/character_swap_selection.cpp
+    kh3ap/features/player/characters/character_swap_travel.cpp
     kh3ap/features/player/characters/character_loadouts.cpp
     kh3ap/features/player/characters/character_swap_stats.cpp
     kh3ap/features/player/combat/swap/runtime.cpp

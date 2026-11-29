@@ -978,6 +978,11 @@ namespace kh3ap::character_shotlock
         }
     }
 
+    bool diagnostic_race_pending()
+    {
+        return aim_race.active;
+    }
+
     void diagnostic_race_tick(std::chrono::steady_clock::time_point now)
     {
         if (!aim_race.active)

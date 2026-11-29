@@ -720,6 +720,12 @@ namespace kh3ap::character_swap_effects
         selection_warm_result = selected_warm_pending ? "pending" : "off";
     }
 
+    bool update_pending()
+    {
+        return prepare_pending || loading || selected_warm_pending ||
+               std::any_of(slots.begin(), slots.end(), [](const auto& slot) { return slot.active; });
+    }
+
     void tick(Clock::time_point now)
     {
         try
