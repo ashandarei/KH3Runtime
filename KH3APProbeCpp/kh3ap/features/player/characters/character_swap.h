@@ -14,6 +14,7 @@ namespace RC::Unreal
 namespace kh3ap
 {
     class RuntimeOptionsPageBuilder;
+    class RuntimeBlockingUiState;
 
     namespace character_swap
     {
@@ -21,7 +22,8 @@ namespace kh3ap
         void restore_selection(int player_id, std::function<bool(int)> persist);
         bool route(int controller, std::wstring_view key, int event, bool gamepad);
         // Returns the newly possessed pawn on the frame a handoff completes.
-        RC::Unreal::UObject* tick(std::chrono::steady_clock::time_point now);
+        RC::Unreal::UObject* tick(std::chrono::steady_clock::time_point now,
+                                 const RuntimeBlockingUiState& blocking_ui);
         RC::Unreal::UObject* current_hero();
         // Party ownership only, including the synchronous incoming factory pawn.
         RC::Unreal::UObject* party_owner();

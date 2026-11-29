@@ -2,6 +2,8 @@
 #include "swap_state.h"
 #include "kh3ap/core/objects/actor_owning_world.h"
 #include "kh3ap/core/reflection/reflection_core.h"
+#include "kh3ap/features/kh02/runtime/kh02_world_context.h"
+#include "kh3ap/features/player/characters/character_camera.h"
 #include "kh3ap/features/player/characters/character_profile.h"
 #include "kh3ap/features/player/movement/character_floating.h"
 #include <Unreal/UScriptStruct.hpp>
@@ -149,6 +151,14 @@ namespace kh3ap::combat_swap_detail
         {
             throw std::runtime_error("kh02_combat_swap_camera_profile");
         }
+        // Possession can temporarily make the controller the rendered view
+        // target even though its Tres camera stack already has the field camera.
+        // Rebind before seeding the POV so the first native camera update uses
+        // that camera instead of overwriting the carried view with a fallback.
+        if (!kh02_current_story_world() && !character_floating::restore_camera_view(pawn))
+        {
+            character_camera::restore_active_view(pawn, camera->GetClassPrivate()->GetName());
+        }
         Call control(controller, L"SetControlRotation");
         control.vector(L"NewRotation", control_rotation[0], control_rotation[1],
                        control_rotation[2]);
@@ -217,7 +227,6 @@ namespace kh3ap::combat_swap_detail
         // Carry the same-world source view's time too, so the first input
         // pass uses this view instead of the new controller's default yaw.
         *camera_timestamp(manager) = rendered_timestamp;
-        character_floating::restore_camera_view(pawn);
     }
 } // namespace kh3ap::combat_swap_detail
 
