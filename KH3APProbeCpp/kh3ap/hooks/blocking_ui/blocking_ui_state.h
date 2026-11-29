@@ -32,6 +32,7 @@ namespace kh3ap
                 int64_t callback_id,
                 std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) -> bool;
 
+        [[nodiscard]] auto active() const -> bool;
         [[nodiscard]] auto snapshot() const -> RuntimeBlockingUiSnapshot;
 
     private:

@@ -188,7 +188,8 @@ namespace kh3ap
             // Finish the combat handoff before retiring experimental ownership,
             // including a settings change that returns to Sora and selects Off.
             m_garden_return.tick(now);
-            if (auto* pawn = character_swap::tick(now))
+            if (auto* pawn = character_swap::tick(
+                    now, s_runtime_state.ui_diagnostic_state().blocking_ui_state()))
             {
                 constexpr auto source = STR("CharacterSwap:possession_ready");
                 const bool cached_sora = m_player_context.cache_pawn_candidate(pawn, source);

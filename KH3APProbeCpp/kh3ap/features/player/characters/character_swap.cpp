@@ -6,6 +6,7 @@
 #include "kh3ap/features/world/portals/portal_policy.h"
 #include "kh3ap/features/player/characters/character_profile.h"
 #include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/hooks/blocking_ui/blocking_ui_state.h"
 #include "kh3ap/features/player/characters/character_trap_state.h"
 #include "kh3ap/bridge/rewards/trap_queue.h"
 #include "kh3ap/bridge/session/deathlink.h"
@@ -126,6 +127,7 @@ namespace kh3ap::character_swap
         struct SwapSession
         {
             FWeakObjectPtr owned_hero, swap_world, outgoing_rail_pawn;
+            FWeakObjectPtr handoff_pawn;
             std::unique_ptr<character_party::Handoff> party_handoff;
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
             FWeakObjectPtr diagnostic_outgoing;
@@ -136,6 +138,7 @@ namespace kh3ap::character_swap
             int active_character_id{-1};
             int travel_character_id{-1};
             bool pending{}, return_requested{};
+            bool selection_preload_pending{};
             bool cinematic_return_pending{};
             FWeakObjectPtr cinematic_actor;
             FWeakObjectPtr native_cinematic_world;
@@ -700,7 +703,10 @@ namespace kh3ap::character_swap
             const auto control_rotation = get_control_rotation.result_vector();
             session.target_id = target;
             session.swap_world = make_uobject_weak(actor_owning_world(pawn));
-            session.deadline = Clock::now() + character_swap_handoff_timeout;
+            if (cinematic_handoff)
+            {
+                session.deadline = Clock::now() + character_swap_handoff_timeout;
+            }
             Call change(library, L"BP_TresGameChangePlayer");
             change.object(L"WorldContextObject", pawn);
             change.integer(L"InKind", target);
@@ -771,6 +777,14 @@ namespace kh3ap::character_swap
             }
             auto* incoming = player();
             auto* possessed = object(object(local_player.Get(), L"PlayerController"), L"Pawn");
+            if (!cinematic_handoff)
+            {
+                // The factory possesses the pawn synchronously. Camp or a
+                // delayed UI update can postpone setup while possession stays valid.
+                session.handoff_pawn = id(possessed) == target && owns_swap_pawn(possessed)
+                                           ? make_uobject_weak(possessed)
+                                           : FWeakObjectPtr{};
+            }
             if (ignore_town_volume && is_uobject_valid_fast(possessed) && id(possessed) == target &&
                 actor_owning_world(possessed) == actor_owning_world(pawn))
             {
@@ -1443,6 +1457,7 @@ namespace kh3ap::character_swap
             character_magic::capture(pawn);
             session.focus = character_integer_value(pawn, L"GetFocusPoint");
             session.target_id = id(pawn);
+            session.handoff_pawn = make_uobject_weak(pawn);
             session.pending = true;
             return true;
         }
@@ -1486,13 +1501,18 @@ namespace kh3ap::character_swap
             },
             [](size_t choice)
             {
-                if (manual_swaps_blocked() || choice >= choices.size() || session.pending ||
-                    has_doom(player()) ||
+                if (manual_swaps_blocked() || choice >= choices.size() ||
                     !character_unlocks::available(choices[choice].id))
                 {
                     return;
                 }
-                if (choice != selected && session.owned_hero.Get())
+                auto* pawn = player();
+                const bool controlled_alternate = owns_swap_pawn(pawn) && !sora_variant(pawn);
+                if (has_doom(pawn) || (session.pending && !controlled_alternate))
+                {
+                    return;
+                }
+                if (choice != selected && controlled_alternate)
                 {
                     session.return_requested = true;
                 }
@@ -1504,7 +1524,12 @@ namespace kh3ap::character_swap
                 }
                 ascension.clear();
                 session.travel_character_id = -1;
-                request_asset_preload(choices[selected].id);
+                // Keep the incoming pawn's assets pinned until its handoff settles.
+                session.selection_preload_pending = session.pending;
+                if (!session.selection_preload_pending)
+                {
+                    request_asset_preload(choices[selected].id);
+                }
             },
             {},
             []
@@ -1695,20 +1720,33 @@ namespace kh3ap::character_swap
                     session.return_requested = false;
                     return nullptr;
                 }
-                if (!(trap.locked() ? RuntimeGardenReturnService::request_character_trap_swap(pawn)
-                                    : RuntimeGardenReturnService::request_experimental_swap(pawn)))
+                if (trap.locked())
                 {
-                    return nullptr;
+                    if (RuntimeGardenReturnService::request_character_trap_swap(pawn))
+                    {
+                        session.return_requested = false;
+                    }
                 }
-                session.return_requested = false;
+                else
+                {
+                    // The combat queue can reject the swap after accepting the request.
+                    // Keep the intent until the Sora handoff completes.
+                    RuntimeGardenReturnService::request_experimental_swap(pawn);
+                }
                 return nullptr;
             }
             auto* world = kh02_current_world();
-            if (now > session.deadline || session.swap_world.Get() != world)
+            auto* handoff_pawn = session.handoff_pawn.Get();
+            const bool handoff_valid = session.cinematic_return_pending
+                                           ? now <= session.deadline
+                                           : owns_swap_pawn(handoff_pawn);
+            if (session.swap_world.Get() != world || !handoff_valid)
             {
+                auto* incoming = player();
                 session.party_handoff.reset();
                 combat_target_handoff::cancel();
                 session.pending = false;
+                session.handoff_pawn = {};
                 session.hp_break.reset();
                 if (session.cinematic_return_pending)
                 {
@@ -1716,22 +1754,25 @@ namespace kh3ap::character_swap
                     session.cinematic_actor = {};
                     session.active_character_id = -1;
                 }
-                auto* incoming = player();
                 if (trap.locked() && id(incoming) == king_mickey_id &&
-                    actor_owning_world(incoming) == kh02_current_world())
+                    actor_owning_world(incoming) == world)
                 {
                     session.owned_hero = make_uobject_weak(incoming);
                     session.swap_world = make_uobject_weak(kh02_current_world());
                     session.active_character_id = king_mickey_id;
                     trap.phase = CharacterTrapState::Phase::Returning;
                 }
-                else
+                else if (!owns_swap_pawn(incoming))
                 {
                     session.owned_hero = {};
                 }
                 return nullptr;
             }
             auto* pawn = player();
+            if (!session.cinematic_return_pending && pawn != handoff_pawn)
+            {
+                return nullptr;
+            }
             if (id(pawn) == session.target_id)
             {
                 if (session.party_handoff && owns_swap_pawn(pawn))
@@ -1824,6 +1865,7 @@ namespace kh3ap::character_swap
             {
                 session.owned_hero = {};
                 session.active_character_id = -1;
+                session.return_requested = false;
                 if (selected == 0)
                 {
                     character_pawn_pool::clear();
@@ -1868,6 +1910,7 @@ namespace kh3ap::character_swap
                 session.cinematic_return_pending && session.travel_character_id >= 0 &&
                 !ascension_locked();
             session.pending = false;
+            session.handoff_pawn = {};
             session.cinematic_return_pending = false;
             runtime_observe_current_player(pawn);
             session.cinematic_actor = {};
@@ -1919,6 +1962,7 @@ namespace kh3ap::character_swap
                 session.active_character_id = session.target_id;
             }
             session.pending = false;
+            session.handoff_pawn = {};
             session.cinematic_return_pending = false;
             session.cinematic_actor = {};
             session.return_requested = session.owned_hero.Get() != nullptr;
@@ -1933,7 +1977,7 @@ namespace kh3ap::character_swap
         }
     }
 
-    UObject* tick(Clock::time_point now)
+    UObject* tick(Clock::time_point now, const RuntimeBlockingUiState& blocking_ui)
     {
         keep_island_floor(now);
         if (ascension.active)
@@ -2000,6 +2044,11 @@ namespace kh3ap::character_swap
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
         character_shotlock::diagnostic_race_tick(now);
 #endif
+        if (session.selection_preload_pending && !session.pending)
+        {
+            session.selection_preload_pending = false;
+            request_asset_preload(choices[selected].id);
+        }
         tick_shared_support(now);
         character_swap_assets::tick(now);
         kairi_shining_hud::tick(now);
@@ -2008,8 +2057,11 @@ namespace kh3ap::character_swap
         alternate_wall_run::diagnostic_tick();
 #endif
         tick_character_trap(now);
-        // No UObject discovery while idle. Retries exist only for a requested change.
-        if (!session.has_pending_work())
+        // Focus events publish this flag, including the final Camp focus-out.
+        // While the menu owns input, skip ordinary handoff readiness checks.
+        if (!session.has_pending_work() ||
+            (!session.cinematic_return_pending && (session.pending || session.return_requested) &&
+             blocking_ui.active()))
         {
             return nullptr;
         }

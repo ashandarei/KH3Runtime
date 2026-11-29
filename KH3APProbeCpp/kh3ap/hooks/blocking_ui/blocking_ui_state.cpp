@@ -29,6 +29,12 @@ namespace kh3ap
         return changed;
     }
 
+    auto RuntimeBlockingUiState::active() const -> bool
+    {
+        std::lock_guard lock{mutex_};
+        return snapshot_.active;
+    }
+
     auto RuntimeBlockingUiState::snapshot() const -> RuntimeBlockingUiSnapshot
     {
         std::lock_guard lock{mutex_};
