@@ -48,6 +48,19 @@ int main()
     assert(requires_native_story_handoff(caribbean, ship_movie));
     assert(!requires_native_story_handoff(outside, ship_movie));
     assert(!requires_native_story_handoff(caribbean, L"ca414"));
+    using kh3ap::character_swap::is_caribbean_boarding_retry;
+    constexpr auto high_seas = L"/Game/Levels/ca/ca_02/ca_02.ca_02";
+    constexpr auto boarding_movie = L"/Game/Levels/ca/ca_02/umap/ca_02_camera_ms070."
+                                    L"ca_02_camera_ms070:PersistentLevel.ms070_Ride_Retry";
+    assert(is_caribbean_boarding_retry(high_seas, L"ca_02_Lv_Retry_06"));
+    assert(is_caribbean_boarding_retry(high_seas, L"TGS_ca_02_Lv_Retry_06"));
+    assert(!is_caribbean_boarding_retry(high_seas, L"ca_02_Lv_Retry_05"));
+    assert(!is_caribbean_boarding_retry(caribbean, L"ca_02_Lv_Retry_06"));
+    assert(!requires_native_story_handoff(high_seas, boarding_movie));
+    using kh3ap::character_swap::is_below_caribbean_boarding_start;
+    assert(is_below_caribbean_boarding_start(-19.0f, 21.0f, -1184.0f));
+    assert(!is_below_caribbean_boarding_start(-19.0f, 21.0f, 3.0f));
+    assert(!is_below_caribbean_boarding_start(-350.0f, 21.0f, -1184.0f));
     assert(can_prepare_arrival_under_cover(L"/Game/Levels/ca/ca_02/ca_02.ca_02", true, true));
     assert(can_prepare_arrival_under_cover(L"/Game/Levels/ca/ca_03/ca_03.ca_03", true, true));
     assert(!can_prepare_arrival_under_cover(caribbean, false, true));

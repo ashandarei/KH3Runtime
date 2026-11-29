@@ -64,6 +64,12 @@ namespace kh3ap::combat_blackboard_handoff
         }
         bool is_controller_gameplay_camera(UObject* camera)
         {
+            // The Titan's encounter camera occupies the secondary slot, but
+            // its authored target must survive replacement of the controller.
+            if (camera->GetClassPrivate()->GetName() == L"BP_TresCameraHe903_C")
+            {
+                return false;
+            }
             auto* manager = object(camera, L"m_SpawnCameraManager");
             return manager && (camera == object(manager, L"m_CameraNormal1st") ||
                                camera == object(manager, L"m_CameraNormal2nd") ||

@@ -1,4 +1,5 @@
 #include "kh3ap/core/objects/actor_owning_world.h"
+#include "kh3ap/features/player/player_ids.h"
 #include <cassert>
 #include <cstdint>
 #include <stdexcept>
@@ -19,11 +20,14 @@ public:
     UObject* view{};
     UObject* type{};
     std::wstring name;
+    kh3ap::PlayerId player_id = kh3ap::PlayerId::Sora;
     bool live = true;
     UObject* GetClassPrivate() { return type; }
     const std::wstring& GetName() const { return name; }
 };
 using RC::Unreal::UObject;
+using kh3ap::PlayerId;
+using kh3ap::player_id_value;
 UObject* world{};
 UObject* player{};
 UObject* alternate{};
@@ -64,6 +68,7 @@ namespace character_ground_slam { bool ready(UObject* p) { return p && p == slam
 namespace character_swap
 {
     bool owns_swap_pawn(UObject* p) { return p && p == alternate; }
+    int owned_player_id(UObject* p) { return player_id_value(p->player_id); }
     UObject* return_to_sora_for_encounter(UObject*)
     {
         ++swaps;
@@ -120,11 +125,14 @@ namespace character_camera
 
 int main()
 {
-    UObject arena, boss, action, sora, kairi, riku, controller, local;
+    UObject arena, boss, action, sora, kairi, riku, roxas, controller, local;
     world = &arena;
     boss.world = world;
     action.boss = &boss;
-    for (auto* p : {&sora, &kairi, &riku}) { p->world = world; p->controller = &controller; }
+    kairi.player_id = PlayerId::Kairi;
+    riku.player_id = PlayerId::Riku;
+    roxas.player_id = PlayerId::Roxas;
+    for (auto* p : {&sora, &kairi, &riku, &roxas}) { p->world = world; p->controller = &controller; }
     controller.local = &local;
     controller.world = world;
     local.controller = &controller;
@@ -146,7 +154,7 @@ int main()
     controller.world = world;
     notify_floating(&controller, false, false);
     assert(freefall_world.Get() == nullptr); // Retry retires an unfinished dive.
-    player = alternate = &riku;
+    player = alternate = slam_ready = &riku;
     incoming = &sora;
     controller.pawn = &sora;
     boss.cached = nullptr;
@@ -158,12 +166,17 @@ int main()
     assert(vacuum_action.Get() == &action);
     end_vacuum(&action);
     assert(vacuum_action.Get() == nullptr); // Failed suction releases its own lock.
+    player = alternate = slam_ready = &roxas;
+    boss.cached = nullptr;
+    begin_vacuum(&action);
+    assert(swaps == 2 && native_player == &sora && vacuum_action.Get() == &action);
+    end_vacuum(&action);
     swaps = 0;
     native_calls = 1;
     boss.cached = nullptr;
     begin_tornado(&action);
     assert(swaps == 1 && native_calls == 2 && native_player == &sora);
-    assert(player == &riku); // Repair did not rely on the delayed UI manager.
+    assert(player == &roxas); // Repair did not rely on the delayed UI manager.
     player = &sora;
     alternate = nullptr;
     boss.cached = nullptr;

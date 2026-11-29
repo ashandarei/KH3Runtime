@@ -70,6 +70,7 @@
 #include <Unreal/UClass.hpp>
 #include <Unreal/UScriptStruct.hpp>
 #include <Unreal/FProperty.hpp>
+#include <Unreal/FString.hpp>
 #include <Unreal/Property/FArrayProperty.hpp>
 #include <Unreal/Property/FBoolProperty.hpp>
 #include <Unreal/Property/FStructProperty.hpp>
@@ -124,6 +125,12 @@ namespace kh3ap::character_swap
         bool restored_selection_preload_pending{};
         RuntimeOptionsInputOwnership input;
 
+        struct BoardingRetry
+        {
+            FWeakObjectPtr world;
+            bool camera_finished{};
+        };
+
         struct SwapSession
         {
             FWeakObjectPtr owned_hero, swap_world, outgoing_rail_pawn;
@@ -142,6 +149,7 @@ namespace kh3ap::character_swap
             bool cinematic_return_pending{};
             FWeakObjectPtr cinematic_actor;
             FWeakObjectPtr native_cinematic_world;
+            std::optional<BoardingRetry> boarding_retry;
             bool rebind_pending{};
             Clock::time_point deadline{};
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
@@ -1347,6 +1355,89 @@ namespace kh3ap::character_swap
                 },
                 nullptr);
         }
+        UObject* boarding_checkpoint(UObject* pawn, UObject* world)
+        {
+            auto* type = UObjectGlobals::StaticFindObject<UClass*>(
+                nullptr, nullptr, L"/Script/TresGame.TresPlayerStart");
+            if (!is_uobject_valid_fast(type))
+            {
+                return nullptr;
+            }
+            // Retry can load a second instance of the streamed gameflow while
+            // the old instance still has the same object path.
+            std::vector<AActor*> starts;
+            UGameplayStatics::GetAllActorsOfClass(pawn, type, starts);
+            for (auto* start : starts)
+            {
+                if (is_uobject_valid_fast(start) && start->GetName() == L"TresPlayerStart_Retry_06" &&
+                    actor_owning_world(start) == world && start->GetPathName().starts_with(
+                        L"/Game/Levels/ca/ca_02/umap/ca_02_gameflow.ca_02_gameflow:"))
+                {
+                    return start;
+                }
+            }
+            return nullptr;
+        }
+
+        void settle_boarding_retry(UObject* pawn, UObject* world)
+        {
+            if (!session.boarding_retry || !session.boarding_retry->camera_finished ||
+                !world || session.boarding_retry->world.Get() != world || sora_variant(pawn))
+            {
+                return;
+            }
+            // The boarding camera completes after the ship enters boarding mode.
+            // Consume the request once the character handoff has returned control.
+            session.boarding_retry.reset();
+            auto* marker = boarding_checkpoint(pawn, world);
+            if (!marker)
+            {
+                return;
+            }
+            Call start_location(marker, L"K2_GetActorLocation");
+            start_location.run();
+            const auto start = start_location.result_vector();
+            Call current_location(pawn, L"K2_GetActorLocation");
+            current_location.run();
+            const auto current = current_location.result_vector();
+            if (!is_below_caribbean_boarding_start(current[0] - start[0], current[1] - start[1],
+                                                   current[2] - start[2]))
+            {
+                return;
+            }
+            auto* deck_type = UObjectGlobals::StaticFindObject<UClass*>(
+                nullptr, nullptr, L"/Game/Blueprints/Enemy/e_ca404/e_ca404_BattleCollisionOnBoard."
+                                  L"e_ca404_BattleCollisionOnBoard_C");
+            if (!is_uobject_valid_fast(deck_type))
+            {
+                return;
+            }
+            std::vector<AActor*> decks;
+            UGameplayStatics::GetAllActorsOfClass(pawn, deck_type, decks);
+            if (decks.size() != 1 || actor_owning_world(decks.front()) != world ||
+                !decks.front()->GetActorEnableCollision())
+            {
+                return;
+            }
+            // Restore the checkpoint above the deck and allow normal movement
+            // to acquire the ship as its floor, including after a fall into water.
+            Call place(pawn, L"K2_SetActorLocation");
+            place.vector(L"NewLocation", start[0], start[1], start[2] + 180.0f);
+            place.boolean(L"bSweep", false);
+            place.boolean(L"bTeleport", true);
+            place.run();
+            if (place.boolean_result())
+            {
+                Call stop(object(pawn, L"MyMovement"), L"StopMovementImmediately");
+                stop.run();
+#if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
+                RC::Output::send<RC::LogLevel::Normal>(
+                    STR("[KH3APProbeCpp] Caribbean boarding Retry placed {} on authored deck start\n"),
+                    pawn->GetName());
+#endif
+            }
+        }
+
         auto rebind_after_travel(Clock::time_point now) -> bool
         {
             if (ascension_locked())
@@ -1791,6 +1882,10 @@ namespace kh3ap::character_swap
             {
                 return nullptr;
             }
+            if (!session.cinematic_return_pending)
+            {
+                settle_boarding_retry(pawn, world);
+            }
             const auto prepare = [&](std::wstring_view stage, auto action)
             {
                 const CharacterSwapOperationTimer timer{stage, session.target_id};
@@ -2117,6 +2212,40 @@ namespace kh3ap::character_swap
         character_swap_assets::notify_player_started();
         kairi_shining_hud::notify_player_started();
         character_swap_effects::notify_player_started();
+        session.boarding_retry.reset();
+        if (session.travel_character_id >= 0 && is_uobject_valid_fast(world) &&
+            world->GetPathName() == caribbean_high_seas)
+        {
+            Call start_tag(library, L"GetLastPlayerStartTag");
+            start_tag.run();
+            auto* result = start_tag.param(L"ReturnValue");
+            if (result && result->GetClass().GetName() == L"StrProperty" &&
+                result->GetElementSize() == sizeof(FString))
+            {
+                const auto* tag = result->ContainerPtrToValuePtr<FString>(start_tag.parameters.data())->GetCharArray();
+                if (tag && is_caribbean_boarding_retry(world->GetPathName(), tag))
+                {
+                    // The following naval battle shares this PlayerStart.
+                    // Match the boarding interval from the level's gameflow.
+                    Call boarding_started(library, L"GreaterEqual_FlagLabel");
+                    boarding_started.name(L"Flag", L"gameflow_CA");
+                    boarding_started.name(L"label", L"CA_SEA_BATTLE_SHIP1");
+                    boarding_started.run();
+                    Call boarding_incomplete(library, L"Less_FlagLabel");
+                    boarding_incomplete.name(L"Flag", L"gameflow_CA");
+                    boarding_incomplete.name(L"label", L"CA_SEA_BATTLE_SHIPBOARD");
+                    boarding_incomplete.run();
+                    if (boarding_started.boolean_result() && boarding_incomplete.boolean_result())
+                    {
+                        session.boarding_retry = BoardingRetry{make_uobject_weak(world)};
+#if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
+                        RC::Output::send<RC::LogLevel::Normal>(
+                            STR("[KH3APProbeCpp] Caribbean boarding Retry observed at {}\n"), tag);
+#endif
+                    }
+                }
+            }
+        }
         // Retry can recreate the player in the same UWorld. Recheck once its
         // loading/control transition finishes, with a bounded readiness wait.
         if (ascension_locked() && !ascension_entering && !session.pending)
@@ -2282,8 +2411,8 @@ namespace kh3ap::character_swap
 
     void notify_cinematic_finished(UObject* source)
     {
-        if (!is_uobject_valid_fast(source) ||
-            actor_owning_world(source) != kh02_current_world())
+        auto* world = actor_owning_world(source);
+        if (!world || world != kh02_current_world())
         {
             return;
         }
@@ -2293,6 +2422,17 @@ namespace kh3ap::character_swap
         // releases that hold regardless of the source's asset directory.
         character_cinematic_binding::release_all();
         session.native_cinematic_world = {};
+        if (session.boarding_retry && !session.boarding_retry->camera_finished &&
+            session.boarding_retry->world.Get() == world &&
+            source->GetPathName().starts_with(
+                L"/Game/Levels/ca/ca_02/umap/ca_02_camera_ms070.ca_02_camera_ms070:PersistentLevel."))
+        {
+            session.boarding_retry->camera_finished = true;
+#if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
+            RC::Output::send<RC::LogLevel::Normal>(
+                STR("[KH3APProbeCpp] Caribbean boarding Retry camera finished\n"));
+#endif
+        }
         if (ascension_locked())
         {
             return;
