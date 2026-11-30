@@ -28,6 +28,7 @@ namespace {
         constexpr size_t adversary_counter_record_count = max_adversary_catalog_id + 1;
         constexpr size_t adversary_counter_record_stride = 4;
         constexpr uintptr_t adversary_counter_bank_offset = 0x86d8;
+        constexpr auto adversary_retry_window = std::chrono::seconds(10);
 
         // Signals completion of the game's own counter update. The KH0.2 challenge
         // observer captures a bounded weak defeat event; no filesystem work or AP
@@ -156,34 +157,108 @@ auto read_adversary_defeats() -> std::optional<std::set<std::wstring>> {
     }
     return result;
 }
-void RuntimeAdversaryService::tick(std::chrono::steady_clock::time_point) {
+void RuntimeAdversaryService::install_once()
+{
     // The journal observes defeats even when AP adversary locations are off.
     hook_->install();
-    const auto view=reconciliation::view();
-    if(!view || !view->ready || !view->adversary_checks) {
-        was_playable_=false;needs_sync_=true;return;
+}
+
+void RuntimeAdversaryService::on_player_ready()
+{
+    if (dirty_)
+    {
+        retry_deadline_ = {};
+        work_.request();
     }
-    if(!hook_->installed)return;
-    if(seed_!=view->seed || slot_!=view->slot || epoch_!=view->epoch) {
-        seed_=view->seed;slot_=view->slot;epoch_=view->epoch;reported_.reset();needs_sync_=true;
+}
+
+auto RuntimeAdversaryService::update_pending(std::chrono::steady_clock::time_point now) const -> bool
+{
+    return hook_->installed &&
+           (binding_revision_ != reconciliation::adversary_binding_revision() ||
+            (enabled_ && (observed_generation_ != read_adversary_revision() || (dirty_ && work_.due(now)))));
+}
+
+void RuntimeAdversaryService::update(std::chrono::steady_clock::time_point now)
+{
+    const auto revision = reconciliation::adversary_binding_revision();
+    const auto view = reconciliation::view();
+    if (!view || !view->ready || !view->adversary_checks || view->epoch != reconciliation::epoch())
+    {
+        binding_revision_ = revision;
+        enabled_ = dirty_ = false;
+        needs_sync_ = true;
+        retry_deadline_ = {};
+        return;
     }
-    const auto generation=counter_generation.load(std::memory_order_acquire);
-    // Native load/death/seed transitions invalidate the reconciliation epoch.
-    // Until one of those or a counter update arrives, there is no gameplay work
-    // to validate. Avoid possession/property reads on every idle frame.
-    if(!needs_sync_ && generation==observed_generation_)return;
+    if (binding_revision_ != revision)
+    {
+        binding_revision_ = revision;
+        enabled_ = true;
+        needs_sync_ = true;
+        if (seed_ != view->seed || slot_ != view->slot || epoch_ != view->epoch)
+        {
+            seed_ = view->seed;
+            slot_ = view->slot;
+            epoch_ = view->epoch;
+            reported_.reset();
+        }
+        dirty_ = true;
+        retry_deadline_ = {};
+        work_.request();
+    }
+    if (const auto generation = read_adversary_revision(); observed_generation_ != generation)
+    {
+        observed_generation_ = generation;
+        dirty_ = true;
+        retry_deadline_ = {};
+        work_.request();
+    }
+    if (!work_.take(now))
+    {
+        return;
+    }
+    if (retry_deadline_ == std::chrono::steady_clock::time_point{})
+    {
+        retry_deadline_ = now + adversary_retry_window;
+    }
+    if (publish())
+    {
+        dirty_ = false;
+        needs_sync_ = false;
+        retry_deadline_ = {};
+    }
+    else if (now < retry_deadline_)
+    {
+        work_.finish(now, false);
+    }
+}
+
+auto RuntimeAdversaryService::publish() -> bool
+{
     auto* player = player_();
-    const bool playable=is_uobject_valid_fast(player);
-    if(!playable){was_playable_=false;needs_sync_=true;return;}
-    if(!was_playable_){was_playable_=true;needs_sync_=true;}
-    const auto bridge=bridge_();if(!bridge)return;
-    const auto defeated=read_adversary_defeats();
-    if(!defeated)return;
+    if (!is_uobject_valid_fast(player))
+    {
+        return false;
+    }
+    const auto bridge = bridge_();
+    if (!bridge)
+    {
+        return false;
+    }
+    const auto defeated = read_adversary_defeats();
+    if (!defeated || epoch_ != reconciliation::epoch())
+    {
+        return false;
+    }
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
     RC::Output::send<RC::LogLevel::Normal>(L"[KH3APProbeCpp] Adversary counter snapshot reason={} generation={} defeated_rows={} player={}\n",
-            needs_sync_ ? L"reconcile" : L"update_event",generation,defeated->size(),player->GetName());
+            needs_sync_ ? L"reconcile" : L"update_event",observed_generation_,defeated->size(),player->GetName());
 #endif
-    if(defeated==reported_){observed_generation_=generation;needs_sync_=false;return;}
+    if (defeated == reported_)
+    {
+        return true;
+    }
     const RuntimeConditionalProfileScope<(KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS != 0)> profile{L"adversaries:publish"};
     std::ostringstream json;
     json<<"{\"schema\":\"kh3ap.runtime_adversary_state.v1\",\"seed_name\":\""<<json_escape(seed_)
@@ -193,8 +268,11 @@ void RuntimeAdversaryService::tick(std::chrono::steady_clock::time_point) {
     json<<"]}";
     // The existing reconciliation journal owns durable, idempotent completion.
     // Native count rollback never removes an already completed AP check.
-    if(write_text_file_atomic_verified(*bridge/channels::runtime_adversary_state_file,json.str())) {
-        reported_=defeated;observed_generation_=generation;needs_sync_=false;
+    if (!write_text_file_atomic_verified(*bridge / channels::runtime_adversary_state_file, json.str()))
+    {
+        return false;
     }
+    reported_ = defeated;
+    return true;
 }
 }

@@ -129,7 +129,6 @@ namespace kh3ap
         auto make_player_context() -> RuntimePlayerContextService;
         auto make_world_bootstrap() -> RuntimeWorldBootstrapService;
         auto make_player_reacquire() -> RuntimePlayerReacquireService;
-        auto make_shop_movie() -> RuntimeShopMovieService;
         auto make_ingredient_journal() -> RuntimeIngredientJournalService;
         auto make_moogle_shop() -> RuntimeMoogleShopService;
         auto make_map_actor_lifecycle() -> RuntimeMapActorLifecycleService;
@@ -226,7 +225,7 @@ namespace kh3ap
         RuntimeWorldBootstrapService m_world_bootstrap{make_world_bootstrap()};
 
         RuntimePlayerReacquireService m_player_reacquire{make_player_reacquire()};
-        RuntimeShopMovieService m_shop_movie{make_shop_movie()};
+        RuntimeShopMovieService m_shop_movie;
         RuntimeIngredientJournalService m_ingredient_journal{make_ingredient_journal()};
         RuntimeMoogleShopService m_moogle_shop{make_moogle_shop()};
         RuntimeMapActorLifecycleService m_map_actor_lifecycle{make_map_actor_lifecycle()};

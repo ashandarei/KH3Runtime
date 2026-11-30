@@ -1,4 +1,5 @@
 #pragma once
+#include "kh3ap/core/events/event_work.h"
 #include <chrono>
 #include <filesystem>
 #include <functional>
@@ -23,14 +24,20 @@ public:
     ~RuntimeAdversaryService();
     RuntimeAdversaryService(const RuntimeAdversaryService&) = delete;
     RuntimeAdversaryService& operator=(const RuntimeAdversaryService&) = delete;
-    void tick(std::chrono::steady_clock::time_point now);
+    void install_once();
+    void on_player_ready();
+    auto update_pending(std::chrono::steady_clock::time_point now) const -> bool;
+    void update(std::chrono::steady_clock::time_point now);
 private:
+    auto publish() -> bool;
     std::function<std::optional<std::filesystem::path>()> bridge_;
     std::function<RC::Unreal::UObject*()> player_;
     struct CounterHook;
     std::unique_ptr<CounterHook> hook_;
-    uint64_t observed_generation_{};
-    bool was_playable_{};
+    RuntimeEventWork work_{false};
+    std::chrono::steady_clock::time_point retry_deadline_{};
+    uint64_t binding_revision_{}, observed_generation_{};
+    bool enabled_{}, dirty_{};
     bool needs_sync_{true};
     std::wstring seed_;
     int64_t slot_{},epoch_{-1};

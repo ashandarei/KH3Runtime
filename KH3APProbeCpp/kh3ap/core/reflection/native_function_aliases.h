@@ -11,9 +11,9 @@ namespace RC::Unreal
 
 namespace kh3ap
 {
-    // These descriptors remain rooted after map departure because live source
-    // imports refer to them. This differs deliberately from temporary entry roots.
-    class Kh02NativeAliases
+    // Unreal can resolve the registered functions after map travel and after
+    // this handle goes out of scope. Their descriptors stay rooted.
+    class NativeFunctionAliases
     {
       public:
         using Thunk = void (*)(RC::Unreal::UObject*, RC::Unreal::FFrame&, void*);

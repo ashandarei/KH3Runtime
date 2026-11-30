@@ -40,7 +40,7 @@
 #include "kh3ap/features/kh02/cutscenes/kh02_matinee_binding.h"
 #include "kh3ap/features/kh02/world/kh02_entrance_mirror.h"
 #include "kh3ap/features/kh02/cutscenes/kh02_intro_presentation.h"
-#include "kh3ap/features/kh02/compatibility/kh02_aliases.h"
+#include "kh3ap/core/reflection/native_function_aliases.h"
 #include "kh3ap/features/kh02/compatibility/kh02_compatibility_enums.h"
 #include "kh3ap/features/kh02/diagnostics/kh02_runtime_inspection.h"
 #include "kh3ap/features/kh02/world/kh02_castle_boss_streams.h"
@@ -870,7 +870,7 @@ namespace kh3ap
         }
 
         Kh02StoryNativeOverrides native_overrides;
-        Kh02NativeAliases native_aliases;
+        NativeFunctionAliases native_aliases;
         Kh02StoryMusic music{actor_owning_world};
 
         void configure_music(UObject* world)

@@ -10,7 +10,6 @@
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
 #include "kh02_rpc_metrics.h"
 #endif
-#include <Unreal/FMemory.hpp>
 #define NOMINMAX
 #include <Windows.h>
 #include <algorithm>
@@ -29,26 +28,6 @@
 extern "C" void* kh02_make_sync_handle(unsigned int file);
 extern "C" void* kh02_make_async_handle(unsigned int file);
 extern "C" unsigned int kh02_async_request_size();
-
-extern "C" void* kh02_unreal_malloc(size_t count, unsigned int alignment)
-{
-    return RC::Unreal::FMemory::Malloc(count, alignment);
-}
-
-extern "C" void* kh02_unreal_realloc(void* data, size_t count, unsigned int alignment)
-{
-    return RC::Unreal::FMemory::Realloc(data, count, alignment);
-}
-
-extern "C" void kh02_unreal_free(void* data)
-{
-    RC::Unreal::FMemory::Free(data);
-}
-
-extern "C" size_t kh02_unreal_quantize(size_t count, unsigned int alignment)
-{
-    return RC::Unreal::FMemory::QuantizeSize(count, alignment);
-}
 
 namespace
 {

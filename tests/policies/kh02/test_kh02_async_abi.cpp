@@ -111,7 +111,7 @@ extern "C" bool kh02_remote_read(unsigned file, unsigned long long offset, unsig
     return true;
 }
 
-extern "C" void* kh02_unreal_malloc(size_t count, unsigned alignment)
+extern "C" void* kh3ap_unreal_malloc(size_t count, unsigned alignment)
 {
     auto* memory = _aligned_malloc(count, std::max<size_t>(alignment, 16));
     std::lock_guard lock(allocations_mutex);
@@ -122,7 +122,7 @@ extern "C" void* kh02_unreal_malloc(size_t count, unsigned alignment)
     return memory;
 }
 
-extern "C" void kh02_unreal_free(void* memory)
+extern "C" void kh3ap_unreal_free(void* memory)
 {
     if (memory)
     {
@@ -132,7 +132,7 @@ extern "C" void kh02_unreal_free(void* memory)
     }
 }
 
-extern "C" void* kh02_unreal_realloc(void* memory, size_t count, unsigned alignment)
+extern "C" void* kh3ap_unreal_realloc(void* memory, size_t count, unsigned alignment)
 {
     std::lock_guard lock(allocations_mutex);
     assert(!memory || allocations.contains(memory));
@@ -148,7 +148,7 @@ extern "C" void* kh02_unreal_realloc(void* memory, size_t count, unsigned alignm
     return replacement;
 }
 
-extern "C" size_t kh02_unreal_quantize(size_t count, unsigned)
+extern "C" size_t kh3ap_unreal_quantize(size_t count, unsigned)
 {
     return count;
 }
@@ -179,7 +179,7 @@ int main()
             assert(result[i] == i % 251);
         }
         read.reset();
-        kh02_unreal_free(result); // Ownership transferred to the engine.
+        kh3ap_unreal_free(result); // Ownership transferred to the engine.
     }
     {
         block_provider();

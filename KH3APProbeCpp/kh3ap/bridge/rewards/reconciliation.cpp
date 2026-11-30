@@ -103,7 +103,21 @@ namespace kh3ap::reconciliation
             bool passthrough{};
         };
         std::atomic<std::shared_ptr<const View>> snapshot{std::make_shared<const View>()};
+        std::atomic<uint64_t> snapshot_revision{};
+        std::atomic<uint64_t> adversary_revision{};
         std::atomic<int64_t> current_epoch{1};
+
+        void publish_view(std::shared_ptr<const View> next)
+        {
+            const auto previous = snapshot.exchange(next);
+            ++snapshot_revision;
+            if (previous->ready != next->ready || previous->adversary_checks != next->adversary_checks ||
+                previous->epoch != next->epoch || previous->seed != next->seed ||
+                previous->slot != next->slot)
+            {
+                ++adversary_revision;
+            }
+        }
         std::atomic<bool> overflow{};
         std::atomic<bool> inventory_observer{};
         std::mutex mutex;
@@ -903,7 +917,7 @@ namespace kh3ap::reconciliation
                 {
                     next->delivery = batch;
                 }
-                snapshot.store(next);
+                publish_view(next);
                 Json::array_t indices, pending_repairs;
                 for (auto index : pending)
                 {
@@ -2644,7 +2658,7 @@ namespace kh3ap::reconciliation
         character_unlocks::received_mask.store(0, std::memory_order_release);
         aqua_style_unlock::publish(false);
         kairi_style_unlock::publish(false);
-        snapshot.store(std::make_shared<const View>());
+        publish_view(std::make_shared<const View>());
         worker = std::thread(run);
     }
     auto stop() -> void
@@ -2668,6 +2682,14 @@ namespace kh3ap::reconciliation
     auto view() -> std::shared_ptr<const View>
     {
         return snapshot.load();
+    }
+    auto view_revision() -> uint64_t
+    {
+        return snapshot_revision.load();
+    }
+    auto adversary_binding_revision() -> uint64_t
+    {
+        return adversary_revision.load();
     }
     auto epoch() -> int64_t
     {

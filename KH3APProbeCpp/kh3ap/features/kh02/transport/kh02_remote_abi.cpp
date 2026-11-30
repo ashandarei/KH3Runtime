@@ -2,15 +2,7 @@
 // container and callback ABI in both player and diagnostics builds.
 #include "kh02_async_reads.h"
 #include "Templates/Function.h"
-#include "HAL/UnrealMemory.h"
-// Select this old header's supported decltype(auto) implementation on modern
-// MSVC. Its legacy dependent trailing-return syntax does not parse in VS2022.
-#undef USING_CODE_ANALYSIS
-#define USING_CODE_ANALYSIS 1
-#include "Templates/Tuple.h"
-#undef USING_CODE_ANALYSIS
-#define USING_CODE_ANALYSIS 0
-#include "Containers/Map.h"
+#include "kh3ap/core/reflection/native_name_map.h"
 #include <algorithm>
 #include <atomic>
 #include <cstring>
@@ -18,119 +10,15 @@
 
 extern "C" bool kh02_remote_read(unsigned int file, unsigned long long offset, unsigned int length, void* destination);
 extern "C" long long kh02_remote_file_size(unsigned int file);
-extern "C" void* kh02_unreal_malloc(size_t count, unsigned int alignment);
-extern "C" void* kh02_unreal_realloc(void* data, size_t count, unsigned int alignment);
-extern "C" void kh02_unreal_free(void* data);
-extern "C" size_t kh02_unreal_quantize(size_t count, unsigned int alignment);
 extern "C" void kh02_async_event(unsigned int kind, unsigned long long first, unsigned long long second);
 
-void* FMemory::Malloc(SIZE_T count, uint32 alignment)
-{
-    return kh02_unreal_malloc(count, alignment);
-}
-
-void* FMemory::Realloc(void* data, SIZE_T count, uint32 alignment)
-{
-    return kh02_unreal_realloc(data, count, alignment);
-}
-
-void FMemory::Free(void* data)
-{
-    kh02_unreal_free(data);
-}
-
-SIZE_T FMemory::QuantizeSize(SIZE_T count, uint32 alignment)
-{
-    return kh02_unreal_quantize(count, alignment);
-}
-
-void FGenericPlatformMemory::MemswapGreaterThan8(void* first, void* second, SIZE_T count)
-{
-    auto* a = static_cast<unsigned char*>(first);
-    auto* b = static_cast<unsigned char*>(second);
-    for (SIZE_T i = 0; i < count; ++i)
-    {
-        std::swap(a[i], b[i]);
-    }
-}
-
-namespace
-{
-    // Non-case-preserving FName has this trivial key representation. Its native
-    // hash is ComparisonIndex+Number. Use the matching UE4 container implementation
-    // for insertion rather than treating a sparse TMap as a flat array.
-    // Shipping FName's comparison union is 8-byte aligned. This matters for
-    // TMap<FName,int32>: a set element is 24 bytes, with HashNextId at +0x10.
-    // The pointer-valued maps happened to have the same stride without this.
-    struct alignas(8) FunctionNameKey
-    {
-        uint32 comparison, number;
-
-        bool operator==(const FunctionNameKey& other) const
-        {
-            return comparison == other.comparison && number == other.number;
-        }
-    };
-
-    uint32 GetTypeHash(const FunctionNameKey& key)
-    {
-        return key.comparison + key.number;
-    }
-
-    using FunctionMap = TMap<FunctionNameKey, void*>;
-    static_assert(sizeof(FunctionMap) == 80 && sizeof(FunctionNameKey) == 8);
-} // namespace
-
-extern "C" bool kh02_function_map_add(void* address, unsigned long long anchor_name, void* anchor,
-                                      unsigned long long name, void* function)
-{
-    auto* map = static_cast<FunctionMap*>(address);
-    FunctionNameKey old_key, new_key;
-    std::memcpy(&old_key, &anchor_name, 8);
-    std::memcpy(&new_key, &name, 8);
-    if (map->Num() < 1 || map->Num() > 4096)
-    {
-        return false;
-    }
-    auto* old = map->Find(old_key);
-    if (!old || *old != anchor)
-    {
-        return false;
-    }
-    for (const auto& entry : *map)
-    {
-        auto* value = map->Find(entry.Key);
-        if (!value || *value != entry.Value)
-        {
-            return false;
-        }
-    }
-    if (auto* current = map->Find(new_key))
-    {
-        return *current == function;
-    }
-    const auto before = map->Num();
-    map->Add(new_key, function);
-    auto* current = map->Find(new_key);
-    if (map->Num() != before + 1 || !current || *current != function)
-    {
-        return false;
-    }
-    for (const auto& entry : *map)
-    {
-        auto* value = map->Find(entry.Key);
-        if (!value || *value != entry.Value)
-        {
-            return false;
-        }
-    }
-    return true;
-}
+using kh3ap::native_abi::NameKey;
+using kh3ap::native_abi::NameMap;
 
 extern "C" void* kh02_table_row_find(void* address, unsigned long long name)
 {
-    auto* map = static_cast<FunctionMap*>(address);
-    FunctionNameKey key;
+    auto* map = static_cast<NameMap<void*>*>(address);
+    NameKey key;
     std::memcpy(&key, &name, 8);
     if (map->Num() < 0 || map->Num() > 4096)
     {
@@ -142,7 +30,7 @@ extern "C" void* kh02_table_row_find(void* address, unsigned long long name)
 
 extern "C" bool kh02_table_rows_visit(void* address, void (*visit)(unsigned long long, void*, void*), void* opaque)
 {
-    auto* map = static_cast<FunctionMap*>(address);
+    auto* map = static_cast<NameMap<void*>*>(address);
     // Match the find/add bound. KH3's shared Sora attack table has more
     // than 256 rows; each entry is still validated before visiting any row.
     if (map->Num() < 1 || map->Num() > 4096 || !visit)
@@ -168,8 +56,8 @@ extern "C" bool kh02_table_rows_visit(void* address, void (*visit)(unsigned long
 
 extern "C" bool kh02_table_row_add(void* address, unsigned long long name, void* row)
 {
-    auto* map = static_cast<FunctionMap*>(address);
-    FunctionNameKey key;
+    auto* map = static_cast<NameMap<void*>*>(address);
+    NameKey key;
     std::memcpy(&key, &name, 8);
     if (map->Num() < 0 || map->Num() > 4096 || map->Find(key))
     {
@@ -191,11 +79,11 @@ extern "C" bool kh02_table_row_add(void* address, unsigned long long name, void*
 
 extern "C" bool kh02_treasure_index_bind(void* address, unsigned long long name, int index)
 {
-    using IndexMap = TMap<FunctionNameKey, int32>;
+    using IndexMap = NameMap<int32>;
     static_assert(sizeof(IndexMap) == 80);
-    static_assert(sizeof(TSetElement<TPair<FunctionNameKey, int32>>) == 24);
+    static_assert(sizeof(TSetElement<TPair<NameKey, int32>>) == 24);
     auto* map = static_cast<IndexMap*>(address);
-    FunctionNameKey key;
+    NameKey key;
     std::memcpy(&key, &name, 8);
     // Forty imported chest identities use the journal tail. Every insertion
     // below still rejects an occupied index or an existing name with another bit.

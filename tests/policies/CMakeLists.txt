@@ -1340,9 +1340,11 @@ endif()
 # this local ABI test optional on machines without that licensed source tree.
 set(KH02_ENGINE_CORE "" CACHE PATH "Optional licensed KH0.2 UE4.17 Core/Public headers for the ABI test")
 if(WIN32 AND MSVC AND EXISTS "${KH02_ENGINE_CORE}/Templates/Function.h")
-    add_executable(test_kh3_kh02_async_abi kh02/test_kh02_async_abi.cpp)
+    add_executable(test_kh3_kh02_async_abi kh02/test_kh02_async_abi.cpp
+        ../../KH3APProbeCpp/kh3ap/core/memory/unreal_memory_abi.cpp)
     target_compile_features(test_kh3_kh02_async_abi PRIVATE cxx_std_20)
     target_include_directories(test_kh3_kh02_async_abi PRIVATE
+        "${KH3AP_PROBE_ROOT}"
         "${KH02_ENGINE_CORE}" "${KH02_ENGINE_CORE}/Windows"
         "${KH02_ENGINE_CORE}/Containers" "${KH02_ENGINE_CORE}/Templates")
     target_compile_options(test_kh3_kh02_async_abi PRIVATE /UNDEBUG /permissive /Zc:preprocessor-)

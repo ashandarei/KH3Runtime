@@ -12,6 +12,7 @@
 #include "kh3ap/features/world/portals/gate_opener_policy.h"
 #include "kh3ap/features/journal/ingredient_journal_movie_data.h"
 #include "kh3ap/features/moogle_shop/shop_movie_patch.h"
+#include "kh3ap/core/reflection/native_function_aliases.h"
 #include "kh3ap/core/objects/asset_load_helpers.h"
 #include "kh3ap/features/grants/abilities/ability_snapshot_helpers.h"
 #include "kh3ap/core/gfx/gfx_reflection_helpers.h"
@@ -42,6 +43,7 @@
 #endif
 #include <Windows.h>
 #include <chrono>
+#include <exception>
 #include <array>
 #include <utility>
 #include <format>
@@ -80,6 +82,7 @@ namespace kh3ap
         constexpr int ingredient_catalog_count = 51;
         constexpr int adversary_catalog_count = 53;
         constexpr int ingredient_movie_load_request_id = 0x4b483351;
+        constexpr auto ingredient_movie_load_callback = L"KH3APIngredientJournalMovieLoaded";
         constexpr int journal_asset_load_request_id_base = 0x4b483360;
         constexpr int focus_ingredients_navigation_command = 10;
         constexpr int focus_adversaries_navigation_command = 12;
@@ -89,6 +92,7 @@ namespace kh3ap
 
         constexpr auto ingredient_journal_movie_timeout = std::chrono::seconds(30);
         constexpr auto ingredient_journal_readiness_retry = std::chrono::milliseconds(100);
+        constexpr auto ingredient_journal_page_timeout = std::chrono::seconds(5);
         constexpr auto max_journal_movie_values = 4096;
         constexpr auto max_journal_movie_imports = 4096;
         constexpr auto ingredients_home_anchor = 13;
@@ -188,9 +192,9 @@ namespace kh3ap
         bool app_adversaries{};
         bool app_gates{};
         bool app_chests{};
+        bool app_focused{};
         std::wstring chest_catalog;
         portals::Kh02Access kh02_access;
-        std::shared_ptr<const reconciliation::View> gate_view;
         std::wstring gate_payload;
         int catalog_kind{-1};
         bool overlay_attempted{};
@@ -201,9 +205,12 @@ namespace kh3ap
         RuntimeUiSoundService ui_sound;
         double cursor_sound_serial{};
         RuntimeIngredientJournalMapService maps;
-        std::chrono::steady_clock::time_point started{};
-        RuntimeEventWork preload_work, page_work;
-        uint64_t collected_revision{}, adversary_revision{}, chest_revision{};
+        std::chrono::steady_clock::time_point preload_deadline{}, page_deadline{};
+        RuntimeEventWork preload_work{false}, page_work{false};
+        FWeakObjectPtr preload_owner;
+        inline static Impl* active_preload{};
+        bool preload_callback_fired{};
+        uint64_t collected_revision{}, adversary_revision{}, chest_revision{}, gate_revision{};
         int64_t observed_epoch{-1};
         using RefreshJournalState = void (*)(uint8_t*, void*, void*, void*, void*);
         inline static uint64_t original_journal_state_refresh{};
@@ -295,6 +302,7 @@ namespace kh3ap
         }
         ~Impl()
         {
+            stop_preload();
             if (journal_state_refresh_hook && journal_state_refresh_hook->isHooked())
             {
                 journal_state_refresh_hook->unHook();
@@ -383,6 +391,7 @@ namespace kh3ap
                         gate_payload.clear();
                         app_context = make_uobject_weak(event.Context);
                         app_root = make_uobject_weak(value);
+                        app_focused = app_context.Get() == event.Context;
                         app_title = nullptr;
                         published = false;
                         missing_logged = false;
@@ -394,6 +403,7 @@ namespace kh3ap
                         return;
                     }
                     app_context = nullptr;
+                    app_focused = false;
                     app_root = nullptr;
                     app_title = nullptr;
                     context = make_uobject_weak(event.Context);
@@ -431,6 +441,7 @@ namespace kh3ap
                         if (dictionary_context(event.Context) && app_context.Get() == event.Context)
                         {
                             app_context = nullptr;
+                            app_focused = false;
                             app_root = nullptr;
                             app_title = nullptr;
                             published = false;
@@ -464,7 +475,7 @@ namespace kh3ap
                             L"SwfMovie");
                         if (is_uobject_valid_fast(asset) && asset->GetPathName() == movie_path)
                         {
-                            patch_asset(asset);
+                            patch_asset(asset, L"first_open");
                         }
                     },
                     [](UnrealScriptFunctionCallableContext&, void*)
@@ -502,6 +513,8 @@ namespace kh3ap
                 throw;
             }
             install_journal_state_refresh();
+            preload_deadline = std::chrono::steady_clock::now() + ingredient_journal_movie_timeout;
+            preload_work.request();
         }
         auto startup_asset_context() -> UObject*
         {
@@ -528,24 +541,64 @@ namespace kh3ap
                     : nullptr;
             return is_uobject_valid_fast(instance) ? instance : nullptr;
         }
+        auto stop_preload() -> void
+        {
+            if (active_preload == this)
+            {
+                active_preload = nullptr;
+            }
+            preload_owner = nullptr;
+            preload_deadline = {};
+        }
+        static auto asset_loaded(UObject* owner, FFrame&, void*) -> void
+        {
+            if (active_preload && active_preload->preload_owner.Get() == owner)
+            {
+                active_preload->preload_callback_fired = true;
+                active_preload->preload_work.request();
+            }
+        }
+        static auto install_preload_callback(const wchar_t* owner_class) -> bool
+        {
+            try
+            {
+                NativeFunctionAliases alias;
+                alias.add(owner_class, ingredient_movie_load_callback,
+                          L"/Script/Engine.PrimitiveComponent:SetTranslucentSortPriority", asset_loaded);
+                return true;
+            }
+            catch (const std::exception&)
+            {
+                Output::send<LogLevel::Warning>(
+                    L"[KH3APProbeCpp] Ingredient journal latent callback unavailable class={}\n",
+                    owner_class);
+                return false;
+            }
+        }
         auto preload(std::chrono::steady_clock::time_point now) -> void
         {
-            if (movie_complete)
-            {
-                return;
-            }
             if (auto* loaded = find_loaded_runtime_asset(movie_path); is_uobject_valid_fast(loaded))
             {
-                patch_asset(loaded);
+                patch_asset(loaded, std::exchange(preload_callback_fired, false) ? L"latent_callback"
+                                      : requested ? L"load_readiness" : L"already_loaded");
                 if (movie_complete)
                 {
                     return;
                 }
             }
-            if (!requested)
+            if (now >= preload_deadline)
             {
+                stop_preload();
+                Output::send<LogLevel::Warning>(
+                    L"[KH3APProbeCpp] Ingredient journal preload timed out; first-open hook still available\n");
+                return;
+            }
+            if (!requested || !is_uobject_valid_fast(preload_owner.Get()))
+            {
+                requested = false;
                 auto* owner = startup_asset_context();
-                if (!is_uobject_valid_fast(owner))
+                const bool startup_owner = is_uobject_valid_fast(owner);
+                if (!startup_owner)
                 {
                     owner = config.context();
                 }
@@ -553,30 +606,34 @@ namespace kh3ap
                 {
                     return;
                 }
+                bool callback_installed;
+                if (startup_owner)
+                {
+                    static const bool game_instance_callback = install_preload_callback(L"/Script/Engine.GameInstance");
+                    callback_installed = game_instance_callback;
+                }
+                else
+                {
+                    static const bool actor_callback = install_preload_callback(L"/Script/Engine.Actor");
+                    callback_installed = actor_callback;
+                }
+                preload_owner = make_uobject_weak(owner);
+                active_preload = this;
+                preload_callback_fired = false;
+                RuntimeAssetLoadCallbackScope callback(
+                    callback_installed ? ingredient_movie_load_callback : L"");
                 requested = request_runtime_asset_load(owner, movie_path, nullptr,
                                                        ingredient_movie_load_request_id);
-                if (!requested)
+                if (requested)
                 {
-                    return;
+                    Output::send<LogLevel::Normal>(
+                        L"[KH3APProbeCpp] Ingredient journal movie preload requested context={} callback={}\n",
+                        owner->GetClassPrivate()->GetName(),
+                        callback_installed ? L"registered" : L"unavailable");
                 }
-                started = now;
-                Output::send<LogLevel::Normal>(
-                    L"[KH3APProbeCpp] Ingredient journal movie preload requested context={}\n",
-                    owner->GetClassPrivate()->GetName());
-            }
-            auto* asset = find_loaded_runtime_asset(movie_path);
-            if (is_uobject_valid_fast(asset))
-            {
-                patch_asset(asset);
-            }
-            if (!movie_complete && now - started >= ingredient_journal_movie_timeout)
-            {
-                movie_complete = true;
-                Output::send<LogLevel::Warning>(
-                    L"[KH3APProbeCpp] Ingredient journal preload timed out; original retained\n");
             }
         }
-        auto patch_asset(UObject* asset) -> void
+        auto patch_asset(UObject* asset, std::wstring_view ready_via) -> void
         {
             if (movie_complete)
             {
@@ -602,6 +659,7 @@ namespace kh3ap
                 return;
             }
             movie_complete = true;
+            stop_preload();
             namespace patch = ingredient_journal_movie;
             std::vector<uint8_t> extended;
             if (!decode_shop_movie_patch({bytes->GetData(), static_cast<size_t>(bytes->Num())},
@@ -618,10 +676,11 @@ namespace kh3ap
             *bytes = std::move(replacement);
             asset->SetRootSet();
             movie_ready = true;
+            page_work.request();
             Output::send<LogLevel::Normal>(
                 L"[KH3APProbeCpp] Ingredient journal movie ready mode=memory_extension "
-                L"unique_ingredients=51 bytes={}\n",
-                bytes->Num());
+                L"unique_ingredients=51 bytes={} ready_via={}\n",
+                bytes->Num(), ready_via);
         }
         auto helper() -> UObject*
         {
@@ -1101,56 +1160,86 @@ namespace kh3ap
                 try_gfx_set_member_value_number(config.gfx_paths, value, L"alpha", 0);
             }
         }
-        auto tick() -> void
+        auto page_data_changed() const -> bool
         {
-            const auto now = std::chrono::steady_clock::now();
-            const auto ingredient_generation =
-                config.collected_revision ? config.collected_revision() : 0;
-            const auto enemy_generation = read_adversary_revision();
-            const auto chest_generation = native_chest_journal_revision();
-            const auto current_kh02_access = RuntimePortalService::kh02_access();
-            if (current_kh02_access != kh02_access)
+            if (!app_focused)
             {
-                kh02_access = current_kh02_access;
-                if (app_chests)
-                {
-                    page_work.request();
-                }
+                return false;
             }
-            const auto epoch = reconciliation::epoch();
-            const auto current_gate_view = reconciliation::view();
-            if (gate_view != current_gate_view)
+            if (observed_epoch != reconciliation::epoch())
             {
-                gate_view = current_gate_view;
-                if (app_gates)
-                {
-                    page_work.request();
-                }
+                return true;
             }
-            if (ingredient_generation != collected_revision ||
-                enemy_generation != adversary_revision || chest_generation != chest_revision ||
-                epoch != observed_epoch)
+            if (app_gates)
             {
-                collected_revision = ingredient_generation;
-                adversary_revision = enemy_generation;
-                chest_revision = chest_generation;
-                observed_epoch = epoch;
+                return gate_revision != reconciliation::view_revision();
+            }
+            if (app_chests)
+            {
+                return chest_revision != native_chest_journal_revision() ||
+                       kh02_access != RuntimePortalService::kh02_access();
+            }
+            if (app_adversaries)
+            {
+                return adversary_revision != read_adversary_revision();
+            }
+            return collected_revision != config.collected_revision();
+        }
+        auto observe_page_data() -> void
+        {
+            observed_epoch = reconciliation::epoch();
+            if (app_gates)
+            {
+                gate_revision = reconciliation::view_revision();
+            }
+            else if (app_chests)
+            {
+                chest_revision = native_chest_journal_revision();
+                kh02_access = RuntimePortalService::kh02_access();
+            }
+            else if (app_adversaries)
+            {
+                adversary_revision = read_adversary_revision();
+            }
+            else
+            {
+                collected_revision = config.collected_revision();
+            }
+        }
+        auto update_pending(std::chrono::steady_clock::time_point now) const -> bool
+        {
+            return (preload_deadline != std::chrono::steady_clock::time_point{} && preload_work.due(now)) ||
+                   page_work.due(now) || page_data_changed();
+        }
+        auto update(std::chrono::steady_clock::time_point now) -> void
+        {
+            if (page_data_changed())
+            {
                 page_work.request();
             }
-            if (preload_work.take(now))
+            if (preload_deadline != std::chrono::steady_clock::time_point{} && preload_work.take(now))
             {
                 preload(now);
-                preload_work.finish(now, movie_complete, ingredient_journal_readiness_retry);
-                if (movie_complete)
-                {
-                    page_work.request();
-                }
+                preload_work.finish(now, preload_deadline == std::chrono::steady_clock::time_point{});
             }
             if (page_work.take(now))
             {
+                if (app_focused)
+                {
+                    observe_page_data();
+                }
+                if (page_deadline == std::chrono::steady_clock::time_point{})
+                {
+                    page_deadline = now + ingredient_journal_page_timeout;
+                }
                 RuntimeConditionalProfileScope<(KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS != 0)> profile{
                     L"journal:event_work"};
-                page_work.finish(now, update_page(), ingredient_journal_readiness_retry);
+                const bool complete = update_page() || (!maps.pending() && now >= page_deadline);
+                if (complete)
+                {
+                    page_deadline = {};
+                }
+                page_work.finish(now, complete, ingredient_journal_readiness_retry);
             }
         }
         auto update_page() -> bool
@@ -1177,6 +1266,7 @@ namespace kh3ap
             }
             if (!dictionary_context(app_context.Get()))
             {
+                app_focused = false;
                 suppress_native_cursor(false);
                 maps.cancel();
                 if (!overlay_visible)
@@ -1603,9 +1693,20 @@ namespace kh3ap
     {
         impl_->install_once();
     }
-    auto RuntimeIngredientJournalService::tick() -> void
+    auto RuntimeIngredientJournalService::on_player_changed() -> void
     {
-        impl_->tick();
+        if (impl_->app_focused || impl_->overlay_visible)
+        {
+            impl_->page_work.request();
+        }
+    }
+    auto RuntimeIngredientJournalService::update_pending(std::chrono::steady_clock::time_point now) const -> bool
+    {
+        return impl_->update_pending(now);
+    }
+    auto RuntimeIngredientJournalService::update(std::chrono::steady_clock::time_point now) -> void
+    {
+        impl_->update(now);
     }
     auto RuntimeIngredientJournalService::route(int controller, std::wstring_view key, int event,
                                                 bool gamepad) -> bool

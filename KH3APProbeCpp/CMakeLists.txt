@@ -407,6 +407,10 @@ add_library(${TARGET} SHARED
     kh3ap/hooks/blocking_ui/blocking_ui_focus_service.cpp
     kh3ap/hooks/blocking_ui/blocking_ui_hook_service.cpp
     kh3ap/hooks/blocking_ui/blocking_ui_state.cpp
+    kh3ap/core/memory/unreal_allocator.cpp
+    kh3ap/core/memory/unreal_memory_abi.cpp
+    kh3ap/core/reflection/native_function_aliases.cpp
+    kh3ap/core/reflection/native_function_map.cpp
     kh3ap/core/reflection/reflected_function_call.cpp
     kh3ap/core/reflection/reflection_core.cpp
     kh3ap/diagnostics/reflection/reflection_inspection.cpp
@@ -507,6 +511,25 @@ add_library(${TARGET} SHARED
 )
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/kh3ap/features/kh02/sources.cmake")
+
+# Native container and file ABIs use matching licensed UE4.17 Core headers.
+set(KH3AP_UE417_CORE_ROOT "$ENV{KH3AP_UE417_CORE_ROOT}" CACHE PATH
+    "Licensed UE4.17 Engine/Source/Runtime/Core directory for native container and file ABI adapters")
+foreach(_kh3ap_core_header IN ITEMS Templates/Function.h HAL/UnrealMemory.h Containers/Map.h)
+    if(NOT EXISTS "${KH3AP_UE417_CORE_ROOT}/Public/${_kh3ap_core_header}")
+        message(FATAL_ERROR
+            "KH3Runtime requires matching licensed UE4.17 Core headers. Set KH3AP_UE417_CORE_ROOT "
+            "to Engine/Source/Runtime/Core via CMake -D or the environment before configuring.")
+    endif()
+endforeach()
+set_source_files_properties(
+    kh3ap/core/memory/unreal_memory_abi.cpp
+    kh3ap/core/reflection/native_function_map.cpp
+    kh3ap/features/kh02/transport/kh02_remote_abi.cpp
+    PROPERTIES
+        INCLUDE_DIRECTORIES "${KH3AP_UE417_CORE_ROOT}/Public;${KH3AP_UE417_CORE_ROOT}/Public/Windows;${KH3AP_UE417_CORE_ROOT}/Public/Containers;${KH3AP_UE417_CORE_ROOT}/Public/Templates"
+        COMPILE_OPTIONS "/permissive;/Zc:preprocessor-"
+        COMPILE_DEFINITIONS "CORE_API=;IS_MONOLITHIC=1;IS_PROGRAM=0;UE_BUILD_MINIMAL=1;WITH_PLUGIN_SUPPORT=0;WITH_SERVER_CODE=1;WITH_ENGINE=0;WITH_EDITOR=0;WITH_EDITORONLY_DATA=0;STATS=0;USE_LOGGING_IN_SHIPPING=0;WITH_UNREAL_DEVELOPER_TOOLS=0")
 
 kh3ap_attach_movie_resources(${TARGET} "${CMAKE_CURRENT_SOURCE_DIR}")
 

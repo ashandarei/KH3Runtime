@@ -1,24 +1,36 @@
 #pragma once
+#include <Unreal/FWeakObjectPtr.hpp>
 #include <chrono>
-#include <functional>
-#include <utility>
 
-namespace RC::Unreal { class UObject; }
+namespace RC::Unreal
+{
+    struct FFrame;
+    class UObject;
+}
 
 namespace kh3ap
 {
-    // Preloads the movie asynchronously as soon as Sora is available. Stops all
-    // polling after patching; the asset is rooted for the process lifetime.
+    // Player readiness starts the preload, and the latent callback wakes the
+    // patch. Only the outstanding request can perform bounded readiness checks.
     class RuntimeShopMovieService
     {
     public:
-        explicit RuntimeShopMovieService(std::function<RC::Unreal::UObject*()> context)
-            : context_(std::move(context)) {}
-        auto tick() -> void;
+        using Clock = std::chrono::steady_clock;
+
+        ~RuntimeShopMovieService();
+        void on_player_changed(RC::Unreal::UObject* player, Clock::time_point now);
+        auto update_pending(Clock::time_point now) const -> bool;
+        void update(Clock::time_point now);
+
     private:
-        std::function<RC::Unreal::UObject*()> context_;
+        static void asset_loaded(RC::Unreal::UObject* player, RC::Unreal::FFrame&, void*);
+        void clear_request();
+
+        inline static RuntimeShopMovieService* active_request_{};
+        RC::Unreal::FWeakObjectPtr request_player_;
         bool complete_{};
         bool requested_{};
-        std::chrono::steady_clock::time_point next_poll_{}, started_{};
+        bool completion_pending_{};
+        Clock::time_point started_{}, deadline_{}, next_check_{};
     };
 }

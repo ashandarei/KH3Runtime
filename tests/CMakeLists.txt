@@ -357,7 +357,7 @@ target_include_directories(tutorial_patch_lifecycle_test PRIVATE "${KH3AP_PROBE_
 add_test(NAME tutorial_patch_lifecycle COMMAND tutorial_patch_lifecycle_test)
 
 set(event_services_headers)
-foreach(service beat union journal emblem guardians)
+foreach(service beat union journal adversaries emblem guardians)
     list(APPEND event_services_headers "${CMAKE_CURRENT_BINARY_DIR}/${service}_events_under_test.h")
 endforeach()
 add_custom_command(OUTPUT ${event_services_headers}
@@ -366,6 +366,7 @@ add_custom_command(OUTPUT ${event_services_headers}
         "${KH3AP_ROOT}/features/story/minigames/beat_of_lead_service.cpp"
         "${KH3AP_ROOT}/features/story/minigames/union_cross_command_service.cpp"
         "${KH3AP_ROOT}/features/journal/ingredient_journal_service.cpp"
+        "${KH3AP_ROOT}/features/journal/adversary_service.cpp"
         "${KH3AP_ROOT}/features/player/emblems/lucky_emblem_tracker_service.cpp"
         "${KH3AP_ROOT}/features/story/progression/story_progress_service.cpp"
     VERBATIM)
