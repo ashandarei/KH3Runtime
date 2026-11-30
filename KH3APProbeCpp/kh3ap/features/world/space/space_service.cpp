@@ -652,11 +652,12 @@ namespace kh3ap
                 rewards.tick(presentation_world.Get(), loading_closed);
             }
             flush_presentation(now);
-            if (!status_pending)
+#if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
+            if (status_pending)
             {
-                return;
+                publish_status();
             }
-            publish_status();
+#endif
             return;
         }
         ++context_samples;
@@ -772,9 +773,12 @@ namespace kh3ap
             ++mission_events;
         }
         rewards.tick(live_world, loading_closed);
+#if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
         publish_status();
+#endif
     }
 
+#if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
     void RuntimeSpaceService::Impl::publish_status()
     {
         const RuntimeHotPathProfileScope profile{L"space:publish_status"};
@@ -849,6 +853,7 @@ namespace kh3ap
             status_pending = true;
         }
     }
+#endif
 
     void RuntimeSpaceService::Impl::flush_presentation(std::chrono::steady_clock::time_point now)
     {
