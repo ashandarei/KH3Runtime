@@ -1,6 +1,6 @@
-#include "kh02_aliases.h"
+#include "native_function_aliases.h"
 #include "kh3ap/core/reflection/reflected_function_call.h"
-#include "kh3ap/core/reflection/reflection_core.h"
+#include "kh3ap/core/objects/uobject_validity.h"
 #include "kh3ap/core/objects/uobject_weak.h"
 #include "kh3ap/bridge/utilities.h"
 #include <Unreal/UObject.hpp>
@@ -13,7 +13,7 @@
 #include <Unreal/UFunction.hpp>
 #include <Unreal/UObjectGlobals.hpp>
 #include <Unreal/TArray.hpp>
-extern "C" bool kh02_function_map_add(void*, unsigned long long, void*, unsigned long long, void*);
+extern "C" bool kh3ap_function_map_add(void*, unsigned long long, void*, unsigned long long, void*);
 
 namespace kh3ap
 {
@@ -25,7 +25,7 @@ namespace kh3ap
 
     }
 
-    void Kh02NativeAliases::add(const wchar_t* owner_path, const wchar_t* name, const wchar_t* prototype_path,
+    void NativeFunctionAliases::add(const wchar_t* owner_path, const wchar_t* name, const wchar_t* prototype_path,
                                 Thunk thunk)
     {
         auto* owner = require_loaded_object(owner_path);
@@ -33,7 +33,7 @@ namespace kh3ap
         const auto separator = prototype.find(L':');
         if (!owner->IsA<UClass>() || separator == std::wstring_view::npos)
         {
-            throw std::runtime_error("kh02_compat_owner_or_prototype_path");
+            throw std::runtime_error("native_alias_owner_or_prototype_path");
         }
         auto* cls = static_cast<UClass*>(owner);
         const std::wstring prototype_owner(prototype.substr(0, separator));
@@ -41,7 +41,7 @@ namespace kh3ap
         auto* signature_owner = require_loaded_object(prototype_owner.c_str());
         if (!signature_owner->IsA<UClass>())
         {
-            throw std::runtime_error("kh02_compat_signature_owner_class");
+            throw std::runtime_error("native_alias_signature_owner_class");
         }
         UFunction* proto{};
         const FName signature_name(prototype_name.c_str(), FNAME_Find);
@@ -55,11 +55,11 @@ namespace kh3ap
         }
         if (!is_uobject_valid_fast(cls) || !is_uobject_valid_fast(proto) || !(proto->GetFunctionFlags() & FUNC_Native))
         {
-            throw std::runtime_error("kh02_compat_prototype:" + to_utf8(prototype_path));
+            throw std::runtime_error("native_alias_prototype:" + to_utf8(prototype_path));
         }
         if (proto->GetPathName() != prototype_path)
         {
-            throw std::runtime_error("kh02_compat_prototype_owner_mismatch");
+            throw std::runtime_error("native_alias_prototype_owner_mismatch");
         }
         UFunction* anchor = nullptr;
         const FName alias_name(name, FNAME_Add);
@@ -71,7 +71,7 @@ namespace kh3ap
             }
             if (existing->GetNamePrivate() == alias_name)
             {
-                throw std::runtime_error("kh02_compat_alias_exists");
+                throw std::runtime_error("native_alias_exists");
             }
             if (!anchor && existing->GetOuterPrivate() == cls)
             {
@@ -80,7 +80,7 @@ namespace kh3ap
         }
         if (!anchor)
         {
-            throw std::runtime_error("kh02_compat_function_map_anchor");
+            throw std::runtime_error("native_alias_function_map_anchor");
         }
         FStaticConstructObjectParameters args(UFunction::StaticClass(), cls);
         args.Name = alias_name;
@@ -88,7 +88,7 @@ namespace kh3ap
         auto* fn = UObjectGlobals::StaticConstructObject<UFunction*>(args);
         if (!is_uobject_valid_fast(fn) || fn->GetOuterPrivate() != cls)
         {
-            throw std::runtime_error("kh02_compat_alias_construct");
+            throw std::runtime_error("native_alias_construct");
         }
         // Borrow immutable property descriptors from a resident native
         // signature. This compatibility function owns no duplicate fields.
@@ -119,7 +119,7 @@ namespace kh3ap
         }
         if (!linked)
         {
-            throw std::runtime_error("kh02_compat_alias_lookup");
+            throw std::runtime_error("native_alias_lookup");
         }
         uint64_t anchor_key{}, key{};
         const auto anchor_name = anchor->GetNamePrivate(), function_name = fn->GetNamePrivate();
@@ -127,25 +127,25 @@ namespace kh3ap
         std::memcpy(&key, &function_name, sizeof(key));
         // This verified EGS class layout places FuncMap at +0x128. The ABI
         // helper validates a resident name/function pair before any insertion.
-        if (!kh02_function_map_add(reinterpret_cast<std::byte*>(cls) + native_class_function_map_offset, anchor_key,
+        if (!kh3ap_function_map_add(reinterpret_cast<std::byte*>(cls) + native_class_function_map_offset, anchor_key,
                                    anchor, key, fn))
         {
-            throw std::runtime_error("kh02_compat_function_map_layout");
+            throw std::runtime_error("native_alias_function_map_layout");
         }
         descriptors.push_back(make_uobject_weak(fn));
     }
 
-    void Kh02NativeAliases::track_descriptor(UObject* object)
+    void NativeFunctionAliases::track_descriptor(UObject* object)
     {
         descriptors.push_back(make_uobject_weak(object));
     }
 
-    auto Kh02NativeAliases::empty() const -> bool
+    auto NativeFunctionAliases::empty() const -> bool
     {
         return descriptors.empty();
     }
 
-    auto Kh02NativeAliases::size() const -> std::size_t
+    auto NativeFunctionAliases::size() const -> std::size_t
     {
         return descriptors.size();
     }

@@ -1,6 +1,7 @@
 #pragma once
 #include "kh3ap/core/gfx/gfx_reflection_models.h"
 #include "kh3ap/core/performance_build.h"
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -22,7 +23,9 @@ public:
     explicit RuntimeIngredientJournalService(RuntimeIngredientJournalConfig);
     ~RuntimeIngredientJournalService();
     auto install_once() -> void;
-    auto tick() -> void;
+    auto on_player_changed() -> void;
+    auto update_pending(std::chrono::steady_clock::time_point now) const -> bool;
+    auto update(std::chrono::steady_clock::time_point now) -> void;
     auto pointer_motion() -> void;
     auto route(int controller, std::wstring_view key, int event, bool gamepad) -> bool;
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS

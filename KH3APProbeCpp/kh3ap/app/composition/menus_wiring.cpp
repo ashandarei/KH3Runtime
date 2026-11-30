@@ -18,7 +18,6 @@
 #include "kh3ap/features/grants/delivery/item_call_helpers.h"
 #include "kh3ap/features/ui/keyblade_level/keyblade_level_menu_service.h"
 #include "kh3ap/features/moogle_shop/moogle_shop_service.h"
-#include "kh3ap/features/moogle_shop/shop_movie_service.h"
 #include "kh3ap/features/journal/ingredient_journal_service.h"
 #include "kh3ap/app/periodic_bridge_service.h"
 #include "kh3ap/features/player/state/sora_state_catalog.h"
@@ -231,15 +230,6 @@ namespace kh3ap
             // periodic menu-tree polling.
             .enabled = true,
         }};
-    }
-
-    auto RuntimeComposition::Impl::make_shop_movie() -> RuntimeShopMovieService
-    {
-        return RuntimeShopMovieService{
-            [this]()
-            {
-                return runtime_current_player_pawn();
-            }};
     }
 
     auto RuntimeComposition::Impl::make_ingredient_journal() -> RuntimeIngredientJournalService

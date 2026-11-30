@@ -81,11 +81,17 @@ struct View {
     bool ready = true;
     std::wstring seed = L"seed";
     int64_t slot = 1;
+    bool adversary_checks{};
+    int64_t epoch{};
 };
 inline int64_t generation{};
+inline uint64_t publication{}, binding{};
+inline int view_reads{};
 inline std::shared_ptr<const View> snapshot = std::make_shared<const View>();
 int64_t epoch(){return generation;}
-auto view(){return snapshot;}
+auto view(){++view_reads;return snapshot;}
+uint64_t view_revision(){return publication;}
+uint64_t adversary_binding_revision(){return binding;}
 }
 inline uint64_t adversary_generation{}, chest_generation{};
 inline portals::Kh02Access kh02_access_value;
@@ -96,17 +102,41 @@ uint64_t native_chest_journal_revision(){return chest_generation;}
 uint64_t read_adversary_revision(){return adversary_generation;}
 template<bool>struct RuntimeConditionalProfileScope {explicit RuntimeConditionalProfileScope(const wchar_t*){}};
 struct Journal {
-    uint64_t incoming{},collected_revision{},adversary_revision{},chest_revision{};int64_t observed_epoch{-1};
-    struct Config {std::function<uint64_t()> collected_revision;}config{[this]{return incoming;}};
-    RuntimeEventWork preload_work,page_work;
-    std::shared_ptr<const reconciliation::View> gate_view;
-    bool app_gates{}, app_chests{};
+    uint64_t incoming{},collected_revision{},adversary_revision{},chest_revision{},gate_revision{};
+    int64_t observed_epoch{-1};
+    struct Config {std::function<uint64_t()> collected_revision;}config{[this]{++ingredient_reads;return incoming;}};
+    RuntimeEventWork preload_work{false}, page_work{false};
+    std::chrono::steady_clock::time_point preload_deadline{}, page_deadline{};
+    bool app_focused{}, app_gates{}, app_chests{}, app_adversaries{};
     portals::Kh02Access kh02_access;
-    bool movie_complete{},preload_ready{},page_ready=true;
-    int preloads{},updates{};
-    void preload(std::chrono::steady_clock::time_point){++preloads;movie_complete=preload_ready;}
+    struct Maps {bool pending() const { return false; }} maps;
+    bool preload_ready{},page_ready=true;
+    int ingredient_reads{},preloads{},updates{};
+    void preload(std::chrono::steady_clock::time_point now)
+    {
+        ++preloads;
+        if (preload_ready || now >= preload_deadline)
+        {
+            preload_deadline = {};
+        }
+    }
     bool update_page(){++updates;return page_ready;}
 #include "journal_events_under_test.h"
+};
+struct Adversaries {
+    struct Hook {bool installed = true;} counter_hook;
+    Hook* hook_ = &counter_hook;
+    RuntimeEventWork work_{false};
+    std::chrono::steady_clock::time_point retry_deadline_{};
+    uint64_t binding_revision_{}, observed_generation_{};
+    bool enabled_{}, dirty_{}, needs_sync_{true};
+    std::wstring seed_;
+    int64_t slot_{}, epoch_{-1};
+    std::optional<std::set<std::wstring>> reported_;
+    int publish_attempts{};
+    bool publish_ready = true;
+    bool publish(){++publish_attempts;return publish_ready;}
+#include "adversaries_events_under_test.h"
 };
 inline std::atomic<uint64_t> photo_generation{};
 namespace lucky_marks {
@@ -216,36 +246,134 @@ int main(){
     ride.start_hook.fire();ride.tick();assert(ride.dispatches==1);
     ride.reset();ride.active_actor=&manager;ride.active_actor_class=&klass;ride.started_property=&started;
     manager.live=false;ride.tick();assert(ride.dispatches==1);manager.live=true;
-    Journal journal;journal.tick();assert(!journal.movie_complete);before=journal.preloads;
-    journal.tick();assert(journal.preloads==before);journal.preload_ready=true;TestClock::time+=100ms;journal.tick();
-    before=journal.updates;for(int i=0;i<10000;++i)journal.tick();assert(journal.updates==before);
-    ++journal.incoming;journal.tick();assert(journal.updates==before+1);
-    ++adversary_generation;journal.tick();assert(journal.updates==before+2);
-    ++chest_generation;journal.tick();assert(journal.updates==before+3);
-    journal.app_chests=true;
-    kh02_access_value=portals::kh02_access(true,true,false);
-    journal.tick();assert(journal.updates==before+4);
-    kh02_access_value=portals::kh02_access(true,true,true);
-    journal.tick();assert(journal.updates==before+5);
-    journal.tick();assert(journal.updates==before+5);
-    before=journal.updates;for(int i=0;i<10000;++i)journal.tick();assert(journal.updates==before);
-    journal.page_ready=false;journal.page_work.request();journal.tick();auto attempts=journal.updates;journal.tick();assert(journal.updates==attempts);
-    journal.page_ready=true;journal.page_work.request();journal.tick();assert(journal.updates==attempts+1);
-    journal.app_gates = true;
-    before = journal.updates;
-    reconciliation::snapshot = std::make_shared<const reconciliation::View>();
-    journal.tick();
-    assert(journal.updates == before + 1);
-    before = journal.updates;
+    Journal journal;
+    const auto update_journal = [&] {
+        if (journal.update_pending(TestClock::now()))
+        {
+            journal.update(TestClock::now());
+        }
+    };
+    journal.preload_deadline = TestClock::now() + 30s;
+    journal.preload_work.request();
+    update_journal();
+    assert(journal.preloads == 1);
+    update_journal();
+    assert(journal.preloads == 1);
+    journal.preload_ready = true;
+    journal.preload_work.request();
+    update_journal();
+    assert(journal.preloads == 2 && !journal.update_pending(TestClock::now()));
+    ++journal.incoming;
+    ++adversary_generation;
+    ++chest_generation;
+    ++reconciliation::generation;
+    ++reconciliation::publication;
     for (int i = 0; i < 10000; ++i)
     {
-        journal.tick();
+        update_journal();
     }
-    assert(journal.updates == before);
+    assert(journal.updates == 0 && journal.ingredient_reads == 0);
+    journal.app_focused = true;
+    journal.page_work.request();
+    update_journal();
+    assert(journal.updates == 1);
+    ++journal.incoming;
+    update_journal();
+    assert(journal.updates == 2);
+    ++adversary_generation;
+    ++chest_generation;
+    update_journal();
+    assert(journal.updates == 2);
+    journal.app_adversaries = true;
+    journal.page_work.request();
+    update_journal();
+    ++adversary_generation;
+    update_journal();
+    assert(journal.updates == 4);
+    journal.app_adversaries = false;
+    journal.app_chests = true;
+    journal.page_work.request();
+    update_journal();
+    ++chest_generation;
+    update_journal();
+    kh02_access_value = portals::kh02_access(true, true, true);
+    update_journal();
+    assert(journal.updates == 7);
+    journal.app_chests = false;
+    journal.app_gates = true;
+    journal.page_work.request();
+    update_journal();
+    ++reconciliation::publication;
+    update_journal();
+    assert(journal.updates == 9);
+    journal.app_focused = false;
     journal.app_gates = false;
-    reconciliation::snapshot = std::make_shared<const reconciliation::View>();
-    journal.tick();
-    assert(journal.updates == before);
+    ++reconciliation::publication;
+    update_journal();
+    assert(journal.updates == 9);
+    journal.page_ready = false;
+    journal.page_work.request();
+    update_journal();
+    update_journal();
+    assert(journal.updates == 10);
+    TestClock::time += 5s;
+    update_journal();
+    assert(journal.updates == 11 && !journal.update_pending(TestClock::now()));
+    journal.page_ready = true;
+    journal.page_work.request();
+    update_journal();
+    assert(journal.updates == 12);
+
+    Adversaries adversaries;
+    const auto update_adversaries = [&] {
+        if (adversaries.update_pending(TestClock::now()))
+        {
+            adversaries.update(TestClock::now());
+        }
+    };
+    const auto before_binding = reconciliation::view_reads;
+    ++adversary_generation;
+    update_adversaries();
+    assert(reconciliation::view_reads == before_binding);
+    const auto enable_adversaries = [&] {
+        auto enabled = std::make_shared<reconciliation::View>();
+        enabled->adversary_checks = true;
+        enabled->epoch = reconciliation::generation;
+        reconciliation::snapshot = std::move(enabled);
+        ++reconciliation::binding;
+    };
+    enable_adversaries();
+    update_adversaries();
+    assert(adversaries.publish_attempts == 1);
+    before = reconciliation::view_reads;
+    ++reconciliation::publication;
+    for (int i = 0; i < 10000; ++i)
+    {
+        update_adversaries();
+    }
+    assert(reconciliation::view_reads == before);
+    ++adversary_generation;
+    adversaries.publish_ready = false;
+    update_adversaries();
+    update_adversaries();
+    assert(adversaries.publish_attempts == 2);
+    TestClock::time += 250ms;
+    update_adversaries();
+    assert(adversaries.publish_attempts == 3);
+    TestClock::time += 10s;
+    update_adversaries();
+    assert(adversaries.publish_attempts == 4 && !adversaries.update_pending(TestClock::now()));
+    adversaries.publish_ready = true;
+    adversaries.on_player_ready();
+    update_adversaries();
+    assert(adversaries.publish_attempts == 5);
+    ++reconciliation::generation;
+    ++adversary_generation;
+    update_adversaries();
+    assert(adversaries.publish_attempts == 5);
+    enable_adversaries();
+    update_adversaries();
+    assert(adversaries.publish_attempts == 6);
     Emblem emblems;UObject detector;emblems.components.push_back({&detector});emblems.tick(TestClock::now());
     before=emblem_reads;for(int i=0;i<10000;++i)emblems.tick(TestClock::now()+i*16ms);assert(emblem_reads==before);
     detector.recorded=true;++photo_generation;emblems.tick(TestClock::now());assert(emblems.captured_ids.contains(1)&&emblems.latest_capture_id==1);

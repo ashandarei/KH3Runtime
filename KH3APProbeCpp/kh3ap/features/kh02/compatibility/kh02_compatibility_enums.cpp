@@ -10,7 +10,7 @@
 #include <stdexcept>
 #include <utility>
 #include "kh3ap/core/reflection/reflected_function_call.h"
-#include "kh02_aliases.h"
+#include "kh3ap/core/reflection/native_function_aliases.h"
 #include "kh3ap/features/kh02/challenges/kh02_challenge_ids.h"
 #include "kh3ap/features/kh02/challenges/kh02_challenge_enum.h"
 #include <Unreal/UEnum.hpp>
@@ -22,7 +22,7 @@ namespace kh3ap
 {
     using namespace RC::Unreal;
 
-    void kh02_register_compatibility_enums(Kh02NativeAliases& aliases)
+    void kh02_register_compatibility_enums(NativeFunctionAliases& aliases)
     {
         auto* enum_library = require_loaded_object(L"/Script/TresGame.Default__TresGameBlueprintLibrary");
         auto* enum_outer = enum_library->GetClassPrivate()->GetOuterPrivate();

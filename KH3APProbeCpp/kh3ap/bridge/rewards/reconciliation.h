@@ -49,6 +49,8 @@ namespace kh3ap::reconciliation
     auto start(const std::filesystem::path& root) -> void;
     auto stop() -> void;
     auto view() -> std::shared_ptr<const View>;
+    auto view_revision() -> uint64_t;
+    auto adversary_binding_revision() -> uint64_t;
     auto epoch() -> int64_t;
     auto open_gate(int portal, const View& expected) -> void;
     auto observe(std::string_view channel, std::string_view json) -> void;

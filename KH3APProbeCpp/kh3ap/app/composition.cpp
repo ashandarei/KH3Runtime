@@ -83,6 +83,7 @@ namespace kh3ap
         m_keyblade_level_menu.install_once();
         m_classic_kingdom_completion.install_once();
         m_ingredients.install_once();
+        m_adversaries.install_once();
         m_ingredient_journal.install_once();
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
         m_garden_return.set_gummiphone_diagnostic(

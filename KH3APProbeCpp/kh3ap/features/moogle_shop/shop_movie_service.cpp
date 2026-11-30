@@ -3,8 +3,12 @@
 #include "kh3ap/features/moogle_shop/shop_movie_service.h"
 #include "kh3ap/features/moogle_shop/shop_movie_patch.h"
 #include "kh3ap/features/moogle_shop/shop_movie_patch_variants.h"
+#include "kh3ap/app/config.h"
+#include "kh3ap/core/conditional_profile_scope.h"
 #include "kh3ap/core/objects/asset_load_helpers.h"
 #include "kh3ap/core/objects/uobject_validity.h"
+#include "kh3ap/core/objects/uobject_weak.h"
+#include "kh3ap/core/reflection/native_function_aliases.h"
 
 #include <DynamicOutput/DynamicOutput.hpp>
 #include <Unreal/FProperty.hpp>
@@ -20,56 +24,118 @@ namespace kh3ap
     namespace
     {
         constexpr auto shop_movie_load_uuid = 0x4b483350;
+        constexpr auto shop_movie_load_callback = L"KH3APShopMovieLoaded";
         constexpr auto max_shop_movie_bytes = 4 * 1024 * 1024;
-        constexpr auto shop_movie_readiness_interval = std::chrono::milliseconds(100);
+        constexpr auto shop_movie_fallback_interval = std::chrono::milliseconds(250);
         constexpr auto shop_movie_load_timeout = std::chrono::seconds(30);
     } // namespace
 
-    auto RuntimeShopMovieService::tick() -> void
+    RuntimeShopMovieService::~RuntimeShopMovieService()
     {
-        if (complete_)
+        clear_request();
+    }
+
+    void RuntimeShopMovieService::clear_request()
+    {
+        if (active_request_ == this)
+        {
+            active_request_ = nullptr;
+        }
+        request_player_ = {};
+        requested_ = false;
+        completion_pending_ = false;
+        deadline_ = {};
+    }
+
+    void RuntimeShopMovieService::on_player_changed(RC::Unreal::UObject* player, Clock::time_point now)
+    {
+        if (complete_ || request_player_.Get() == player)
         {
             return;
         }
-        const auto now = std::chrono::steady_clock::now();
-        if (now < next_poll_)
+        clear_request();
+        if (is_uobject_valid_fast(player))
         {
-            return;
+            request_player_ = make_uobject_weak(player);
+            started_ = next_check_ = now;
+            deadline_ = now + shop_movie_load_timeout;
         }
-        next_poll_ = now + shop_movie_readiness_interval;
+    }
+
+    auto RuntimeShopMovieService::update_pending(Clock::time_point now) const -> bool
+    {
+        return deadline_ != Clock::time_point{} && (completion_pending_ || now >= next_check_);
+    }
+
+    void RuntimeShopMovieService::asset_loaded(RC::Unreal::UObject* player, RC::Unreal::FFrame&, void*)
+    {
+        // Latent actions run on the game thread. Ignore callbacks from a pawn
+        // whose request was cancelled when the local player changed.
+        if (active_request_ && active_request_->request_player_.Get() == player)
+        {
+            active_request_->completion_pending_ = true;
+        }
+    }
+
+    void RuntimeShopMovieService::update(Clock::time_point now)
+    {
         using namespace RC;
         using namespace RC::Unreal;
+        RuntimeConditionalProfileScope<settings::s_enable_runtime_hot_path_profiling> profile{
+            STR("on_update:shop_movie_preload")};
+        auto* player = request_player_.Get();
+        if (!is_uobject_valid_fast(player))
+        {
+            clear_request();
+            return;
+        }
+        const bool completion = std::exchange(completion_pending_, false);
+        next_check_ = now + shop_movie_fallback_interval;
         constexpr auto path = L"/Game/UI/Scaleform/41_shop/Shop.Shop";
         try
         {
-            // KH3's UE4.17 Kismet library exposes only the latent loader, not
-            // LoadAsset_Blocking. Use the existing loader with a unique UUID.
-            if (!requested_)
+            auto* asset = find_loaded_runtime_asset(path);
+            if (!asset)
             {
-                auto* context = context_ ? context_() : nullptr;
-                if (!is_uobject_valid_fast(context))
+                if (now >= deadline_)
                 {
+                    clear_request();
+                    Output::send<LogLevel::Error>(L"[KH3APProbeCpp] Shop runtime movie preload timed out\n");
                     return;
                 }
-                requested_ =
-                    request_runtime_asset_load(context, path, nullptr, shop_movie_load_uuid);
                 if (!requested_)
                 {
-                    return;
+                    static const bool callback_installed = []
+                    {
+                        try
+                        {
+                            NativeFunctionAliases alias;
+                            alias.add(L"/Script/Engine.Actor", shop_movie_load_callback,
+                                      L"/Script/Engine.PrimitiveComponent:SetTranslucentSortPriority", asset_loaded);
+                            return true;
+                        }
+                        catch (const std::exception&)
+                        {
+                            Output::send<LogLevel::Warning>(L"[KH3APProbeCpp] Shop movie latent callback unavailable\n");
+                            return false;
+                        }
+                    }();
+                    active_request_ = this;
+                    RuntimeAssetLoadCallbackScope callback(callback_installed ? shop_movie_load_callback : L"");
+                    requested_ = request_runtime_asset_load(player, path, nullptr, shop_movie_load_uuid);
+                    if (requested_)
+                    {
+                        Output::send<LogLevel::Normal>(
+                            L"[KH3APProbeCpp] Shop runtime movie preload requested trigger=player_ready callback={}\n",
+                            callback_installed ? L"registered" : L"unavailable");
+                    }
                 }
-                started_ = now;
-                Output::send<LogLevel::Normal>(
-                    L"[KH3APProbeCpp] Shop runtime movie preload requested\n");
-            }
-            auto* asset = find_loaded_runtime_asset(path);
-            if (!asset && now - started_ < shop_movie_load_timeout)
-            {
                 return;
             }
+            const auto ready_via = completion ? L"latent_callback" : requested_ ? L"load_readiness" : L"already_loaded";
             complete_ = true;
-            auto* property = is_uobject_valid_fast(asset)
-                                 ? asset->GetPropertyByNameInChain(L"RawData")
-                                 : nullptr;
+            clear_request();
+            auto* property = asset->GetPropertyByNameInChain(L"RawData");
             if (!property || property->GetClass().GetName() != L"ArrayProperty")
             {
                 Output::send<LogLevel::Error>(L"[KH3APProbeCpp] Shop runtime movie patch "
@@ -108,16 +174,17 @@ namespace kh3ap
             asset->SetRootSet();
             Output::send<LogLevel::Normal>(
                 L"[KH3APProbeCpp] Shop runtime movie ready source=original_ap_extension variant={} "
-                L"bytes={} elapsed_ms={} asset={}\n",
+                L"bytes={} elapsed_ms={} asset={} ready_via={}\n",
                 variant == "steam" ? L"steam" : L"egs", raw->Num(),
                 std::chrono::duration_cast<std::chrono::milliseconds>(
                     std::chrono::steady_clock::now() - started_)
                     .count(),
-                path);
+                path, ready_via);
         }
         catch (const std::exception&)
         {
             complete_ = true;
+            clear_request();
             Output::send<LogLevel::Error>(
                 L"[KH3APProbeCpp] Shop runtime movie patch failed with an exception\n");
         }

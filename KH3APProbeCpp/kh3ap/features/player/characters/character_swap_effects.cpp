@@ -5,7 +5,7 @@
 #include "kh3ap/core/objects/asset_load_helpers.h"
 #include "kh3ap/core/reflection/reflection_core.h"
 #include "kh3ap/core/objects/uobject_weak.h"
-#include "kh3ap/features/kh02/compatibility/kh02_aliases.h"
+#include "kh3ap/core/reflection/native_function_aliases.h"
 #include "kh3ap/core/reflection/reflected_function_call.h"
 #include "kh3ap/features/kh02/runtime/kh02_world_context.h"
 #include <Unreal/UObjectGlobals.hpp>
@@ -84,7 +84,7 @@ namespace kh3ap::character_swap_effects
         FWeakObjectPtr selected_class;
         std::vector<FWeakObjectPtr> warm_models;
         bool selected_warm_pending{};
-        Kh02NativeAliases completion_alias;
+        NativeFunctionAliases completion_alias;
         Clock::time_point deadline{};
         Clock::time_point selection_warm_deadline{};
         bool enabled{}, prepare_pending{}, loading{}, completion_pending{};

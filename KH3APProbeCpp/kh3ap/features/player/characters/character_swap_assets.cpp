@@ -15,7 +15,7 @@
 #include "kh3ap/core/objects/asset_load_helpers.h"
 #include "kh3ap/core/reflection/reflection_core.h"
 #include "kh3ap/core/objects/uobject_weak.h"
-#include "kh3ap/features/kh02/compatibility/kh02_aliases.h"
+#include "kh3ap/core/reflection/native_function_aliases.h"
 #include "kh3ap/features/kh02/runtime/kh02_world_context.h"
 #include "kh3ap/features/world/space/space_service.h"
 #include <Unreal/UObject.hpp>
@@ -116,7 +116,7 @@ namespace kh3ap::character_swap_assets
         RootLease return_class;
         std::array<FWeakObjectPtr, 3> return_equipment;
         std::vector<Asset> assets;
-        Kh02NativeAliases completion_alias;
+        NativeFunctionAliases completion_alias;
         std::string last_result{"off"};
         uint64_t completion_count{};
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS

@@ -175,13 +175,7 @@ namespace kh3ap
         {
             tick_final_world_qol(now, s_runtime_state);
             betrayal_trap::tick(now);
-            m_shop_movie.tick();
-            phase_trace.mark(STR("shop_movie"));
             m_ingredients.tick();
-            m_ingredient_journal.tick();
-            phase_trace.mark(STR("ingredient_journal"));
-            m_adversaries.tick(now);
-            phase_trace.mark(STR("adversaries"));
             m_space.tick(now);
             phase_trace.mark(STR("space"));
             // Finish the combat handoff before retiring experimental ownership,
@@ -211,8 +205,11 @@ namespace kh3ap
             {
                 auto* pawn = runtime_current_player_pawn();
                 m_current_player_revision = runtime_current_player_revision();
+                m_shop_movie.on_player_changed(pawn, now);
+                m_ingredient_journal.on_player_changed();
                 if (pawn)
                 {
+                    m_adversaries.on_player_ready();
                     m_battle_level_sync.sync_observed(STR("CurrentPlayer:identity_changed"));
                     m_world_bootstrap.world_ready();
                     m_party_members.observe_sora_context_ready();
@@ -226,6 +223,21 @@ namespace kh3ap
                 RuntimePortalService::notify_context_ready();
             }
             phase_trace.mark(STR("garden_return"));
+            if (m_ingredient_journal.update_pending(now))
+            {
+                m_ingredient_journal.update(now);
+            }
+            phase_trace.mark(STR("ingredient_journal"));
+            if (m_adversaries.update_pending(now))
+            {
+                m_adversaries.update(now);
+            }
+            phase_trace.mark(STR("adversaries"));
+            if (m_shop_movie.update_pending(now))
+            {
+                m_shop_movie.update(now);
+            }
+            phase_trace.mark(STR("shop_movie"));
             m_save_space.tick(now);
             phase_trace.mark(STR("save_space"));
             m_minigame_rewards.tick();
