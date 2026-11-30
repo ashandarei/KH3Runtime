@@ -604,17 +604,6 @@ namespace kh3ap
                 throw std::runtime_error("final_door_reactor_readback");
             }
             final_pending = false;
-            std::ostringstream state;
-            state << "{\"enabled\":" << (enabled ? "true" : "false")
-                  << ",\"heart_pieces\":" << hearts
-                  << ",\"heart_pieces_required\":" << access.heart_piece_count
-                  << ",\"completed_worlds\":" << completed
-                  << ",\"worlds_required\":" << access.worlds_required << "}";
-            if (!access.bridge.empty())
-            {
-                write_text_file_atomic_verified(access.bridge / L"runtime_final_door.json",
-                                                state.str());
-            }
             const bool show = ready && final_door::valid_requirements(access.heart_piece_count,
                                                                        access.worlds_required);
             const int remaining = show ? final_door::remaining(hearts, access.heart_piece_count) : 0;
