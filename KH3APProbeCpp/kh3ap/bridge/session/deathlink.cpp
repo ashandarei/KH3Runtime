@@ -187,7 +187,7 @@ namespace kh3ap::deathlink
                 dispatch_order{}, dispatched_epoch{-1};
             Json request, context;
             std::string reconciled_context;
-            bool release_sent{};
+            bool release_sent{}, target_world_replaced{};
             bool station_of_awakening{};
             std::string alternate_dead_player;
             int64_t alternate_death_order{};
@@ -257,10 +257,32 @@ namespace kh3ap::deathlink
                        text(field(context, "source")) != "recovered_from_ue4ss_log" &&
                        text(field(context, "source")) != "migrated_previous_bridge_context";
             }
+            auto attempt_id() const -> std::string
+            {
+                const auto id = text(field(request, "request_id"));
+                const auto& retry = field(request, "travel_attempt");
+                return retry.is_null() ? id : id + "/travel/" + std::to_string(integer(retry));
+            }
+
             auto maybe_recover() -> void
             {
                 if (!recovering() || !reconciliation::view()->ready)
                 {
+                    return;
+                }
+                if (target_world_replaced && !received_seen && !release_sent &&
+                    recovered_process == GetCurrentProcessId())
+                {
+                    // The applied command lost its world before Game Over. Keep the
+                    // network request and its frozen receipts; only renew the grant.
+                    update([&]
+                    {
+                        const auto& previous = field(request, "travel_attempt");
+                        request["travel_attempt"] = previous.is_null() ? 1 : integer(previous) + 1;
+                        request["status"] = "pending";
+                    });
+                    target_world_replaced = false;
+                    dispatched_epoch = -1;
                     return;
                 }
                 const bool alternate_recovered = received_seen &&
@@ -345,7 +367,7 @@ namespace kh3ap::deathlink
                            {"seed_name", seed},
                            {"slot", slot},
                            {"delivery_epoch", epoch},
-                           {"request_id", text(field(request, "request_id"))},
+                           {"request_id", attempt_id()},
                            {"action_kind", "runtime_item_grant_batch"},
                            {"reapply_context_key", "deathlink_game_over"},
                            {"show_info", false},
@@ -448,7 +470,7 @@ namespace kh3ap::deathlink
                                                {"manual", flag(field(intent, "manual"))},
                                                {"process_id", GetCurrentProcessId()}};
                                 recovered_process = GetCurrentProcessId();
-                                received_seen = release_sent = false;
+                                received_seen = release_sent = target_world_replaced = false;
                                 dispatched_epoch = -1;
                                 alternate_dead_player.clear();
                                 alternate_player_recovered = false;
@@ -713,7 +735,17 @@ namespace kh3ap::deathlink
                     return;
                 }
                 const auto j = decode(job.data);
-                if (job.channel == channels::runtime_deathlink_control)
+                if (job.channel == "world_replaced")
+                {
+                    if ((!pending() && !recovering()) || text(field(j, "attempt_id")) != attempt_id())
+                    {
+                        return;
+                    }
+                    target_world_replaced = true;
+                    received_seen |= flag(field(j, "game_over_menu_seen"));
+                    maybe_recover();
+                }
+                else if (job.channel == channels::runtime_deathlink_control)
                 {
                     control(j);
                 }
@@ -742,7 +774,7 @@ namespace kh3ap::deathlink
                 else if (job.channel == channels::runtime_item_apply_event)
                 {
                     if (pending() &&
-                        text(field(j, "request_id")) == text(field(request, "request_id")) &&
+                        text(field(j, "request_id")) == attempt_id() &&
                         text(field(j, "status")) == "applied")
                     {
                         update(
@@ -755,8 +787,8 @@ namespace kh3ap::deathlink
                         // The pawn's death notification can reach this worker
                         // before the grant acknowledgement. An unrelated Sora
                         // sidecar must not erase the owned alternate's evidence.
-                        received_seen =
-                            (dead && death_order > dispatch_order) ||
+                        received_seen |=
+                            death_order > dispatch_order ||
                             (alternate_death_order > dispatch_order);
                         maybe_recover();
                     }
@@ -871,6 +903,11 @@ namespace kh3ap::deathlink
         {
             enqueue({std::string(channel), std::string(json)});
         }
+    }
+    auto world_replaced(std::string attempt_id, bool game_over_menu_seen) -> void
+    {
+        enqueue({"world_replaced", encode(Json{{"attempt_id", std::move(attempt_id)},
+                                               {"game_over_menu_seen", game_over_menu_seen}})});
     }
     auto disconnected() -> void
     {

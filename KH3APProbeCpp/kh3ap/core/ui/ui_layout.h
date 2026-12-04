@@ -23,6 +23,7 @@ namespace kh3ap::native_ui
     inline constexpr int32_t cancel_event = 6;
     inline constexpr int32_t decide_event = 7;
     inline constexpr auto input_handler_vtable_index = 89;
+    inline constexpr auto game_over_open_offset = 0xe8;
     inline constexpr auto panel_open_offset = 0xa1;
     inline constexpr auto panel_ready_offset = 0xa2;
     inline constexpr auto message_id_offset = 0xa8;

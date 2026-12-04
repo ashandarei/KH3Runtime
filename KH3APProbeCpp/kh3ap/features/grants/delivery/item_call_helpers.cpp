@@ -1,6 +1,7 @@
 #include "kh3ap/features/grants/delivery/item_call_helpers.h"
 #include "kh3ap/bridge/session/deathlink_policy.h"
 #include "kh3ap/features/grants/fast_deathlink.h"
+#include "kh3ap/features/grants/deathlink_travel.h"
 
 #include "kh3ap/features/grants/grant_internal_call_depth.h"
 #include "kh3ap/features/grants/vbonus/vbonus_grant_call_helpers.h"
@@ -469,6 +470,7 @@ namespace kh3ap
     auto try_call_bp_tres_start_game_over(
             UObject* world_context_object,
             bool fast_death_link,
+            std::wstring_view deathlink_attempt,
             RuntimeState& runtime_state,
             std::wstring_view bp_tres_start_game_over_path,
             std::wstring_view blueprint_library_default_object_path,
@@ -586,6 +588,10 @@ namespace kh3ap
         std::chrono::steady_clock::time_point process_event_returned_at{};
         {
             const RuntimeGrantInternalCallDepth::Scope internal_call_scope{};
+            if (!deathlink_attempt.empty())
+            {
+                deathlink_travel::remember_target(deathlink_attempt, world_context_object);
+            }
             const auto fast = fast_death_link && fast_deathlink::arm(world_context_object);
             process_event_started_at = std::chrono::steady_clock::now();
             self_object->ProcessEvent(function_object, params);
