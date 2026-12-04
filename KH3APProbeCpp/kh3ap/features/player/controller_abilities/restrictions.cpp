@@ -5,7 +5,7 @@
 #include "kh3ap/features/player/combat/character_style_unlock_policy.h"
 #include "kh3ap/features/kh02/runtime/kh02_world_context.h"
 #include "kh3ap/features/player/movement/alternate_wall_run.h"
-#include "kh3ap/features/player/movement/kairi_glide.h"
+#include "kh3ap/features/player/characters/alternate_abilities.h"
 #include "kh3ap/features/player/characters/character_exploration.h"
 #include "kh3ap/features/player/combat/character_magic.h"
 #include "kh3ap/features/player/controller_abilities/host.h"
@@ -181,7 +181,7 @@ namespace kh3ap
         }
         // This own-character grant must not wait for unrelated spell HUD or
         // shared command preparation to finish.
-        if (!kairi_glide::refresh(aqua, failure)) { return false; }
+        if (!alternate_abilities::refresh(aqua, failure)) { return false; }
         auto abilities = s_refresh_abilities;
         abilities[s_controller_abilities.size()] = current_wall_run_id(aqua);
         std::array<RuntimeSoraAbilityEntryState, s_refresh_abilities.size()> states{};

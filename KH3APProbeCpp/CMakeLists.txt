@@ -296,6 +296,7 @@ add_library(${TARGET} SHARED
         kh3ap/features/player/movement/character_floating.cpp
     kh3ap/features/player/movement/character_traversal.cpp
     kh3ap/features/player/characters/character_festival_dance.cpp
+    kh3ap/features/player/characters/alternate_abilities.cpp
     kh3ap/features/player/movement/kairi_glide.cpp
     kh3ap/features/player/movement/kairi_jump_arms.cpp
     kh3ap/features/player/movement/character_rails.cpp

@@ -3,6 +3,7 @@
 #include "kh3ap/features/grants/trap_catalog.h"
 #include "kh3ap/features/grants/game_over_policy.h"
 #include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/features/player/characters/alternate_abilities.h"
 #include "kh3ap/features/player/characters/character_swap.h"
 #include "kh3ap/features/player/characters/character_unlocks.h"
 #include "kh3ap/features/grants/delivery/item_grant_apply_helpers.h"
@@ -749,10 +750,10 @@ namespace kh3ap
             {
                 *payload = RuntimeGrantTokens::build_apply_payload(request);
             }
-            if (request.runtime_token == L"ETresAbilityKind::GLIDE")
+            if (alternate_abilities::affects_refresh(request.runtime_token))
             {
                 // Direct durable ability grants bypass the native add hook.
-                // Wake Kairi's shared unlock refresh after a successful receipt.
+                // Reconcile the possessed alternate against the updated Sora bank.
                 deps.controller_unlock_deps.controller_abilities.request_refresh(RuntimeControllerAbilityEvent::Grant);
             }
             const bool show_info = RuntimeGrantTokens::effective_show_info(request);
