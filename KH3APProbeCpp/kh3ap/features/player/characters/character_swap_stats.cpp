@@ -297,6 +297,7 @@ namespace kh3ap::character_swap
         }
 
         auto stats = sora_stats;
+        stats[base_ability_point_index] = alternate_max_ap;
         stats[base_strength_index] += bonuses[0];
         stats[base_magic_index] += bonuses[1];
         pawn_field<int32_t>(parameter, base_level_offset) = sora_level;

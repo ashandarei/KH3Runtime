@@ -3,6 +3,7 @@
 #include "kh3ap/features/kh02/runtime/kh02_entry_assets.h"
 #include "kh3ap/features/kh02/story/kh02_story_flags.h"
 #include "kh3ap/features/player/characters/character_profile.h"
+#include "kh3ap/features/player/characters/alternate_abilities.h"
 #include "kh3ap/core/events/character_level_events.h"
 #include "kh3ap/core/objects/asset_load_helpers.h"
 #include "kh3ap/core/objects/uobject_weak.h"
@@ -218,6 +219,7 @@ namespace kh3ap
             return;
         }
         apply(pawn, flags.value(kh02_level::exp_flag, kh02_level::initial_exp));
+        alternate_abilities::restore_chapter_aqua_defaults(parameters.Get());
         hero = make_uobject_weak(pawn);
         binding_revision = revision;
         observed_level_revision = character_level_revision.load(std::memory_order_acquire);
