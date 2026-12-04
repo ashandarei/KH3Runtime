@@ -84,6 +84,12 @@ int wmain(int argc, wchar_t** argv)
                             kh3ap::JsonFieldReader::bool_field(records[0], "dead").value_or(false),
                             kh3ap::JsonFieldReader::bool_field(records[0], "ready").value_or(false));
                     }
+                    else if (*channel == L"world_replaced")
+                    {
+                        const auto record = kh3ap::json::Value::parse(records[0]);
+                        kh3ap::deathlink::world_replaced(record.at("attempt_id").get<std::string>(),
+                                                        record.value("game_over_menu_seen", false));
+                    }
                     else if (*channel == L"release_alternate_player")
                     {
                         kh3ap::deathlink::release_alternate_player();

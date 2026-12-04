@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -29,6 +30,7 @@ namespace kh3ap
         std::wstring details{};
     };
 
+    auto game_over_menu_open(RC::Unreal::UObject* pause) -> std::optional<bool>;
     auto game_over_reward_pawn(RuntimeState& runtime_state, bool preparation_camp) -> RC::Unreal::UObject*;
 
     auto current_runtime_blocking_ui_status(const RuntimeBlockingUiState& blocking_ui_state) -> RuntimeGrantSafetyStatus;

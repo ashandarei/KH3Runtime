@@ -1,4 +1,5 @@
 #include <chrono>
+#include "kh3ap/features/grants/deathlink_travel.h"
 #include "kh3ap/hooks/blocking_ui/blocking_ui_hook_service.h"
 
 #include "kh3ap/hooks/blocking_ui/blocking_ui_focus_service.h"
@@ -300,6 +301,10 @@ namespace kh3ap
             const bool focus_in = signal == UiLifecycleSignal::FocusIn ||
                                   signal == UiLifecycleSignal::Open ||
                                   signal == UiLifecycleSignal::Show;
+            if (focus_in && *context_name == STR("TresUIP_Pause"))
+            {
+                deathlink_travel::pause_focused(context);
+            }
             focus_service.observe_ui_lifecycle(reinterpret_cast<uintptr_t>(context), *context_name,
                                                ui_lifecycle_event_name(signal), focus_in,
                                                std::chrono::steady_clock::now());

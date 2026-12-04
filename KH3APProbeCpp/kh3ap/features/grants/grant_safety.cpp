@@ -347,6 +347,27 @@ namespace kh3ap
                 allow_excluded_map_game_over);
     }
 
+    auto game_over_menu_open(RC::Unreal::UObject* pause) -> std::optional<bool>
+    {
+        using garden_return_detail::field;
+        using garden_return_detail::object_field;
+        static const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+        static controller_input::DeathUiProfile profile;
+        static const bool supported = controller_input::supported(base, profile);
+        if (!supported || !is_uobject_valid_fast(pause) ||
+            field<uintptr_t>(pause, 0) != base + profile.pause_vtable)
+        {
+            return std::nullopt;
+        }
+        auto* menu = object_field(pause, L"m_GameOver");
+        if (!menu || object_field(menu, L"m_Owner") != pause ||
+            field<uintptr_t>(menu, 0) != base + profile.game_over_vtable)
+        {
+            return std::nullopt;
+        }
+        return field<uint8_t>(menu, native_ui::game_over_open_offset) == 1;
+    }
+
     auto game_over_reward_pawn(RuntimeState& runtime_state, bool preparation_camp) -> RC::Unreal::UObject*
     {
         using garden_return_detail::object_field;
@@ -368,20 +389,13 @@ namespace kh3ap
         auto* instance = object_field(garden_return_detail::viewport(), L"GameInstance");
         auto* manager = object_field(instance, L"m_UIManager");
         auto* pause = object_field(manager, L"m_Pause");
-        auto* menu = object_field(pause, L"m_GameOver");
-        static const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-        static controller_input::DeathUiProfile profile;
-        static const bool supported = controller_input::supported(base, profile);
-        if (!supported || !menu || object_field(menu, L"m_Owner") != pause ||
-            field<uintptr_t>(menu, 0) != base + profile.game_over_vtable ||
-            field<uintptr_t>(pause, 0) != base + profile.pause_vtable ||
-            !garden_return_detail::loading_closed())
+        const auto death_menu_open = game_over_menu_open(pause);
+        if (!death_menu_open.has_value() || !garden_return_detail::loading_closed())
         {
             return nullptr;
         }
-        const bool death_menu_open = field<uint8_t>(menu, 0xe8) == 1;
-        if (preparation_camp ? (death_menu_open || !RuntimeGardenReturnService::camp_menu_open())
-                             : (!death_menu_open || !field<uint8_t>(pause, native_ui::panel_open_offset) ||
+        if (preparation_camp ? (*death_menu_open || !RuntimeGardenReturnService::camp_menu_open())
+                             : (!*death_menu_open || !field<uint8_t>(pause, native_ui::panel_open_offset) ||
                                 !field<uint8_t>(pause, native_ui::panel_ready_offset)))
         {
             return nullptr;

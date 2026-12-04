@@ -281,7 +281,7 @@ namespace kh3ap
         {
             throw std::runtime_error("game_over_owner_mismatch");
         }
-        const bool game_over_open = field<uint8_t>(game_over, 0xe8) == 1;
+        const bool game_over_open = field<uint8_t>(game_over, native_ui::game_over_open_offset) == 1;
         if (dispatched)
         {
             if (preparing)
