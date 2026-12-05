@@ -116,7 +116,7 @@ namespace kh3ap
 
         void tick()
         {
-            view_.tick();
+            view_.tick(transaction_.active());
             if (!transaction_.active())
             {
                 return;
@@ -172,6 +172,7 @@ namespace kh3ap
             }
             if (result == NativeCutsceneSkipResult::Requested)
             {
+                view_.cover_auto_skip(world);
                 record(L"requested", L"native_fade_and_skip_requested", revision, name);
             }
             else if (result == NativeCutsceneSkipResult::Busy)

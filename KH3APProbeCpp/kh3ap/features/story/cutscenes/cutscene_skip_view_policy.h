@@ -8,6 +8,15 @@ namespace kh3ap
     inline constexpr auto cutscene_full_fade_min = 0.99f;
     inline constexpr auto cutscene_full_fade_max = 1.01f;
 
+    // Visually black, but distinct in the floating-point layer from KH3's own
+    // fully opaque fades. Only cancel the exact value placed by our skip.
+    inline constexpr float cutscene_skip_cover_opacity = 65535.f / 65536.f;
+
+    constexpr bool cutscene_skip_cover_owned(float amount, bool changing)
+    {
+        return amount == cutscene_skip_cover_opacity && !changing;
+    }
+
     constexpr bool cutscene_skip_view_scene(std::wstring_view class_path)
     {
         return class_path.starts_with(L"/Game/Cutscene/Localization/") &&

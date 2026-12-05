@@ -5,6 +5,11 @@
 int main()
 {
     using namespace kh3ap;
+    assert(cutscene_skip_cover_owned(cutscene_skip_cover_opacity, false));
+    assert(!cutscene_skip_cover_owned(cutscene_skip_cover_opacity, true));
+    assert(!cutscene_skip_cover_owned(1.f, false));
+    assert(!cutscene_skip_cover_owned(0.f, false));
+
     assert(cutscene_skip_view_scene(
         L"/Game/Cutscene/Localization/ja/mi/cutscene_mi01_mi352.cutscene_mi01_mi352_C"));
     assert(cutscene_skip_view_scene(
