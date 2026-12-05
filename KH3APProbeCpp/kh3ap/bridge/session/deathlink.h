@@ -22,6 +22,7 @@ namespace kh3ap::deathlink
     // Values-only observation from owned swap pawn lifecycle/state events.
     auto observe_alternate_player(std::string player_key, bool dead, bool ready) -> void;
     auto release_alternate_player() -> void;
+    auto world_replaced(std::string attempt_id, bool game_over_menu_seen) -> void;
     auto disconnected() -> void;
     auto view() -> std::shared_ptr<const View>;
 }

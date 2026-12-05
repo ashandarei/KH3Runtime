@@ -6,6 +6,8 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <utility>
+#include <vector>
 #include "kh3ap/features/player/controller_abilities/controller_ability_service.h"
 #include "kh3ap/features/player/controller_abilities/controller_ability_refresh_state.h"
 
@@ -13,10 +15,16 @@ using kh3ap::RuntimeControllerAbilityEvent;
 using kh3ap::is_runtime_mount_olympus_ability_context;
 
 #define STR(value) L##value
-struct UObject {
-    bool valid{true}; int serial{1}; virtual ~UObject() = default;
-    UObject *controller{}, *player{}, *pawn{}, *player_controller{};
-};
+namespace RC::Unreal {
+    class UObject {
+    public:
+        bool valid{true};
+        int serial{1};
+        virtual ~UObject() = default;
+        UObject *controller{}, *player{}, *pawn{}, *player_controller{};
+    };
+}
+using RC::Unreal::UObject;
 struct AActor : UObject {
     UObject* world{};
     auto GetWorld() -> UObject* { return world; }
@@ -31,6 +39,26 @@ struct FWeakObjectPtr {
 auto make_uobject_weak(UObject* p) -> FWeakObjectPtr { return p; }
 auto is_uobject_valid_fast(UObject* p) -> bool { return p&&p->valid; }
 auto is_uobject_a_fast(UObject* p, int) -> bool { return is_uobject_valid_fast(p)&&dynamic_cast<AActor*>(p); }
+namespace RC::Unreal {
+    using ::FWeakObjectPtr;
+}
+auto actor_owning_world(UObject* pawn) -> UObject* { return static_cast<AActor*>(pawn)->world; }
+auto to_utf8(std::wstring_view value) -> std::string {
+    std::string id;
+    for (wchar_t c : value) {
+        assert(c >= 0 && c <= 127);
+        id.push_back(static_cast<char>(c));
+    }
+    return id;
+}
+UObject death_menu;
+auto game_over_menu_open(UObject* pause) -> std::optional<bool> { return pause == &death_menu; }
+namespace kh3ap::deathlink {
+    std::vector<std::pair<std::string, bool>> arrivals;
+    void world_replaced(std::string id, bool seen) { arrivals.emplace_back(std::move(id), seen); }
+}
+#include "deathlink_travel_under_test.h"
+namespace deathlink_travel = kh3ap::deathlink_travel;
 namespace character_swap {
     UObject* hero{};
     auto current_hero() -> UObject* { return hero; }
@@ -101,9 +129,17 @@ int main() {
     for(int i=0;i<1000;++i)assert(!arrive()); // ApplyMapName + UIP callback + same-world area banners.
     assert(refreshes==1&&marker_writes==1&&service.music_wakes==1);
     service.pawn=&replacement;assert(arrive()&&refreshes==2); // Retry replacement, same controller/map.
+    deathlink_travel::remember_target(L"missed", &replacement);
+    deathlink_travel::pause_focused(&world); // Ordinary pause UI.
     ++replacement.serial;assert(arrive()&&refreshes==3); // UObject slot/address reuse.
     replacement.world=&other_world;assert(arrive()&&refreshes==4); // Seamless world ownership change.
+    assert(kh3ap::deathlink::arrivals.size() == 1);
+    assert((kh3ap::deathlink::arrivals.back() == std::pair{std::string{"missed"}, false}));
+    deathlink_travel::remember_target(L"menu", &replacement);
+    deathlink_travel::pause_focused(&death_menu);
     ++other_world.serial;assert(arrive()&&refreshes==5);
+    assert(kh3ap::deathlink::arrivals.size() == 2);
+    assert((kh3ap::deathlink::arrivals.back() == std::pair{std::string{"menu"}, true}));
     service.map_ready_context_key.clear();service.map_ready_pawn={};service.map_ready_world={};
     assert(arrive()&&refreshes==6); // Explicit map lifecycle reset can reuse ownership.
     service.promoted->world=L"other_map";assert(arrive()&&refreshes==7);

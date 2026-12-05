@@ -25,3 +25,9 @@ while depth:
 Path(sys.argv[1]).with_name('ability_ready_under_test.h').write_text(
     source[start:end].replace("RuntimeControllerAbilityService::Impl::", ""), encoding="utf-8"
 )
+
+travel_source = Path(__file__).parent / "../KH3APProbeCpp/kh3ap/features/grants/deathlink_travel.cpp"
+travel = travel_source.read_text(encoding="utf-8")
+Path(sys.argv[1]).with_name("deathlink_travel_under_test.h").write_text(
+    travel[travel.index("namespace kh3ap::deathlink_travel"):], encoding="utf-8"
+)

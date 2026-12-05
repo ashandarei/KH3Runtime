@@ -11,6 +11,7 @@
 #include "kh3ap/core/objects/uobject_weak.h"
 #include "kh3ap/core/reflection/reflected_property_cache.h"
 #include "kh3ap/features/grants/ap_ignored_map.h"
+#include "kh3ap/features/grants/deathlink_travel.h"
 #include "kh3ap/features/tutorials/tutorial_skip_service.h"
 #include <DynamicOutput/DynamicOutput.hpp>
 #include <UnrealDef.hpp>
@@ -228,6 +229,7 @@ namespace kh3ap
             }
             map_ready_pawn = make_uobject_weak(pawn);
             map_ready_world = make_uobject_weak(world);
+            deathlink_travel::map_ready(world, pawn);
             map_ready_context_key = ready_key;
             request_music_update(MusicUpdate::Context);
         }

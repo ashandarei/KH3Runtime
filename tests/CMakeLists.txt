@@ -235,10 +235,10 @@ else()
     add_compile_options(-Wall -Wextra -UNDEBUG)
 endif()
 
-set(map_ready_source "${CMAKE_CURRENT_BINARY_DIR}/map_ready_under_test.h" "${CMAKE_CURRENT_BINARY_DIR}/ability_ready_under_test.h")
+set(map_ready_source "${CMAKE_CURRENT_BINARY_DIR}/deathlink_travel_under_test.h" "${CMAKE_CURRENT_BINARY_DIR}/map_ready_under_test.h" "${CMAKE_CURRENT_BINARY_DIR}/ability_ready_under_test.h")
 add_custom_command(OUTPUT ${map_ready_source}
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/generate_map_ready_test.py" "${CMAKE_CURRENT_BINARY_DIR}/map_ready_under_test.h"
-    DEPENDS generate_map_ready_test.py "${KH3AP_ROOT}/features/player/context/player_context_readiness.cpp" "${KH3AP_ROOT}/features/player/controller_abilities/refresh.cpp"
+    DEPENDS generate_map_ready_test.py "${KH3AP_ROOT}/features/grants/deathlink_travel.cpp" "${KH3AP_ROOT}/features/player/context/player_context_readiness.cpp" "${KH3AP_ROOT}/features/player/controller_abilities/refresh.cpp"
     VERBATIM)
 add_executable(map_ready_test map_ready_test.cpp ${map_ready_source})
 target_include_directories(map_ready_test PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${KH3AP_PROBE_ROOT}")
