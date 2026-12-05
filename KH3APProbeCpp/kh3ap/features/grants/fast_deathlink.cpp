@@ -1,5 +1,6 @@
 #include <polyhook2/Detour/x64Detour.hpp>
 #include "kh3ap/features/grants/fast_deathlink.h"
+#include "kh3ap/features/grants/fast_deathlink_profile.h"
 #include "kh3ap/core/objects/actor_owning_world.h"
 #include "kh3ap/core/objects/uobject_validity.h"
 #include "kh3ap/core/reflection/reflection_core.h"
@@ -8,10 +9,8 @@
 #include <Unreal/FWeakObjectPtr.hpp>
 #include <Unreal/UClass.hpp>
 #include <Unreal/UObject.hpp>
-#include <array>
 #include <chrono>
 #include <cstddef>
-#include <cstring>
 #include <memory>
 #include <optional>
 #ifndef NOMINMAX
@@ -27,8 +26,7 @@ namespace kh3ap::fast_deathlink
         using Clock = std::chrono::steady_clock;
         using UpdateGameOver = void (*)(UObject*);
 
-        // UTresGameInstance's normal Game Over state on EGS CL 1065258.
-        constexpr uintptr_t update_game_over_rva = 0x111d500;
+        // Both shipping Game Over state machines use the same fields and steps.
         constexpr size_t game_state = 0x1d0;
         constexpr size_t game_over_step = 0x214;
         constexpr size_t game_over_wait = 0x218;
@@ -44,9 +42,7 @@ namespace kh3ap::fast_deathlink
         constexpr size_t game_viewport_context = 0x48;
         constexpr size_t screen_effects = 0x238;
         constexpr size_t fade_out_virtual = 0x340;
-        constexpr uintptr_t fade_out_rva = 0x18837b0;
         constexpr size_t fade_in_virtual = 0x348;
-        constexpr uintptr_t fade_in_rva = 0x1883840;
         constexpr size_t pending_fade = 0x7d8;
         constexpr size_t pending_fade_duration = 0x7e4;
         constexpr size_t pending_fade_delay = 0x7e8;
@@ -71,6 +67,17 @@ namespace kh3ap::fast_deathlink
             return reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
         }
 
+        auto verified_profile() -> const GameOverProfile*
+        {
+            static const auto* profile = []() -> const GameOverProfile*
+            {
+                const auto* candidate = game_over_profile(character_native::build());
+                return candidate && candidate->matches(reinterpret_cast<const uint8_t*>(module_base()))
+                    ? candidate : nullptr;
+            }();
+            return profile;
+        }
+
         void shorten_fade(UObject* instance, int command)
         {
             auto* viewport = field<void*>(instance, game_viewport_context);
@@ -81,8 +88,9 @@ namespace kh3ap::fast_deathlink
             }
             auto* vtable = field<void*>(effects, 0);
             const auto base = module_base();
-            if (!vtable || field<uintptr_t>(vtable, fade_out_virtual) != base + fade_out_rva ||
-                field<uintptr_t>(vtable, fade_in_virtual) != base + fade_in_rva)
+            const auto* profile = verified_profile();
+            if (!vtable || field<uintptr_t>(vtable, fade_out_virtual) != base + profile->fade_out ||
+                field<uintptr_t>(vtable, fade_in_virtual) != base + profile->fade_in)
             {
                 return;
             }
@@ -127,29 +135,13 @@ namespace kh3ap::fast_deathlink
 
     auto supported() -> bool
     {
-        static const bool verified = []
-        {
-            if (character_native::build() != native_build::Build::Egs)
-            {
-                return false;
-            }
-            constexpr std::array<uint8_t, 23> update_entry{
-                0x48, 0x8b, 0xc4, 0x55, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57,
-                0x48, 0x8d, 0x68, 0xc8, 0x48, 0x81, 0xec, 0x10, 0x01, 0x00, 0x00};
-            constexpr std::array<uint8_t, 10> start_menu_wait{
-                0xc7, 0x87, 0x18, 0x02, 0x00, 0x00, 0x00, 0x00, 0x80, 0x3f};
-            const auto base = module_base();
-            return !std::memcmp(reinterpret_cast<const void*>(base + update_game_over_rva),
-                                update_entry.data(), update_entry.size()) &&
-                   !std::memcmp(reinterpret_cast<const void*>(base + 0x111e4a6),
-                                start_menu_wait.data(), start_menu_wait.size());
-        }();
-        return verified;
+        return verified_profile() != nullptr;
     }
 
     auto arm(UObject* pawn) -> bool
     {
-        if (!supported())
+        const auto* profile = verified_profile();
+        if (!profile)
         {
             return false;
         }
@@ -164,7 +156,7 @@ namespace kh3ap::fast_deathlink
         if (!update_hook)
         {
             auto hook = std::make_unique<PLH::x64Detour>(
-                module_base() + update_game_over_rva, reinterpret_cast<uintptr_t>(&update),
+                module_base() + profile->update, reinterpret_cast<uintptr_t>(&update),
                 &original_update);
             if (!hook->hook())
             {

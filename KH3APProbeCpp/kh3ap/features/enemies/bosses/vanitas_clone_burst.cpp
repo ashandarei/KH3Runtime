@@ -1,16 +1,16 @@
 #include <asmjit/x86.h>
 
 #include "kh3ap/core/objects/uobject_weak.h"
-#include "kh3ap/core/platform/game_build.h"
 #include "kh3ap/features/enemies/boss_remap_policy.h"
 #include "kh3ap/features/enemies/bosses/binding.h"
 #include "kh3ap/features/enemies/bosses/encounter_repairs.h"
+#include "kh3ap/features/enemies/bosses/vanitas_clone_burst_profile.h"
+#include "kh3ap/features/player/characters/character_profile.h"
 
 #include <DynamicOutput/DynamicOutput.hpp>
 #include <Unreal/UClass.hpp>
 #include <Windows.h>
 #include <bit>
-#include <cstring>
 
 using namespace RC;
 using namespace RC::Unreal;
@@ -19,28 +19,7 @@ namespace kh3ap::enemy_remap_detail
 {
     namespace
     {
-        enum class CenterUse { initial_radius, destination, movement_radius };
-
-        struct CenterSite
-        {
-            CenterUse use;
-            uintptr_t rva;
-            std::array<uint8_t, 16> signature;
-        };
-
-        // TresAttack10_e_ex360_KBRCloneBurst's native update. Insert the
-        // corrections just before it stores/uses the two radii and the XY target.
-        constexpr std::array<CenterSite, 3> center_sites{{
-            {CenterUse::initial_radius, 0xdb586f,
-             {0x0f, 0x57, 0xc0, 0xf3, 0x0f, 0x51, 0xc1, 0xf3,
-              0x0f, 0x11, 0x86, 0x1c, 0x02, 0x00, 0x00, 0x48}},
-            {CenterUse::destination, 0xdb595c,
-             {0x0f, 0x10, 0x05, 0x38, 0x87, 0xf7, 0x08, 0x49,
-              0x8b, 0x07, 0xf3, 0x0f, 0x11, 0x7c, 0x24, 0x40}},
-            {CenterUse::movement_radius, 0xdb5e73,
-             {0x0f, 0x58, 0xc8, 0xf3, 0x0f, 0x51, 0xd1, 0x0f,
-              0x2f, 0x96, 0x1c, 0x02, 0x00, 0x00, 0x76, 0x0c}},
-        }};
+        using vanitas_clone_burst::CenterUse;
 
         struct AttackCenter
         {
@@ -94,7 +73,7 @@ namespace kh3ap::enemy_remap_detail
             std::unique_ptr<PLH::x64Detour> hook;
         };
         asmjit::JitRuntime center_stubs;
-        std::array<InstalledCenterSite, center_sites.size()> installed_sites;
+        std::array<InstalledCenterSite, vanitas_clone_burst::egs_sites.size()> installed_sites;
 
         class AssemblyErrors final : public asmjit::ErrorHandler
         {
@@ -103,7 +82,7 @@ namespace kh3ap::enemy_remap_detail
             bool failed{};
         };
 
-        auto build_center_stub(CenterUse use, InstalledCenterSite& site) -> bool
+        auto build_center_stub(CenterUse use, native_build::Build build, InstalledCenterSite& site) -> bool
         {
             using namespace asmjit;
             using namespace asmjit::x86;
@@ -116,6 +95,7 @@ namespace kh3ap::enemy_remap_detail
             code.setErrorHandler(&errors);
             Assembler out{&code};
             constexpr int32_t frame_size = 0xc8;
+            constexpr int32_t native_rsp = frame_size + 8; // Includes the saved flags.
             constexpr int32_t gpr_base = 0x20; // Preserve the Win64 call's shadow space.
             constexpr int32_t center_slot = 0x58;
             constexpr int32_t xmm_base = 0x60;
@@ -130,7 +110,8 @@ namespace kh3ap::enemy_remap_detail
                 out.mov(qword_ptr(rsp, gpr_base + static_cast<int32_t>(i * 8)), registers[i]);
                 out.movups(ptr(rsp, xmm_base + static_cast<int32_t>(i * 16)), Xmm{static_cast<uint32_t>(i)});
             }
-            out.mov(rcx, rsi); // Native attack state at each verified instruction site.
+            const bool steam = build == native_build::Build::Steam;
+            out.mov(rcx, steam ? rdi : rsi);
             out.mov(edx, use == CenterUse::initial_radius ? 1 : 0);
             out.mov(rax, reinterpret_cast<uint64_t>(&clone_burst_center));
             out.call(rax);
@@ -141,8 +122,8 @@ namespace kh3ap::enemy_remap_detail
             if (use == CenterUse::destination)
             {
                 // The engine uses this XY for the board and the rider's animation.
-                out.movss(xmm7, dword_ptr(rsp, center_slot));
-                out.movss(xmm8, dword_ptr(rsp, center_slot + 4));
+                out.movss(steam ? xmm6 : xmm7, dword_ptr(rsp, center_slot));
+                out.movss(steam ? xmm7 : xmm8, dword_ptr(rsp, center_slot + 4));
             }
             else
             {
@@ -151,6 +132,12 @@ namespace kh3ap::enemy_remap_detail
                     out.mov(rax, qword_ptr(rsp, gpr_base)); // FVector returned by GetActorLocation.
                     out.movss(xmm0, dword_ptr(rax));
                     out.movss(xmm1, dword_ptr(rax, 4));
+                }
+                else if (steam)
+                {
+                    // The Steam update has already stored the candidate FVector.
+                    out.movss(xmm0, dword_ptr(rsp, native_rsp + 0x40));
+                    out.movss(xmm1, dword_ptr(rsp, native_rsp + 0x44));
                 }
                 else
                 {
@@ -163,7 +150,9 @@ namespace kh3ap::enemy_remap_detail
                 out.mulss(xmm1, xmm1);
                 out.addss(xmm0, xmm1);
                 out.sqrtss(xmm0, xmm0);
-                const auto output_slot = use == CenterUse::initial_radius ? xmm_base : xmm_base + 32;
+                // Only the EGS movement comparison consumes XMM2. The other
+                // radius sites consume XMM0 after the volatile registers return.
+                const auto output_slot = !steam && use == CenterUse::movement_radius ? xmm_base + 32 : xmm_base;
                 out.movss(dword_ptr(rsp, output_slot), xmm0);
             }
 
@@ -191,26 +180,24 @@ namespace kh3ap::enemy_remap_detail
             return;
         }
         const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
-        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
-        if (dos->e_magic != IMAGE_DOS_SIGNATURE || nt->Signature != IMAGE_NT_SIGNATURE ||
-            !native_build::egs.matches(nt->FileHeader.TimeDateStamp, nt->OptionalHeader.SizeOfImage) ||
-            std::any_of(center_sites.begin(), center_sites.end(), [base](const auto& site)
+        const auto build = character_native::build();
+        const auto* sites = vanitas_clone_burst::center_sites(build);
+        if (!sites || std::any_of(sites->begin(), sites->end(), [base](const auto& site)
             {
-                return std::memcmp(reinterpret_cast<const void*>(base + site.rva - 7),
-                                   site.signature.data(), site.signature.size()) != 0;
+                return !site.matches(reinterpret_cast<const uint8_t*>(base));
             }))
         {
             Output::send<LogLevel::Warning>(STR("[KH3APProbeCpp] Data Vanitas Clone Burst "
                 "center unavailable reason=unrecognized_native_update\n"));
             return;
         }
-        for (size_t i = 0; i < center_sites.size(); ++i)
+        for (size_t i = 0; i < sites->size(); ++i)
         {
             auto& installed = installed_sites[i];
-            if (build_center_stub(center_sites[i].use, installed))
+            const auto& site = (*sites)[i];
+            if (build_center_stub(site.use, build, installed))
             {
-                const auto address = base + center_sites[i].rva;
+                const auto address = base + site.rva;
                 installed.hook = std::make_unique<PLH::x64Detour>(address,
                     reinterpret_cast<uint64_t>(installed.stub), &installed.trampoline);
                 installed.hook->setIsFollowCallOnFnAddress(false);

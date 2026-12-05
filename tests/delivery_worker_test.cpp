@@ -766,6 +766,7 @@ int main()
     // Multiple queued frame completions must all be forwarded in order after
     // native accounting commits, even when the worker publishes them together.
     const auto batch_root = root / "ack-batches";
+    constexpr int64_t security_order_location = 4325189382378045503LL;
     std::filesystem::create_directory(batch_root);
     std::ofstream(batch_root / "slot_data.json") << R"({"kh3_seed":{"seed_name":"test","slot":1}})";
     Json batch_input{{"schema", "kh3ap.receipt_catalog.v4"}, {"process_id", GetCurrentProcessId()},
@@ -774,9 +775,20 @@ int main()
             Json{{"index", 1}, {"item_id", 1263022577}, {"from_player", 2}, {"location_id", -1}},
             Json{{"index", 2}, {"item_id", 1263022577}, {"from_player", 2}, {"location_id", -1}}}}};
     reconciliation::start(batch_root);
-    reconciliation::observe("runtime_receipt_catalog.json", encode(batch_input));
+    auto mixed_batch = batch_input;
+    mixed_batch["items"][0] = Json{{"index", 0}, {"item_id", 1263022386}, {"from_player", 2}, {"location_id", security_order_location}};
+    mixed_batch["items"][1] = Json{{"index", 1}, {"item_id", 1263022503}, {"from_player", 1}, {"location_id", -1}};
+    reconciliation::observe("runtime_receipt_catalog.json", encode(mixed_batch));
     reconciliation::file_open(L"synthetic/KHIII_slot0.bin", GENERIC_READ, 44, ticks);
     until([] { return reconciliation::view()->ready; });
+    const auto queued = reconciliation::view()->delivery;
+    assert(queued && queued->grants.size() == 3);
+    assert(queued->grants[0].item_name == L"Crystal Regalia+" && queued->grants[1].item_name == L"Potion");
+    until([&] {
+        std::lock_guard lock{test_mutex};
+        const auto& id = published["runtime_item_descriptions.json"]["items"]["0"]["location_id"];
+        return id.is_number_integer() && id.get<int64_t>() == security_order_location;
+    });
     {
         std::lock_guard lock{test_mutex};
         receipt_events.clear();
