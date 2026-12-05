@@ -391,13 +391,17 @@ namespace kh3ap::native_catalog
         }
         result.inventory = result.primary.grant.action_kind == L"add_inventory_item";
         const auto slot = number(field(field(data, "kh3_seed"), "slot"));
-        const auto location = locations.find(number(field(receipt, "location_id"), -1));
-        result.local =
-            number(field(receipt, "from_player"), -1) == slot && location != locations.end();
-        if (!result.local)
+        // Only the sending slot defines the meaning and range of its location IDs.
+        if (number(field(receipt, "from_player"), -1) != slot)
         {
             return result;
         }
+        const auto location = locations.find(number(field(receipt, "location_id"), -1));
+        if (location == locations.end())
+        {
+            return result;
+        }
+        result.local = true;
         const auto& row = location->second;
         result.bridge_key = text(field(row, "bridge_key"));
         result.level_up = text(field(row, "source_table")) == "LevelUp";
