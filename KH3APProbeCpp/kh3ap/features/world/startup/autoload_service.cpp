@@ -619,6 +619,7 @@ namespace kh3ap
             bool selected_load;
             bool expected_map_ready;
             bool space_context;
+            bool chapter_hero;
         };
         void advance_save_slot(const TickContext& context)
         {
@@ -1024,13 +1025,19 @@ namespace kh3ap
         {
             const bool is_title = context.is_title;
             UObject* pawn = config.playable_sora();
-            if ((command == L"inspect" || (allow_control_ready && command == L"wait_gameplay")) &&
+            if ((command == L"inspect_startup" || (allow_control_ready && command == L"wait_gameplay")) &&
                 !is_uobject_valid_fast(pawn))
             {
-                auto* alternate = character_swap::current_hero();
-                if (character_swap::owns_swap_pawn(alternate))
+                // The chapter owns Aqua's possession separately from ordinary character swaps.
+                pawn = Kh02Story::current_hero();
+                context.chapter_hero = is_uobject_valid_fast(pawn);
+                if (!context.chapter_hero)
                 {
-                    pawn = alternate;
+                    auto* alternate = character_swap::current_hero();
+                    if (character_swap::owns_swap_pawn(alternate))
+                    {
+                        pawn = alternate;
+                    }
                 }
             }
             const bool space_context = allow_space && command != L"save_slot" &&
@@ -1143,7 +1150,8 @@ namespace kh3ap
             const auto transition = loading_transition(base, can_continue);
             loading_transition_complete = transition.complete;
             control_ready = !is_title && !ignored_map && !blocking_ui && loading_screen_closed &&
-                            loading_transition_complete && runtime_sora_control_ready(pawn);
+                            loading_transition_complete && runtime_sora_control_ready(pawn) &&
+                            (!context.chapter_hero || Kh02Story::map_overlay_ready(pawn));
             loading_prompt_ready = transition.prompt_ready;
             if (transition.layout_mismatch)
             {
@@ -1266,6 +1274,7 @@ namespace kh3ap
             // the native Continue operation can still own the fullscreen UI.
             if ((map_ready || station_ready || space_ready ||
                  (allow_control_ready && control_ready)) &&
+                (!context->chapter_hero || control_ready) &&
                 expected_map_ready && input_enabled && loading_screen_closed &&
                 loading_transition_complete && !blocking_ui && !is_title &&
                 (!ignored_map || space_ready))
@@ -1291,7 +1300,8 @@ namespace kh3ap
                            : command == L"new_game"
                                ? L"new_game_station_ready"
                                : (command == L"wait_gameplay"
-                                      ? L"stable_playable_sora"
+                                      ? (context->chapter_hero ? L"stable_playable_chapter_hero"
+                                                               : L"stable_playable_sora")
                                       : (map_ready ? L"map_ready_after_selected_slot_load"
                                                    : L"control_ready_after_selected_slot_load")),
                            true);
