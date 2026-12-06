@@ -13,8 +13,10 @@
 #include "kh3ap/app/state.h"
 #include "kh3ap/core/objects/uobject_weak.h"
 #include "kh3ap/features/grants/grant_pawn_state.h"
+#include "kh3ap/features/grants/grant_safety.h"
 #include "kh3ap/features/grants/grant_state.h"
 #include "kh3ap/features/grants/vbonus/vbonus_grant_call_helpers.h"
+#include "kh3ap/features/player/state/sora_state_catalog.h"
 #include "kh3ap/bridge/utilities.h"
 #include <DynamicOutput/DynamicOutput.hpp>
 #include <Unreal/UObject.hpp>
@@ -122,6 +124,13 @@ namespace kh3ap
         UObject* const controller = pawn_state.controller_object();
         if (!prepare_keyblade_style_context(state, sora, controller, pawn_state.candidate_trusted(),
                                             deps))
+        {
+            return;
+        }
+
+        // Reapplying style restrictions on unpause can strand Drill Dive in ShootFlow.
+        // Leave the refresh pending until Shotlock ends.
+        if (runtime_cached_sora_state_matches_kind(deps.runtime_state, RuntimeSoraStateKind::ShootFlow))
         {
             return;
         }
