@@ -713,8 +713,7 @@ namespace kh3ap
         active_npc_ids_ = pending_npc_ids_;
         placement_friends_ = {};
         placement_battle_modes_ = {};
-        placement_pending_ = true;
-        maintenance_.request();
+        request_party_placement();
         initialize_party_knockout();
         swimming_deadline_ = std::chrono::steady_clock::now() + std::chrono::seconds{10};
         Output::send<LogLevel::Normal>(

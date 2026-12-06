@@ -72,8 +72,7 @@ namespace kh3ap
                 placement_battle_modes_[slot] = can_battle;
                 if (can_battle)
                 {
-                    placement_pending_ = true;
-                    maintenance_.request();
+                    request_party_placement();
                 }
             }
         }
@@ -454,6 +453,12 @@ namespace kh3ap
         return complete;
     }
 
+    auto RuntimePartyMemberService::request_party_placement() -> void
+    {
+        placement_pending_ = true;
+        maintenance_.request();
+    }
+
     auto RuntimePartyMemberService::maintain_party_placement() -> bool
     {
         if (reconcile_pending_)
@@ -562,13 +567,13 @@ namespace kh3ap
         }
         // A cutscene can relocate Sora while the battle tree keeps pathing
         // from the previous area. Ask the native party warp system once per
-        // entry/large relocation/battle edge. It chooses valid warp points and retains
+        // entry, cinematic exit, large relocation or battle edge. It retains
         // native allies; no direct actor teleport, respawn or AI restart.
         if (invoke_named_single_bool_function(sora, STR("BP_ReqFriendWarpHomeAll"), false))
         {
             placement_pending_ = false;
             Output::send<LogLevel::Normal>(
-                STR("[KH3APProbeCpp] Party catch-up requested after Sora relocation pawn={}\n"),
+                STR("[KH3APProbeCpp] Party catch-up requested for distant companion pawn={}\n"),
                 sora->GetFullName());
         }
         return !placement_pending_;
