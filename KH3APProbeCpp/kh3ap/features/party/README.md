@@ -21,7 +21,8 @@ Sora context and general player lifecycle services remain in `features/player/`.
 Include headers through `kh3ap/features/party/...`.
 
 Catch-up applies to the two managed friend slots, including stock-AI choices.
-Entry, relocation and battle-state changes wake native warp checks; native warp
+Entry, cinematic exit, relocation and battle-state changes wake native warp checks.
+The exit check also covers scenes that move only the companions. Native warp
 restrictions and vanilla/solo map policies remain authoritative.
 
 Swimming support fills missing locomotion, navigation and animations while

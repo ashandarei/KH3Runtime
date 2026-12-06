@@ -3,6 +3,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include "kh3ap/core/events/event_work.h"
 #include "kh3ap/features/party/party_catalog.h"
 #include "kh3ap/features/party/party_pair_policy.h"
 
@@ -141,6 +142,7 @@ struct Party
         int runtime_state{};
     } config_;
     bool reconcile_pending_{}, ship_control_active_{}, placement_pending_{};
+    RuntimeEventWork maintenance_{false};
     Weak placement_sora_;
     std::array<Weak, 2> placement_friends_{};
     std::array<std::optional<bool>, 2> placement_battle_modes_{};
@@ -169,14 +171,52 @@ struct Party
     }
 #include "party_placement_under_test.h"
 };
+
+// The same pawns survive the cinematic, Sora stays put and CanBattle never changes.
+static void check_cutscene_exit(size_t choice, size_t slot)
+{
+    Party party;
+    UObject companion, vanilla;
+    companion.level = vanilla.level = &party.level;
+    const bool managed = choice != party_catalog::vanilla_choice;
+    const std::wstring id{managed ? party_catalog::party_choices[choice].npc_id : L"n_ex001"};
+    companion.name = id + L"_Pawn_C";
+    companion.position = {180, 0, 0};
+    vanilla.name = L"n_ex002_Pawn_C";
+    vanilla.position = {5000, 0, 0};
+    native_slots[slot] = &companion;
+    native_slots[1 - slot] = &vanilla;
+    party.active_choices_[slot] = choice;
+    party.active_choices_[1 - slot] = party_catalog::vanilla_choice;
+    party.active_npc_ids_[slot] = id;
+    party.active_npc_ids_[1 - slot] = L"n_ex002";
+    assert(party.maintain_party_placement() && party.sora.warp_requests == 0);
+
+    companion.position = {0, 0, -4200};
+    party.controller.input_ignored = true;
+    party.request_party_placement();
+    assert(party.maintenance_.take(RuntimeEventWork::Clock::now()));
+    assert(!party.maintain_party_placement() && party.sora.warp_requests == 0);
+    party.controller.input_ignored = false;
+    assert(party.maintain_party_placement());
+    assert(party.maintain_party_placement()); // No duplicate request on the next state change.
+    assert(party.sora.warp_requests == (managed ? 1 : 0));
+    assert(companion.enable_calls == (managed ? 1 : 0) && vanilla.enable_calls == 0);
+}
+
 int main()
 {
+    for (size_t choice = 1; choice < party_catalog::party_choices.size(); ++choice)
+    {
+        check_cutscene_exit(choice, 0);
+        check_cutscene_exit(choice, 1);
+    }
     Party p;
     assert(p.maintain_party_placement());
     assert(p.xion.warp_enabled && p.xion.enable_calls == 1 && p.sora.warp_requests == 1);
     assert(p.maintain_party_placement()); // No repeated warp without a new entry/edge.
     assert(p.xion.enable_calls == 1 && p.sora.warp_requests == 1);
-    p.placement_pending_ = true;
+    p.request_party_placement();
     p.manager.warp_disabled = true;
     assert(!p.maintain_party_placement() && p.sora.warp_requests == 1);
     p.manager.warp_disabled = false;

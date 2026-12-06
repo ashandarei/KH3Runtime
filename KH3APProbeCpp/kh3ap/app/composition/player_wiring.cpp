@@ -186,6 +186,11 @@ namespace kh3ap
                 if (m_service_graph_ready)
                 {
                     schedule_runtime_keyblade_ascension_check(s_runtime_state, entering_cinematic);
+                    // A scene can move only the companions, leaving Sora and CanBattle unchanged.
+                    if (!entering_cinematic)
+                    {
+                        m_party_members.request_party_placement();
+                    }
                 }
             },
             [this](UObject* pawn)
