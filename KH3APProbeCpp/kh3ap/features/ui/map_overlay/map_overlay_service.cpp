@@ -105,9 +105,10 @@ namespace kh3ap
         }
 #endif
         const bool was_pending = impl_->input.pending();
+        const bool special_battle = was_pending && impl_->config.special_battle_active();
         const bool consumed =
             impl_->input.route(controller, !gamepad, event, eligible, impl_->opened,
-                               std::chrono::steady_clock::now(), toggle);
+                               special_battle, std::chrono::steady_clock::now(), toggle);
         if (!was_pending && impl_->input.pending())
         {
             impl_->hold_pawn = impl_->config.pawn ? impl_->config.pawn() : nullptr;

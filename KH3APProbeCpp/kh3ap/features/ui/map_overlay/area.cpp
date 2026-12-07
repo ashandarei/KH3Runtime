@@ -53,7 +53,7 @@ namespace kh3ap
             auto* p = config.pawn ? config.pawn() : nullptr;
             const bool ready = p && hold_pawn.Get() == p && is_uobject_valid_fast(p) &&
                                config.gameplay_ready && config.gameplay_ready();
-            if (input.advance(now, ready, opened))
+            if (input.advance(now, ready, opened, config.special_battle_active()))
             {
                 pending_toggle = true;
             }

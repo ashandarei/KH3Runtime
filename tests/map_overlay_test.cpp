@@ -292,19 +292,23 @@ int main() {
     assert(!map_overlay_canvas_point(1,2,0,0,1,1,std::numeric_limits<double>::infinity()));
     MapOverlayInput input;
     bool toggle=false;
+    bool special_battle=false;
     auto press=[&](int controller,bool keyboard,int event,bool eligible,bool opened,int ms) {
-        return input.route(controller,keyboard,event,eligible,opened,start+milliseconds(ms),toggle);
+        return input.route(controller,keyboard,event,eligible,opened,special_battle,start+milliseconds(ms),toggle);
+    };
+    auto advance=[&](int ms,bool eligible=true,bool opened=false) {
+        return input.advance(start+milliseconds(ms),eligible,opened,special_battle);
     };
     assert(!press(0,false,0,false,false,0) && !toggle); // menu input is untouched
     assert(press(0,false,0,true,false,0) && !toggle);
-    assert(!input.advance(start+milliseconds(249),true,false));
+    assert(!advance(249));
     assert(press(0,false,1,true,false,249) && !toggle); // a short tap never opens
-    assert(!input.pending() && !input.advance(start+seconds(1),true,false));
+    assert(!input.pending() && !advance(1000));
     assert(press(0,false,0,true,false,1000) && !toggle);
     assert(press(0,false,2,true,false,1100) && !toggle); // repeat cannot restart deadline
     assert(press(0,false,0,true,false,1200) && !toggle); // duplicate press
-    assert(input.advance(start+milliseconds(1250),true,false)); // opens while still held
-    assert(!input.advance(start+seconds(2),true,true)); // no second toggle
+    assert(advance(1250)); // opens while still held
+    assert(!advance(2000,true,true)); // no second toggle
     assert(press(0,false,1,true,true,2000) && !toggle);
     assert(press(0,false,0,true,true,2100) && toggle); // closing is still instant
     assert(press(0,false,1,false,false,2200) && !toggle); // owned release through menu
@@ -312,8 +316,8 @@ int main() {
     assert(press(1,false,0,true,false,3000) && !toggle);
     assert(press(1,false,1,true,false,3250) && toggle); // exact threshold between ticks
     assert(press(0,false,0,true,false,4000) && !toggle);
-    assert(!input.advance(start+milliseconds(4100),false,false)); // menu/pawn loss cancels
-    assert(!input.advance(start+milliseconds(4500),true,false)); // cannot resume old hold
+    assert(!advance(4100,false)); // menu/pawn loss cancels
+    assert(!advance(4500)); // cannot resume old hold
     assert(press(0,false,1,true,false,4500) && !toggle);
     assert(press(0,false,0,true,false,5000) && !toggle);
     assert(press(0,true,0,true,false,5100) && toggle); // F8 remains immediate, cancels L3
@@ -326,7 +330,31 @@ int main() {
     assert(!press(0,true,0,false,false,6200) && !toggle);
     assert(!press(0,true,1,false,false,6300) && !toggle);
     assert(press(0,true,0,true,false,6400) && toggle);
+    assert(press(0,true,1,true,true,6401) && !toggle);
     assert(press(0,false,0,true,false,7000) && !toggle);
     input.cancel_open(); // disabled option: drain release even after re-enabling
     assert(press(0,false,1,true,false,7300) && !toggle);
+
+    special_battle=true;
+    assert(press(0,false,0,true,false,8000) && !toggle);
+    assert(!advance(8250) && !advance(8499));
+    assert(press(0,false,1,true,false,8499) && !toggle && !input.pending());
+    assert(press(0,false,0,true,false,9000) && !toggle);
+    assert(press(0,false,1,true,false,9500) && toggle); // release between ticks
+    assert(press(0,false,0,true,true,9600) && toggle); // L3 still closes immediately
+    assert(press(0,false,1,true,false,9601) && !toggle);
+    assert(press(0,true,0,true,false,9700) && toggle); // F8 still opens immediately
+    assert(press(0,true,1,true,true,9701) && !toggle);
+
+    // Entering or leaving special battle changes the threshold of an ongoing hold.
+    special_battle=false;
+    assert(press(0,false,0,true,false,10000) && !toggle);
+    special_battle=true;
+    assert(!advance(10250) && !advance(10499) && advance(10500));
+    assert(press(0,false,1,true,true,10501) && !toggle);
+    assert(press(0,false,0,true,false,11000) && !toggle);
+    assert(!advance(11250));
+    special_battle=false;
+    assert(advance(11251));
+    assert(press(0,false,1,true,true,11252) && !toggle);
 }

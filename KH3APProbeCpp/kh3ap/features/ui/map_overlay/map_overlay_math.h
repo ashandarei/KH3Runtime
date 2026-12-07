@@ -33,6 +33,7 @@ namespace kh3ap
         inline constexpr int pressed_event = 0;
         inline constexpr int released_event = 1;
         inline constexpr auto controller_hold_delay = std::chrono::milliseconds{250};
+        inline constexpr auto special_battle_hold_delay = std::chrono::milliseconds{500};
     } // namespace map_overlay_settings
     struct MapOverlayPoint
     {
@@ -288,7 +289,7 @@ namespace kh3ap
         struct Hold
         {
             std::pair<int, bool> key;
-            Clock::time_point due;
+            Clock::time_point pressed_at;
         };
         std::optional<Hold> opening_;
 
@@ -301,14 +302,17 @@ namespace kh3ap
         {
             opening_.reset();
         }
-        auto advance(Clock::time_point now, bool eligible, bool opened) -> bool
+        auto advance(Clock::time_point now, bool eligible, bool opened, bool special_battle) -> bool
         {
             if (!eligible || opened)
             {
                 cancel_open();
                 return false;
             }
-            if (!opening_ || now < opening_->due)
+            // Use the current battle state even if it changed during the hold.
+            const auto delay = special_battle ? map_overlay_settings::special_battle_hold_delay
+                                              : map_overlay_settings::controller_hold_delay;
+            if (!opening_ || now - opening_->pressed_at < delay)
             {
                 return false;
             }
@@ -317,7 +321,7 @@ namespace kh3ap
         }
         // Track the entire owned key cycle, including release after a menu opens.
         auto route(int controller, bool keyboard, int event, bool eligible, bool opened,
-                   Clock::time_point now, bool& toggle) -> bool
+                   bool special_battle, Clock::time_point now, bool& toggle) -> bool
         {
             toggle = false;
             const auto key = std::pair{controller, keyboard};
@@ -331,7 +335,7 @@ namespace kh3ap
                 {
                     if (opening_ && opening_->key == key)
                     {
-                        toggle = advance(now, eligible, opened);
+                        toggle = advance(now, eligible, opened, special_battle);
                         cancel_open();
                     }
                     held_.erase(key);
@@ -347,7 +351,7 @@ namespace kh3ap
             {
                 if (!opening_)
                 {
-                    opening_ = Hold{key, now + map_overlay_settings::controller_hold_delay};
+                    opening_ = Hold{key, now};
                 }
             }
             else
