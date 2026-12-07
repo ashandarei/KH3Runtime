@@ -87,18 +87,7 @@ namespace kh3ap
 
         auto object(UObject* owner, const wchar_t* field) -> UObject*
         {
-            if (!is_uobject_valid_fast(owner))
-            {
-                return nullptr;
-            }
-            auto* property = overlay_properties.resolve_object(owner, field);
-            if (!property)
-            {
-                return nullptr;
-            }
-            UObject* result{};
-            std::memcpy(&result, property->ContainerPtrToValuePtr<void>(owner), sizeof(result));
-            return is_uobject_valid_fast(result) ? result : nullptr;
+            return overlay_properties.read_object(owner, field);
         }
 
         auto area_metadata(UObject* texture) -> std::optional<MapOverlayArea>

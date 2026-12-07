@@ -7,6 +7,7 @@
 #include <cassert>
 #include <limits>
 #include <stdexcept>
+#include <vector>
 using namespace kh3ap;
 int main() {
     // KH0.2 checks are outside the ordinary chest ledger. Their native openings
@@ -223,13 +224,31 @@ int main() {
     assert(icon_input.route(1,0,true,icon_toggle) && icon_toggle); // controllers are independent
     assert(icon_input.route(0,1,true,icon_toggle) && !icon_toggle);
     assert(icon_input.route(1,1,true,icon_toggle) && !icon_toggle);
-    MinimapIconProjection mini{{0,1,-1,0,150,150},300,300,1600,50,240,240};
-    auto mini_point=mini.project(20,40,10);
-    assert(mini_point && std::abs(mini_point->x-1688)<0.001 && std::abs(mini_point->y-186)<0.001);
-    assert(!mini.project(0,150,10)); // rotated point reaches the clipped left edge
-    assert(!mini.project(200,0,10)); // outside the native viewport
-    mini.canvas.tx=std::numeric_limits<double>::quiet_NaN();
-    assert(!mini.project(0,0,10));
+    {
+        MinimapIconProjection mini{{0, 1, -1, 0, 150, 150}, 300, 300, 1600, 50, 240, 240};
+        const double invalid = std::numeric_limits<double>::quiet_NaN();
+        const std::vector<MapOverlayPoint> markers{{20, 40, 1},        {0, 150, 2}, {invalid, 0, 3},
+                                                   {-137.5, 137.5, 4}, {200, 0, 5}, {0, invalid, 6},
+                                                   {137.5, -137.5, 7}};
+        std::vector<MapOverlayPoint> visible;
+        const auto collect = [&](const MapOverlayPoint& marker, double x, double y)
+        {
+            visible.push_back({x, y, marker.heading});
+        };
+        mini.project_visible(markers, 10, collect);
+        // Clipped and invalid markers must not disturb the order or the inclusive edges.
+        assert(visible.size() == 3);
+        assert(visible[0].heading == 1 && visible[0].x == 1688 && visible[0].y == 186);
+        assert(visible[1].heading == 4 && visible[1].x == 1610 && visible[1].y == 60);
+        assert(visible[2].heading == 7 && visible[2].x == 1830 && visible[2].y == 280);
+
+        visible.clear();
+        mini.project_visible(markers, invalid, collect);
+        mini.project_visible(markers, 120, collect);
+        mini.canvas.tx = invalid;
+        mini.project_visible(markers, 10, collect);
+        assert(visible.empty());
+    }
     using namespace std::chrono;
     MapOverlayChestSchedule schedule;
     const auto start=MapOverlayChestSchedule::Clock::time_point{seconds(100)};

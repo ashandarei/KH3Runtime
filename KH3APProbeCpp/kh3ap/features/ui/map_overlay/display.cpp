@@ -32,15 +32,12 @@ namespace kh3ap
         } // namespace display_info_layout
         auto gfx_display_info(UObject* object) -> std::optional<GfxDisplayInfo>
         {
-            if (!is_uobject_valid_fast(object))
-            {
-                return {};
-            }
             static OwnedFunctionCache function{L"GetDisplayInfo"};
             static FWeakObjectPtr bound_function, structure;
             static FBoolProperty* visible{};
+            // resolve validates the receiver and function on both hits and misses.
             auto* fn = function.resolve(object);
-            if (!is_uobject_valid_fast(fn) || fn->GetParmsSize() != display_info_layout::bytes)
+            if (!fn || fn->GetParmsSize() != display_info_layout::bytes)
             {
                 return {};
             }

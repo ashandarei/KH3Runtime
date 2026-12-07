@@ -504,16 +504,12 @@ namespace kh3ap
         auto& visible = minimap_scratch;
         visible.clear();
         visible.reserve(minimap_markers.size());
-        for (const auto& marker : minimap_markers)
-        {
-            const auto position =
-                projection.project(marker.x, marker.y, size * minimap_clip_radius_fraction);
-            if (position)
-            {
-                visible.push_back(
-                    {position->x, position->y, 0, marker.kind, marker.frame, marker.alpha});
-            }
-        }
+        projection.project_visible(minimap_markers, size * minimap_clip_radius_fraction,
+                                   [&](const ChestMarker& marker, double x, double y)
+                                   {
+                                       visible.push_back(
+                                           {x, y, 0, marker.kind, marker.frame, marker.alpha});
+                                   });
         bool rebuild = !minimap_presented || minimap_art_size != size ||
                        visible.size() != rendered_minimap.size();
         if (!rebuild)
