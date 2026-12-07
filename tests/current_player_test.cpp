@@ -13,7 +13,6 @@ struct UObject
 {
     bool live = true;
     bool player_character = true;
-    void* GetPropertyByNameInChain(const wchar_t*) { return player_character ? this : nullptr; }
     std::wstring name;
     UObject* level{};
     std::wstring full_name;
@@ -63,15 +62,24 @@ UObject* kh02_current_world() { return current_world; }
 UObject* kh02_current_story_world() { return story_world; }
 UObject* kh02_story_player(UObject*) { return story_player; }
 UObject* actor_owning_world(UObject* object) { return object ? object->world : nullptr; }
+int ownership_reads{};
 template <size_t> struct ReflectedPropertyCache
 {
+    void* resolve(UObject* object, std::wstring_view name)
+    {
+        assert(name == L"m_PlayerUniqueID");
+        return is_uobject_valid_fast(object) && object->player_character ? object : nullptr;
+    }
     UObject* read_object(UObject* object, std::wstring_view name)
     {
         if (!is_uobject_valid_fast(object)) { return nullptr; }
-        if (name == L"Controller" || name == L"PlayerController") { return object->controller; }
-        if (name == L"Player") { return object->player; }
-        if (name == L"Pawn") { return object->pawn; }
-        throw std::runtime_error("unexpected property");
+        ++ownership_reads;
+        UObject* value{};
+        if (name == L"Controller" || name == L"PlayerController") { value = object->controller; }
+        else if (name == L"Player") { value = object->player; }
+        else if (name == L"Pawn") { value = object->pawn; }
+        else { throw std::runtime_error("unexpected property"); }
+        return is_uobject_valid_fast(value) ? value : nullptr;
     }
 };
 bool control_ready = true;
@@ -182,9 +190,31 @@ int main()
     const auto initial_revision = runtime_current_player_revision();
     assert(runtime_observe_current_player(&sora));
     assert(runtime_current_player_revision() == initial_revision);
+    ownership_reads = 0;
     assert(runtime_current_player_pawn() == &sora);
+    assert(ownership_reads == 4);
     assert(runtime_current_player_pawn() == &sora);
+    assert(ownership_reads == 8);
     assert(runtime_ready_player_pawn() == &sora);
+    // A stale forward link must not silently adopt another LocalPlayer's valid chain.
+    UObject other_local;
+    other_local.controller = &controller;
+    controller.player = &other_local;
+    assert(runtime_current_player_pawn() == nullptr);
+    controller.player = &local;
+    other_controller.world = &world;
+    other_controller.player = &other_local;
+    other_controller.pawn = &sora;
+    other_local.controller = &other_controller;
+    sora.controller = &other_controller;
+    assert(runtime_current_player_pawn() == nullptr);
+    sora.controller = &controller;
+    controller.pawn = &npc;
+    assert(!runtime_observe_current_player(&npc));
+    assert(runtime_current_player_pawn() == nullptr);
+    controller.pawn = &sora;
+    assert(runtime_current_player_pawn() == &sora);
+    assert(runtime_current_player_revision() == initial_revision);
     // A still-trusted outgoing Sora cannot be used after local possession changes.
     controller.pawn = &kairi;
     character_swap::pending = true;
