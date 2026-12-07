@@ -140,6 +140,10 @@ namespace kh3ap
                 return world && !ui_blocked() && !m_player_reacquire.ignored_map_active()
                            ? world : nullptr;
             },
+            []()
+            {
+                return s_runtime_state.grant_state().special_battle_mode_active();
+            },
         }};
     }
 

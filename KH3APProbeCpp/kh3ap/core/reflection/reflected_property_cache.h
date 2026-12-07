@@ -75,7 +75,8 @@ namespace kh3ap
             }
             for (auto& entry : entries_)
             {
-                if (entry.owner.Get() == type && entry.name == name)
+                // Only resolve the weak class for matching property names.
+                if (entry.name == name && entry.owner.Get() == type)
                 {
                     return &entry;
                 }

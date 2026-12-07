@@ -23,21 +23,39 @@ struct TestClock {static inline std::chrono::steady_clock::time_point time{};sta
 using EObjectFlags=int;
 constexpr int RF_NeedLoad=1,RF_NeedPostLoad=2,RF_NeedPostLoadSubobjects=4;
 constexpr int RF_ClassDefaultObject=8,RF_ArchetypeObject=16,unfinished_component_flags=31;
+struct BoolProperty;
 struct UObject {
     bool live=true,repeatable{},started{},recorded{},available=true;
     int score{},flags{},id=1;UObject* type{};
     bool HasAnyFlags(int value){return (flags&value)!=0;}
     UObject* GetClassPrivate(){return type;}
+    RuntimeUnionCrossObjectKind ride_kind = RuntimeUnionCrossObjectKind::NotTarget;
+    BoolProperty* started_property{};
+    BoolProperty* GetPropertyByNameInChain(std::wstring_view name)
+    {
+        assert(name == runtime_union_cross_started_property_name);
+        return started_property;
+    }
 };
 struct Weak {
     UObject* obj{};Weak()=default;Weak(std::nullptr_t){};Weak(UObject* value):obj(value){}
     UObject* Get()const{return obj&&obj->live?obj:nullptr;}
 };
-struct BoolProperty {int reads{};bool GetPropertyValueInContainer(UObject* o){++reads;return o->started;}};
+struct BoolProperty {
+    int reads{};
+    BoolProperty& GetClass(){return *this;}
+    std::wstring_view GetName(){return L"BoolProperty";}
+    bool GetPropertyValueInContainer(UObject* o){++reads;return o->started;}
+};
+using FProperty = BoolProperty;
+using FBoolProperty = BoolProperty;
+Weak make_uobject_weak(UObject* object){return object;}
+auto classify_object(UObject* object){return object->ride_kind;}
 struct MinigameProperty {int reads{};bool GetPropertyValueInContainer(UObject* o){++reads;return o->repeatable;}};
 struct Hook {
     std::function<void()> wake;bool supported=true;
-    bool install(const wchar_t*,int,std::function<void()> callback){wake=std::move(callback);return supported;}
+    int installs{};
+    bool install(const wchar_t*,int,std::function<void()> callback){++installs;wake=std::move(callback);return supported;}
     void fire(){if(wake)wake();}
 };
 std::wstring object_name_without_scan(UObject*){return L"object";}
@@ -65,9 +83,9 @@ struct Beat {
 #include "beat_events_under_test.h"
 };
 struct Union {
-    struct Config {bool enabled=true;}config;
+    struct Config {bool enabled=true;std::function<bool()> enabled_for_current_seed;}config;
     bool hook_attempted{},hook_ready{},reflection_failure_reported{},prepare=true;
-    Hook start_hook;RuntimeEventWork work;
+    Hook start_hook;RuntimeEventWork work{false};
     Weak active_actor,active_actor_class;BoolProperty* started_property{};
     RuntimeUnionCrossStartTracker start_tracker;
     int dispatches{};
@@ -240,12 +258,56 @@ int main(){
     beat.score_hook.fire();beat.tick();assert(beat.dispatches==2);
     Beat unsupported;unsupported.score_hook.supported=false;unsupported.tick();before=score_reads;
     for(int i=0;i<10000;++i)unsupported.tick();assert(score_reads==before);
-    manager.started=false;BoolProperty started;Union ride;ride.active_actor=&manager;ride.active_actor_class=&klass;ride.started_property=&started;
-    ride.tick();before=started.reads;for(int i=0;i<10000;++i)ride.tick();assert(started.reads==before);
-    manager.started=true;ride.start_hook.fire();ride.tick();assert(ride.dispatches==1);
-    ride.start_hook.fire();ride.tick();assert(ride.dispatches==1);
-    ride.reset();ride.active_actor=&manager;ride.active_actor_class=&klass;ride.started_property=&started;
-    manager.live=false;ride.tick();assert(ride.dispatches==1);manager.live=true;
+    Union ride;
+    BoolProperty started;
+    UObject actor;
+    actor.type = &klass;
+    actor.started_property = &started;
+    for (int i = 0; i < 10000; ++i) { ride.tick(); }
+    ride.process_constructed_object(&actor);
+    ride.tick();
+    actor.ride_kind = RuntimeUnionCrossObjectKind::ClassDefaultObject;
+    ride.process_constructed_object(&actor);
+    ride.tick();
+    actor.ride_kind = RuntimeUnionCrossObjectKind::LiveInstance;
+    ride.config.enabled_for_current_seed = [] { return false; };
+    ride.process_constructed_object(&actor);
+    ride.tick();
+    assert(ride.start_hook.installs == 0 && started.reads == 0);
+
+    ride.config.enabled_for_current_seed = [] { return true; };
+    ride.process_constructed_object(&actor);
+    actor.live = false;
+    ride.tick();
+    actor.live = true;
+    actor.flags = RF_NeedPostLoad;
+    ride.process_constructed_object(&actor);
+    ride.tick();
+    assert(ride.start_hook.installs == 0 && started.reads == 0);
+    actor.flags = 0;
+    TestClock::time += runtime_union_cross_retry_interval;
+    ride.tick();
+    for (int i = 0; i < 10000; ++i) { ride.tick(); }
+    assert(ride.start_hook.installs == 1 && started.reads == 1);
+    actor.started = true;
+    ride.start_hook.fire();
+    ride.tick();
+    ride.start_hook.fire();
+    ride.tick();
+    assert(ride.dispatches == 1);
+    ride.reset();
+    ride.start_hook.fire();
+    ride.tick();
+    assert(ride.dispatches == 1 && started.reads == 2);
+    ride.process_constructed_object(&actor);
+    ride.tick();
+    assert(ride.dispatches == 2 && ride.start_hook.installs == 1);
+
+    // StartUnionCross may have fired before the first construction event was drained.
+    Union already_started;
+    already_started.process_constructed_object(&actor);
+    already_started.tick();
+    assert(already_started.start_hook.installs == 1 && already_started.dispatches == 1);
     Journal journal;
     const auto update_journal = [&] {
         if (journal.update_pending(TestClock::now()))

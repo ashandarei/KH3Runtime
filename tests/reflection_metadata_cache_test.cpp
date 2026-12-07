@@ -172,7 +172,9 @@ int main() {
     ++UObjectArray::items[derived.index].serial;
     first.properties[L"Live"]=&alternate;
     assert(properties.resolve(&first,L"Live")==&alternate && first.property_lookups==2);
+    const auto weak_reads = FWeakObjectPtr::get_calls;
     assert(!properties.resolve(&first,L"Arriving")); // A miss can recover.
+    assert(FWeakObjectPtr::get_calls == weak_reads);
     first.properties[L"Arriving"]=&field;
     assert(properties.resolve(&first,L"Arriving")==&field);
     assert(!properties.resolve(nullptr,L"Live"));

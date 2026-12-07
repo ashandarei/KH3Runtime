@@ -66,24 +66,7 @@ namespace kh3ap
                 !std::equal(signature.begin(), signature.end(), signature_.begin()))
             {
                 const auto projection = read();
-                if (!projection)
-                {
-                    clear();
-                    return {};
-                }
-                for (double v : {projection->canvas.a, projection->canvas.b, projection->canvas.c,
-                                 projection->canvas.d, projection->canvas.tx, projection->canvas.ty,
-                                 projection->source_width, projection->source_height, projection->x,
-                                 projection->y, projection->width, projection->height})
-                {
-                    if (!std::isfinite(v))
-                    {
-                        clear();
-                        return {};
-                    }
-                }
-                if (projection->width <= 0 || projection->height <= 0 ||
-                    projection->source_width <= 0 || projection->source_height <= 0)
+                if (!projection || !projection->valid_for_inset(0))
                 {
                     clear();
                     return {};

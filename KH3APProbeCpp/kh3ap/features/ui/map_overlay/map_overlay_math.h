@@ -33,6 +33,7 @@ namespace kh3ap
         inline constexpr int pressed_event = 0;
         inline constexpr int released_event = 1;
         inline constexpr auto controller_hold_delay = std::chrono::milliseconds{250};
+        inline constexpr auto special_battle_hold_delay = std::chrono::milliseconds{500};
     } // namespace map_overlay_settings
     struct MapOverlayPoint
     {
@@ -179,33 +180,43 @@ namespace kh3ap
         double y{};
         double width{};
         double height{};
-        auto project(double point_x, double point_y, double inset) const
-            -> std::optional<MapOverlayPoint>
+        auto valid_for_inset(double inset) const -> bool
         {
-            for (double value :
-                 {canvas.a, canvas.b, canvas.c, canvas.d, canvas.tx, canvas.ty, source_width,
-                  source_height, x, y, width, height, point_x, point_y, inset})
+            for (double value : {canvas.a, canvas.b, canvas.c, canvas.d, canvas.tx, canvas.ty,
+                                 source_width, source_height, x, y, width, height, inset})
             {
                 if (!std::isfinite(value))
                 {
-                    return {};
+                    return false;
                 }
             }
-            if (source_width <= 0 || source_height <= 0 || width <= 2 * inset ||
-                height <= 2 * inset)
+            return source_width > 0 && source_height > 0 && width > 2 * inset && height > 2 * inset;
+        }
+
+        template <class Markers, class Emit>
+        auto project_visible(const Markers& markers, double inset, Emit&& emit) const -> void
+        {
+            if (markers.empty() || !valid_for_inset(inset))
             {
-                return {};
+                return;
             }
-            const auto canvas_point = canvas.point(point_x, point_y);
-            MapOverlayPoint screen{x + canvas_point.x * width / source_width,
-                                   y + canvas_point.y * height / source_height, 0};
-            // Leave a full icon inside the native minimap's visible rectangle.
-            if (screen.x < x + inset || screen.y < y + inset || screen.x > x + width - inset ||
-                screen.y > y + height - inset)
+            // All markers share the same canvas and icon-safe clipping rectangle.
+            const double left = x + inset, right = x + width - inset;
+            const double top = y + inset, bottom = y + height - inset;
+            for (const auto& marker : markers)
             {
-                return {};
+                if (!std::isfinite(marker.x) || !std::isfinite(marker.y))
+                {
+                    continue;
+                }
+                const auto point = canvas.point(marker.x, marker.y);
+                const double screen_x = x + point.x * width / source_width;
+                const double screen_y = y + point.y * height / source_height;
+                if (screen_x >= left && screen_y >= top && screen_x <= right && screen_y <= bottom)
+                {
+                    emit(marker, screen_x, screen_y);
+                }
             }
-            return screen;
         }
     };
     inline auto map_overlay_world_point(const MapOverlayArea& area, double x, double y)
@@ -288,7 +299,7 @@ namespace kh3ap
         struct Hold
         {
             std::pair<int, bool> key;
-            Clock::time_point due;
+            Clock::time_point pressed_at;
         };
         std::optional<Hold> opening_;
 
@@ -301,14 +312,17 @@ namespace kh3ap
         {
             opening_.reset();
         }
-        auto advance(Clock::time_point now, bool eligible, bool opened) -> bool
+        auto advance(Clock::time_point now, bool eligible, bool opened, bool special_battle) -> bool
         {
             if (!eligible || opened)
             {
                 cancel_open();
                 return false;
             }
-            if (!opening_ || now < opening_->due)
+            // Use the current battle state even if it changed during the hold.
+            const auto delay = special_battle ? map_overlay_settings::special_battle_hold_delay
+                                              : map_overlay_settings::controller_hold_delay;
+            if (!opening_ || now - opening_->pressed_at < delay)
             {
                 return false;
             }
@@ -317,7 +331,7 @@ namespace kh3ap
         }
         // Track the entire owned key cycle, including release after a menu opens.
         auto route(int controller, bool keyboard, int event, bool eligible, bool opened,
-                   Clock::time_point now, bool& toggle) -> bool
+                   bool special_battle, Clock::time_point now, bool& toggle) -> bool
         {
             toggle = false;
             const auto key = std::pair{controller, keyboard};
@@ -331,7 +345,7 @@ namespace kh3ap
                 {
                     if (opening_ && opening_->key == key)
                     {
-                        toggle = advance(now, eligible, opened);
+                        toggle = advance(now, eligible, opened, special_battle);
                         cancel_open();
                     }
                     held_.erase(key);
@@ -347,7 +361,7 @@ namespace kh3ap
             {
                 if (!opening_)
                 {
-                    opening_ = Hold{key, now + map_overlay_settings::controller_hold_delay};
+                    opening_ = Hold{key, now};
                 }
             }
             else

@@ -25,6 +25,7 @@ struct RuntimeMapOverlayConfig {
     std::function<std::optional<bool>(RC::Unreal::UObject*,std::wstring_view)> owns_keyblade;
     std::function<bool()> keybinds_enabled;
     std::function<RC::Unreal::UObject*()> minimap_handoff_world;
+    std::function<bool()> special_battle_active;
 };
 class RuntimeMapOverlayService {
 public:

@@ -5,7 +5,7 @@ import sys
 root=Path(__file__).parent/'../KH3APProbeCpp/kh3ap'
 specs={
  'beat':('features/story/minigames/beat_of_lead_service.cpp',['tick','reset']),
- 'union':('features/story/minigames/union_cross_command_service.cpp',['tick','reset']),
+ 'union':('features/story/minigames/union_cross_command_service.cpp',['process_constructed_object','tick','reset']),
  'journal':('features/journal/ingredient_journal_service.cpp',['page_data_changed','observe_page_data','update_pending','update']),
  'adversaries':('features/journal/adversary_service.cpp',['on_player_ready','update_pending','update']),
  'emblem':('features/player/emblems/lucky_emblem_tracker_service.cpp',['tick','poll_components','reset_map_lifecycle','reset_for_bridge']),
