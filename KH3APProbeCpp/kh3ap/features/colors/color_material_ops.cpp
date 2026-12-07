@@ -413,13 +413,8 @@ namespace kh3ap
     // though it happens to land on TresCharMesh0 here. Enumerate the
     // full set instead and choose deterministically.
     //
-    // This goes through UE4SS's typed AActor wrapper rather than
-    // ProcessEvent: the reflected /Script/Engine.Actor:K2_GetComponentsByClass
-    // path returned an empty array for every pawn live (component_count=0
-    // for Sora, Donald and Goofy alike, while the single-result call on
-    // the same pawn and class returned a real component). The one other
-    // caller of that reflected path in this codebase has a typed
-    // fallback that masks the same behaviour.
+    // The typed AActor wrapper resolves GetComponentsByClass on KH3's UE 4.17.
+    // Looking up the K2-prefixed name directly misses on every pawn.
     [[nodiscard]] auto collect_mesh_components(UObject* pawn, UClass* mesh_class)
         -> std::vector<UObject*>
     {

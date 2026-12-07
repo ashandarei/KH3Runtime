@@ -6,7 +6,6 @@
 #include <DynamicOutput/DynamicOutput.hpp>
 #include <Unreal/AActor.hpp>
 #include <Unreal/FProperty.hpp>
-#include <Unreal/FScriptArray.hpp>
 #include <Unreal/UClass.hpp>
 #include <Unreal/UFunction.hpp>
 #include <Unreal/UObject.hpp>
@@ -23,27 +22,12 @@ namespace kh3ap::bad_status_detail
     {
         constexpr std::wstring_view s_particle_system_component_class_path =
             STR("/Script/Engine.ParticleSystemComponent");
-        constexpr std::wstring_view s_actor_get_components_by_class_function_path =
-            STR("/Script/Engine.Actor:K2_GetComponentsByClass");
         constexpr std::wstring_view s_actor_component_deactivate_function_path =
             STR("/Script/Engine.ActorComponent:Deactivate");
         constexpr std::wstring_view s_actor_component_deactivate_function_name = STR("Deactivate");
     } // namespace
     struct BadStatusParticles::Impl
     {
-        struct ActorComponentQueryCache
-        {
-            FWeakObjectPtr function;
-            FProperty* component_class_property{};
-            FProperty* return_property{};
-            int params_size{};
-            auto ready() const -> bool
-            {
-                return function.Get() && component_class_property && return_property &&
-                       params_size > 0;
-            }
-        };
-        ActorComponentQueryCache component_query;
         FWeakObjectPtr particle_component_class;
         FWeakObjectPtr deactivate_function_cache;
         ReflectedPropertyCache<8> particle_properties;
@@ -88,39 +72,6 @@ namespace kh3ap::bad_status_detail
             return type;
         }
 
-        auto resolve_actor_component_query_cache() -> ActorComponentQueryCache*
-        {
-            if (component_query.ready())
-            {
-                return &component_query;
-            }
-
-            UFunction* const function_object = UObjectGlobals::StaticFindObject<UFunction*>(
-                nullptr, nullptr,
-                std::wstring{s_actor_get_components_by_class_function_path}.c_str());
-            if (!function_object)
-            {
-                return nullptr;
-            }
-            FProperty* const component_class_property =
-                find_function_param_by_name(function_object, STR("ComponentClass"));
-            FProperty* const return_property =
-                find_function_param_by_name(function_object, STR("ReturnValue"));
-            const int params_size = function_object->GetParmsSize();
-            if (!component_class_property || !return_property || params_size <= 0)
-            {
-                return nullptr;
-            }
-
-            component_query = ActorComponentQueryCache{
-                .function = make_uobject_weak(function_object),
-                .component_class_property = component_class_property,
-                .return_property = return_property,
-                .params_size = params_size,
-            };
-            return component_query.ready() ? &component_query : nullptr;
-        }
-
         auto try_read_particle_template(UObject* component) -> UObject*
         {
             if (!component)
@@ -136,77 +87,22 @@ namespace kh3ap::bad_status_detail
             return try_read_object_pointer_in_chain(component, L"Template");
         }
 
-        auto collect_actor_particle_components(UObject* actor) -> std::vector<UObject*>
+        auto collect_actor_particle_components(UObject* actor) -> TArray<UObject*>
         {
-            std::vector<UObject*> result{};
-            if (!actor)
+            if (!kh3ap::is_uobject_valid_fast(actor))
             {
-                return result;
+                return {};
             }
             UClass* const particle_component_class = resolve_particle_system_component_class();
             if (!particle_component_class)
             {
-                return result;
+                return {};
             }
 
-            ActorComponentQueryCache* const query_cache = resolve_actor_component_query_cache();
-            if (!query_cache)
-            {
-                const auto components = [&]()
-                {
-                    const RuntimeGrantInternalCallDepth::Scope internal_call_scope{};
-                    return static_cast<AActor*>(actor)->K2_GetComponentsByClass(
-                        particle_component_class);
-                }();
-                result.reserve(static_cast<size_t>(std::max(components.Num(), 0)));
-                for (UObject* component : components)
-                {
-                    if (component)
-                    {
-                        result.push_back(component);
-                    }
-                }
-                return result;
-            }
-
-            std::vector<std::byte> params(static_cast<size_t>(query_cache->params_size));
-            std::fill(params.begin(), params.end(), std::byte{0});
-            UClass** const component_class_value =
-                query_cache->component_class_property->ContainerPtrToValuePtr<UClass*>(
-                    params.data());
-            if (!component_class_value)
-            {
-                return result;
-            }
-            *component_class_value = particle_component_class;
-            {
-                const RuntimeGrantInternalCallDepth::Scope internal_call_scope{};
-                actor->ProcessEvent(static_cast<UFunction*>(query_cache->function.Get()),
-                                    params.data());
-            }
-
-            FScriptArray* const components =
-                query_cache->return_property->ContainerPtrToValuePtr<FScriptArray>(params.data());
-            if (!components)
-            {
-                return result;
-            }
-            const int component_count = std::max(components->Num(), 0);
-            result.reserve(static_cast<size_t>(component_count));
-            auto* const component_values = static_cast<UObject**>(components->GetData());
-            if (component_values)
-            {
-                for (int index = 0; index < component_count; ++index)
-                {
-                    UObject* const component = component_values[index];
-                    if (component)
-                    {
-                        result.push_back(component);
-                    }
-                }
-            }
-            destroy_property_value_dynamic(query_cache->return_property, components);
-            return result;
+            // UE4SS selects the reflected name for this engine version. KH3's UE 4.17
+            // lacks the K2-prefixed function, so a global lookup misses on every map.
+            const RuntimeGrantInternalCallDepth::Scope internal_call_scope{};
+            return static_cast<AActor*>(actor)->GetComponentsByClass(particle_component_class);
         }
 
         auto is_bad_status_particle_component(UObject* component,
@@ -252,7 +148,6 @@ namespace kh3ap::bad_status_detail
         auto prewarm() -> void
         {
             resolve_particle_system_component_class();
-            resolve_actor_component_query_cache();
             if (!deactivate_function_cache.Get())
             {
                 UFunction* const deactivate_function = UObjectGlobals::StaticFindObject<UFunction*>(
@@ -272,11 +167,13 @@ namespace kh3ap::bad_status_detail
             size_t deactivated_count = 0;
             if (!spec.particle_template_path_fragment.empty())
             {
-                const std::vector<UObject*> current_components =
-                    collect_actor_particle_components(sora_pawn);
-                particle_component_count = current_components.size();
-                for (UObject* component : current_components)
+                for (UObject* component : collect_actor_particle_components(sora_pawn))
                 {
+                    if (!kh3ap::is_uobject_valid_fast(component))
+                    {
+                        continue;
+                    }
+                    ++particle_component_count;
                     std::wstring template_name{};
                     const bool matches = is_bad_status_particle_component(
                         component, spec.particle_template_path_fragment,

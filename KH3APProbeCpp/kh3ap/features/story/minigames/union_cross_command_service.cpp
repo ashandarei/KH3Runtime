@@ -254,24 +254,18 @@ namespace kh3ap
 
         auto tick() -> void
         {
-            if(!config.enabled)return;
-            if(!hook_attempted) {
-                hook_attempted=true;
-                hook_ready=start_hook.install(L"/Script/TresGame.TresGimmickKG_UnionCrossRide:StartUnionCross",16,work.notifier());
-                Output::send<LogLevel::Normal>(L"[KH3APProbeCpp] UnionCross start event hook installed={}\n",hook_ready);
+            // Only a seed-enabled live ride in kg_01_unioncross binds Started.
+            if (!started_property || !work.pending())
+            {
+                return;
             }
-            const auto now=std::chrono::steady_clock::now();
-            if(!hook_ready||!work.take(now))return;
-            auto* const actor=active_actor.Get();
-            if (!actor ||
-                start_tracker.completion_dispatched)
+            const auto now = std::chrono::steady_clock::now();
+            if (!work.take(now) || start_tracker.completion_dispatched)
             {
                 return;
             }
 
-            if(actor->HasAnyFlags(static_cast<EObjectFlags>(RF_NeedLoad|RF_NeedPostLoad|RF_NeedPostLoadSubobjects))) {
-                work.finish(now,false,runtime_union_cross_retry_interval);return;
-            }
+            auto* const actor = active_actor.Get();
             try
             {
                 if (!kh3ap::is_uobject_valid_fast(actor) ||
@@ -280,7 +274,28 @@ namespace kh3ap
                     reset();
                     return;
                 }
+                if (actor->HasAnyFlags(static_cast<EObjectFlags>(
+                        RF_NeedLoad | RF_NeedPostLoad | RF_NeedPostLoadSubobjects)))
+                {
+                    work.finish(now, false, runtime_union_cross_retry_interval);
+                    return;
+                }
 
+                if (!hook_attempted)
+                {
+                    hook_attempted = true;
+                    hook_ready = start_hook.install(
+                        L"/Script/TresGame.TresGimmickKG_UnionCrossRide:StartUnionCross",
+                        16, work.notifier());
+                    Output::send<LogLevel::Normal>(
+                        L"[KH3APProbeCpp] UnionCross start event hook installed={}\n", hook_ready);
+                }
+                if (!hook_ready)
+                {
+                    return;
+                }
+
+                // The ride may have started before its construction event was drained.
                 const auto started =
                         try_read_started(actor, started_property);
                 if (!started.has_value())
@@ -343,7 +358,6 @@ namespace kh3ap
             active_actor = nullptr;
             active_actor_class = nullptr;
             started_property = nullptr;
-            work.request();
             start_tracker.reset();
             reflection_failure_reported = false;
         }
@@ -408,7 +422,7 @@ namespace kh3ap
         RuntimeUnionCrossStartTracker start_tracker{};
         FWeakObjectPtr active_actor{},active_actor_class{};
         FBoolProperty* started_property{};
-        RuntimeEventWork work;
+        RuntimeEventWork work{false};
         RuntimeNativeWakeHook start_hook;
         bool hook_attempted{},hook_ready{};
         bool reflection_failure_reported{};
