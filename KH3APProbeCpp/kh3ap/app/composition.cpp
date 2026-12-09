@@ -3,6 +3,7 @@
 #include "kh3ap/features/grants/fast_deathlink.h"
 #include "kh3ap/features/player/characters/character_swap.h"
 #include "kh3ap/features/player/characters/character_unlocks.h"
+#include "kh3ap/features/player/keyblades/keyblade_options_helpers.h"
 #include "kh3ap/bridge/serialization/json_fields.h"
 #include "kh3ap/app/composition/service_graph.h"
 #include "kh3ap/core/settings/pak_seed_settings.h"
@@ -72,6 +73,10 @@ namespace kh3ap
         character_unlocks::enabled_mask.store(enabled_allies, std::memory_order_release);
         character_swap::restore_selection(m_goa_settings.combat_ally_id(),
             [this](int player_id) { return m_goa_settings.set_combat_ally_id(player_id); });
+        character_swap::set_ascension_ended_callback([]
+        {
+            clear_runtime_keyblade_ascension(s_runtime_state);
+        });
         m_controller_preferences.install_once(
             m_goa_settings.status().legacy_controller_focus_enabled);
         m_experience_multiplier.install_once();

@@ -12,6 +12,7 @@
 #include "kh3ap/features/player/characters/character_profile.h"
 #include "kh3ap/features/world/garden_return/garden_return_service.h"
 #include <Unreal/Hooks.hpp>
+#include <Unreal/Property/FMulticastDelegateProperty.hpp>
 #include <Unreal/UClass.hpp>
 #include <Unreal/UFunction.hpp>
 #include <Unreal/UObjectGlobals.hpp>
@@ -31,7 +32,9 @@ namespace kh3ap::character_swap
         FWeakObjectPtr ascension_boss, ascension_world;
         bool ascension_entering{}, ascension_handoff_pending{}, ascension_recheck_pending{};
         Clock::time_point ascension_handoff_deadline{}, ascension_recheck_deadline{};
-
+        Clock::time_point next_ascension_recheck{};
+        void (*ascension_ended_callback)(){};
+        constexpr auto ascension_recheck_interval = std::chrono::milliseconds(100);
         bool ascension_locked()
         {
             return ascension.active && ascension_world.Get() == kh02_current_world() &&
@@ -43,13 +46,28 @@ namespace kh3ap::character_swap
             ascension.finish();
             ascension_handoff_pending = false;
             ascension_recheck_pending = false;
+            if (ascension_ended_callback)
+            {
+                ascension_ended_callback();
+            }
             if (ascension.restore_pending)
             {
                 session.travel_character_id = ascension.restore_character;
                 session.rebind_pending = true;
                 session.deadline = Clock::now() + character_swap_prepare_timeout;
             }
+            RC::Output::send<RC::LogLevel::Normal>(
+                STR("[KH3APProbeCpp] Character Ascension ended restore={}\n"),
+                ascension.restore_character);
         }
+
+        void request_ascension_recheck()
+        {
+            next_ascension_recheck = Clock::now();
+            ascension_recheck_deadline = next_ascension_recheck + character_swap_prepare_timeout;
+            ascension_recheck_pending = true;
+        }
+
         CharacterTrapState trap;
         FWeakObjectPtr trap_world;
         FWeakObjectPtr trap_cockpit;
@@ -130,6 +148,57 @@ namespace kh3ap::character_swap
             return true;
         }
 
+        void bind_ascension_finisher_notifies(UObject* sora)
+        {
+            auto* world = ascension_world.Get();
+            if (!is_uobject_valid_fast(sora) || !world || actor_owning_world(sora) != world)
+            {
+                return;
+            }
+            auto* controller = object(sora, L"Controller");
+            auto* local_player = object(controller, L"Player");
+            if (!controller || !local_player || object(local_player, L"PlayerController") != controller ||
+                object(controller, L"Pawn") != sora)
+            {
+                return;
+            }
+
+            // BeginPlay in Scala's camera level binds the original pawn. A
+            // replacement Sora needs that same listener for the D422/D424
+            // animation notifies that drive Return to the Light and Descension.
+            Call stream(L"/Script/Engine.Default__GameplayStatics", L"GetStreamingLevel");
+            stream.object(L"WorldContextObject", sora);
+            stream.name(L"PackageName", L"/Game/Levels/bt/bt_04/umap/bt_04_camera_assension");
+            stream.run();
+            auto* camera_script = object(object(stream.result(), L"LoadedLevel"), L"LevelScriptActor");
+            if (!is_uobject_valid_fast(camera_script) || actor_owning_world(camera_script) != world ||
+                camera_script->GetClassPrivate()->GetPathName() !=
+                    L"/Game/Levels/bt/bt_04/umap/bt_04_camera_assension.bt_04_camera_assension_C")
+            {
+                return;
+            }
+            auto* function = camera_script->GetFunctionByNameInChain(
+                L"OnAnimNotifyStartBpEvent_\u30a4\u30d9\u30f3\u30c8_0");
+            auto* field = sora->GetPropertyByNameInChain(L"OnAnimNotifyStartBpEvent");
+            if (!is_uobject_valid_fast(function) || !field || !field->IsA<FMulticastDelegateProperty>() ||
+                field->GetElementSize() != sizeof(FMulticastScriptDelegate))
+            {
+                return;
+            }
+
+            auto& listeners = field->ContainerPtrToValuePtr<FMulticastScriptDelegate>(sora)->InvocationList;
+            const FName callback = function->GetNamePrivate();
+            if (listeners.ContainsByPredicate([&](const auto& entry)
+                { return entry.Object.Get() == camera_script && entry.FunctionName == callback; }))
+            {
+                return;
+            }
+            listeners.Add(FScriptDelegate{make_uobject_weak(camera_script), callback});
+            RC::Output::send<RC::LogLevel::Normal>(
+                STR("[KH3APProbeCpp] Character Ascension finisher notifies bound pawn={} camera={}\n"),
+                sora->GetName(), camera_script->GetName());
+        }
+
         void enter_ascension(UObject* boss)
         {
             auto* world = kh02_current_world();
@@ -148,6 +217,7 @@ namespace kh3ap::character_swap
             ascension.start(session.travel_character_id);
             ascension_entering = true;
             ascension_handoff_pending = true;
+            ascension_recheck_pending = false;
             ascension_handoff_deadline = Clock::now() + character_swap_handoff_timeout;
             session.rebind_pending = false;
             session.return_requested = false;
@@ -164,7 +234,7 @@ namespace kh3ap::character_swap
                 {
                     begin(pawn, session.sora_id, true);
                 }
-                if (sora_variant(player()))
+                if (auto* sora = player(); sora_variant(sora))
                 {
                     ascension_handoff_pending = false;
                     if (session.pending && session.target_id == session.sora_id)
@@ -173,6 +243,7 @@ namespace kh3ap::character_swap
                         // transformation can change them on Sora.
                         finish_pending_swap(Clock::now());
                     }
+                    bind_ascension_finisher_notifies(sora);
                 }
                 RC::Output::send<RC::LogLevel::Normal>(
                     STR("[KH3APProbeCpp] Character Ascension entered boss={} restore={} sora={}\n"),
@@ -230,31 +301,18 @@ namespace kh3ap::character_swap
                 }, nullptr);
             for (const auto* path :
                  {L"/Script/TresGame.TresEnemyPawn_e_ex301:BP_AscensionEnd",
+                  L"/Script/TresGame.TresEnemyPawn_e_ex301:BP_DescensionStart",
                   L"/Script/TresGame.TresEnemyPawn_e_ex301:BattleEndAscensionMode"})
             {
                 UObjectGlobals::RegisterHook(
                     path, [](UnrealScriptFunctionCallableContext&, void*) {},
                     [](UnrealScriptFunctionCallableContext& context, void*)
                     {
-                        if (!ascension_locked() || context.Context != ascension_boss.Get())
+                        if (ascension_locked() && context.Context == ascension_boss.Get())
                         {
-                            return;
-                        }
-                        try
-                        {
-                            Call mode(context.Context, L"IsAscensionMode");
-                            mode.run();
-                            if (!mode.boolean_result())
-                            {
-                                finish_ascension();
-                                RC::Output::send<RC::LogLevel::Normal>(
-                                    STR("[KH3APProbeCpp] Character Ascension ended restore={}\n"),
-                                    ascension.restore_character);
-                            }
-                        }
-                        catch (...)
-                        {
-                            // Unknown state must retain the lock.
+                            // Descension can begin while the finisher is still
+                            // playing. Confirm the boss's flag after it settles.
+                            request_ascension_recheck();
                         }
                     }, nullptr);
             }
@@ -349,12 +407,11 @@ namespace kh3ap::character_swap
 
         bool encounter_player_started()
         {
-            // Retry can recreate the player in the same UWorld. Recheck once its
-            // loading/control transition finishes, with a bounded readiness wait.
+            // Retry can recreate the player in the same UWorld. Recheck the
+            // native phase while the encounter resets.
             if (ascension_locked() && !ascension_entering && !session.pending)
             {
-                ascension_recheck_pending = true;
-                ascension_recheck_deadline = Clock::now() + character_swap_prepare_timeout;
+                request_ascension_recheck();
             }
             if (trap.locked())
             {
@@ -405,9 +462,9 @@ namespace kh3ap::character_swap
                     {
                         ascension_recheck_pending = false;
                     }
-                    else if (!session.pending && ready(player()))
+                    else if (now >= next_ascension_recheck && !session.pending && !ascension_entering)
                     {
-                        ascension_recheck_pending = false;
+                        next_ascension_recheck = now + ascension_recheck_interval;
                         try
                         {
                             Call mode(ascension_boss.Get(), L"IsAscensionMode");
@@ -419,6 +476,7 @@ namespace kh3ap::character_swap
                         }
                         catch (...)
                         {
+                            // A failed read leaves the encounter lock in place.
                         }
                     }
                 }
@@ -431,9 +489,10 @@ namespace kh3ap::character_swap
                         {
                             begin(pawn, session.sora_id, true);
                         }
-                        if (sora_variant(player()))
+                        if (auto* sora = player(); sora_variant(sora))
                         {
                             ascension_handoff_pending = false;
+                            bind_ascension_finisher_notifies(sora);
                         }
                     }
                     catch (...)
@@ -449,6 +508,11 @@ namespace kh3ap::character_swap
             }
         }
     } // namespace detail
+
+    void set_ascension_ended_callback(void (*callback)())
+    {
+        ascension_ended_callback = callback;
+    }
 
     bool start_king_mickey_trap(UObject* pawn, int64_t receipt_index)
     {

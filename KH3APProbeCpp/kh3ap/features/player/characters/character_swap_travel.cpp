@@ -16,6 +16,7 @@
 #include "kh3ap/features/player/characters/character_unlocks.h"
 #include "kh3ap/features/player/combat/character_ground_slam.h"
 #include "kh3ap/features/player/combat/character_magic.h"
+#include "kh3ap/features/player/combat/character_style.h"
 #include "kh3ap/features/player/combat/combat_target_handoff.h"
 #include "kh3ap/features/player/combat/kairi_shining_hud.h"
 #include "kh3ap/features/player/context/current_player.h"
@@ -638,6 +639,10 @@ namespace kh3ap::character_swap
                 {
                     return false;
                 }
+            }
+            if (ascension.restore_pending && character_style::blocks_swap(pawn))
+            {
+                return false;
             }
             if (session.travel_character_id >= 0 && sora_variant(pawn) &&
                 session.native_cinematic_world.Get() != kh02_current_world() &&

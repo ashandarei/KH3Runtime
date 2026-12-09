@@ -150,17 +150,7 @@ namespace kh3ap::keyblade_options
 
         if (!in_bt_04)
         {
-            if (state.ascension_mode)
-            {
-                state.force_apply = true;
-            }
-            state.ascension_mode = false;
-            state.special_anti_form_started = false;
-            state.ascension_actor = {};
-            state.ascension_actor_scan_requested = false;
-            state.ascension_scan_after_cinematic_exit = false;
-            state.ascension_check_due = {};
-            state.ascension_checks_suspended = false;
+            clear_runtime_keyblade_ascension(deps.runtime_state);
         }
 
         // The existing validated pawn cache is the active-Sora gate. Movement is
@@ -170,7 +160,6 @@ namespace kh3ap::keyblade_options
             state.last_sora = {};
             state.last_weapon.clear();
             state.ascension_actor = {};
-            state.special_anti_form_started = false;
             state.ascension_actor_scan_requested = false;
             state.ascension_scan_after_cinematic_exit = false;
             state.ascension_check_due = {};
@@ -231,6 +220,20 @@ namespace kh3ap
     {
         constexpr auto keyblade_options_retry_delay = std::chrono::seconds(1);
     }
+
+    auto clear_runtime_keyblade_ascension(RuntimeState& runtime_state) -> void
+    {
+        auto& state = runtime_state.keyblade_style_state();
+        state.force_apply |= state.ascension_mode || state.special_anti_form_started;
+        state.ascension_mode = false;
+        state.special_anti_form_started = false;
+        state.ascension_actor = {};
+        state.ascension_actor_scan_requested = false;
+        state.ascension_scan_after_cinematic_exit = false;
+        state.ascension_check_due = {};
+        state.ascension_checks_suspended = false;
+    }
+
     auto schedule_runtime_keyblade_ascension_check(RuntimeState& runtime_state,
                                                    bool entering_cinematic) -> void
     {
