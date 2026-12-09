@@ -256,7 +256,7 @@ namespace kh3ap
             return;
         }
 
-        // Keep style change enabled after Anti Form starts during this encounter.
+        // Keep style change enabled through the boss's native Ascension exit.
         RuntimeSoraAbilityEntryState global{};
         std::wstring style_fail{};
         const bool global_style =

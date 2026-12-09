@@ -20,6 +20,7 @@ namespace kh3ap
     {
         void append_menu(RuntimeOptionsPageBuilder& page);
         void restore_selection(int player_id, std::function<bool(int)> persist);
+        void set_ascension_ended_callback(void (*callback)());
         bool route(int controller, std::wstring_view key, int event, bool gamepad);
         // Game-thread work check using only existing request and effect flags.
         bool update_pending();

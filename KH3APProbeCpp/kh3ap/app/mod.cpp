@@ -9,7 +9,7 @@ namespace kh3ap
     Kh3ApRuntimeMod::Kh3ApRuntimeMod()
     {
         ModName = STR("KH3APProbeCpp");
-        ModVersion = STR("2.0.3");
+        ModVersion = STR("2.0.4");
         ModDescription = STR("KH3 UE4SS runtime bridge for treasure, event, vbonus, and Moogle Shop checks.");
         ModAuthors = STR("Aesais");
     }

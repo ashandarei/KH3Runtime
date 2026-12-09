@@ -75,6 +75,8 @@ namespace kh3ap
     auto schedule_runtime_keyblade_ascension_check(RuntimeState& runtime_state,
                                                    bool entering_cinematic) -> void;
 
+    auto clear_runtime_keyblade_ascension(RuntimeState& runtime_state) -> void;
+
     auto process_runtime_keyblade_style_sanity(const RuntimeKeybladeStyleSanityDeps& deps) -> void;
 
     // The keyblade Sora holds, as its WEP_KEYBLADExx name, or nullopt when
