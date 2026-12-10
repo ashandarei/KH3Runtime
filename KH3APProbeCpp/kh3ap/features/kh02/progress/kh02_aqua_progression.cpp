@@ -1,4 +1,5 @@
 #include "kh02_aqua_progression.h"
+#include "kh3ap/features/enemies/experience_multiplier_service.h"
 #include "kh3ap/features/kh02/core/kh02_data_table.h"
 #include "kh3ap/features/kh02/runtime/kh02_entry_assets.h"
 #include "kh3ap/features/kh02/story/kh02_story_flags.h"
@@ -56,8 +57,8 @@ namespace kh3ap
                                                            0x48, 0x89, 0x74, 0x24, 0x18, 0x57, 0x48, 0x83, 0xec, 0x30};
             if (field<uintptr_t>(reinterpret_cast<void*>(vtable), 0x8c0) != accessor || field<int>(pawn, 0x514) != 0 ||
                 std::memcmp(reinterpret_cast<void*>(accessor), accessor_signature, sizeof(accessor_signature)) != 0 ||
-                std::memcmp(reinterpret_cast<void*>(calculator), calculator_signature, sizeof(calculator_signature)) !=
-                    0 ||
+                (!RuntimeExperienceMultiplierService::owns_experience_modifier(calculator) &&
+                 std::memcmp(reinterpret_cast<void*>(calculator), calculator_signature, sizeof(calculator_signature)) != 0) ||
                 reinterpret_cast<void* (*)(UObject*)>(accessor)(pawn) != owner ||
                 !is_uobject_valid_fast(static_cast<UObject*>(owner)))
             {
@@ -289,7 +290,8 @@ namespace kh3ap
         if (aqua)
         {
             apply(pawn, next);
-            const auto total = static_cast<int64_t>(field<int>(save_owner, 0x8670)) + sora_award;
+            const int applied = RuntimeExperienceMultiplierService::limit_shared_sora_award(save_owner, sora_award);
+            const auto total = static_cast<int64_t>(field<int>(save_owner, 0x8670)) + applied;
             field<int>(save_owner, 0x8670) = static_cast<int>(std::min<int64_t>(total, kh02_level::maximum_sora_exp));
             sora_refresh_owner = make_uobject_weak(static_cast<UObject*>(save_owner));
         }

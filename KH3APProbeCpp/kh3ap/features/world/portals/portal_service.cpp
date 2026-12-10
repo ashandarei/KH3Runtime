@@ -2174,6 +2174,16 @@ namespace kh3ap
     {
         impl_->tick(now);
     }
+    auto RuntimePortalService::level_lock_world_count(const reconciliation::View& seed) -> std::optional<int>
+    {
+        const auto* service = Impl::instance;
+        if (!service || !service->access.access_ready || seed.seed != service->access.seed ||
+            seed.slot != service->access.ap_slot)
+        {
+            return {};
+        }
+        return service->access.level_lock_world_count;
+    }
     auto RuntimePortalService::gate_opener_menu() -> std::wstring
     {
         auto* service = Impl::instance;

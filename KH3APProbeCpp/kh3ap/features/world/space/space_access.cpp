@@ -2,6 +2,7 @@
 #include "kh3ap/bridge/transport/bridge_channels.h"
 #include "kh3ap/features/world/space/space_access.h"
 #include "kh3ap/features/world/portals/portal_unlocks.h"
+#include "kh3ap/features/enemies/experience_bank.h"
 #include "kh3ap/bridge/utilities.h"
 #include "kh3ap/bridge/serialization/json_fields.h"
 #include "kh3ap/bridge/transport/pipe_transport.h"
@@ -64,7 +65,10 @@ namespace kh3ap
                 static_cast<int>(settings.int64_field("worlds_required").value_or(-1)),
                 settings.int64_field("include_space").value_or(0) == 1,
                 *party_ids,
-                settings.int64_field("kh02_enabled").value_or(0) == 1};
+                settings.int64_field("kh02_enabled").value_or(0) == 1,
+                settings.object_field("kh3_randomizer").object_field("exceptions")
+                    .bool_field("Default Base Abilities").value_or(false),
+                settings.int64_field("start_with_magic").value_or(0) == 1};
         }
         if (JsonFieldReader::string_field(*status, "protocol_name") != L"kh3_ap_file_bridge" ||
             JsonFieldReader::int64_field(*status, "protocol_version") != 1) return;
@@ -101,6 +105,21 @@ namespace kh3ap
         }
         if (!party_portals.empty())
             allowed.insert(L"ss");
+        level_lock_world_count = 0;
+        const bool caribbean_route = slot_settings->default_base_abilities ||
+            has(L"Ability: Air Slide") || has(L"Ability: Dodge Roll") || has(L"Ability: Glide") ||
+            (has(L"Magic: Blizzard") && (slot_settings->start_with_magic || has(L"Unlock: Magic")));
+        for (const auto* code : experience_bank::farming_worlds)
+        {
+            if (std::wstring_view{code} == L"ca" && !caribbean_route)
+            {
+                continue;
+            }
+            if (allowed.contains(code))
+            {
+                ++level_lock_world_count;
+            }
+        }
         access_ready = true;
         input_times = times;
         input_revisions = revisions;

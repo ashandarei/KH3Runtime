@@ -57,6 +57,7 @@ namespace kh3ap
         return RuntimeExperienceMultiplierService{RuntimeExperienceMultiplierConfig{
             .goa_settings = m_goa_settings,
             .build_stamp = s_build_stamp,
+            .sora = []() { return s_runtime_state.grant_state().pawn_state().object(); },
         }};
     }
 

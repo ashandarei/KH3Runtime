@@ -2,6 +2,7 @@
 #include "kh3ap/features/kh02/progress/kh02_check_policy.h"
 #include "kh3ap/features/kh02/progress/kh02_progress_codec.h"
 #include "kh3ap/features/kh02/progress/kh02_gameflow_policy.h"
+#include "kh3ap/features/enemies/experience_bank.h"
 #include "kh3ap/bridge/rewards/trap_queue.h"
 #include "kh3ap/bridge/transport/pipe_transport.h"
 #include "kh3ap/bridge/serialization/request_parser.h"
@@ -96,6 +97,15 @@ namespace kh3ap::native_traps
 }
 int main()
 {
+    static_assert(experience_bank::level_cap(0) == 1);
+    static_assert(experience_bank::level_cap(1) == 8);
+    static_assert(experience_bank::level_cap(5) == 36);
+    static_assert(experience_bank::level_cap(6) == 99);
+    constexpr auto earned = experience_bank::record_award(2000, 1400, 500);
+    static_assert(earned == 2500);
+    static_assert(experience_bank::spendable(earned, 1400, 2000) == 600);
+    static_assert(experience_bank::spendable(earned, 2000, 2500) == 500);
+    static_assert(experience_bank::spendable(earned, 2500, 9000) == 0);
     json::bind_runtime_seed_source(test_seed_source);
     // Recovery edits the private bank and preserves unrelated chapter progress.
     const auto chapter = kh02_gameflow::update(nullptr, "gameflow_dw", 110);
@@ -1363,7 +1373,9 @@ int main()
         try { character_loadouts::restore(live.data(), *equipment); }
         catch (const std::exception&) { destination_rejected = true; }
         assert(destination_rejected && live == mismatched);
+        reconciliation::record_sora_earned_experience(2'000, reconciliation::epoch());
         reconciliation::capture_character_loadouts(first);
+        reconciliation::record_sora_earned_experience(3'000, reconciliation::epoch());
         reconciliation::file_open(L"synthetic/KHIII_slot91.bin", GENERIC_WRITE, 910, 0);
         reconciliation::file_closed(910, true);
         (*equipment)[0][0xd8] = 0; // Unequipped is an authoritative empty slot.
@@ -1373,15 +1385,18 @@ int main()
         reconciliation::file_open(L"synthetic/KHIII_slot91.bin", GENERIC_READ, 911, 0);
         auto restored = reconciliation::character_loadouts_for_load(reconciliation::epoch());
         assert(restored && restored->saved_character_loadouts && *restored->saved_character_loadouts == *first);
+        assert(restored->sora_earned_experience == 2'000);
         // A failed overwrite must retain slot 91, and cannot leak its snapshot
         // into a later save that has no native construction boundary.
         reconciliation::capture_character_loadouts(equipment);
+        reconciliation::record_sora_earned_experience(4'000, reconciliation::epoch());
         reconciliation::file_open(L"synthetic/KHIII_slot91.bin", GENERIC_WRITE, 912, 0);
         reconciliation::file_closed(912, false);
         reconciliation::file_open(L"synthetic/KHIII_slot93.bin", GENERIC_WRITE, 930, 0);
         reconciliation::file_closed(930, true);
         reconciliation::auto_save_begin(0);
         reconciliation::capture_character_loadouts(first);
+        reconciliation::record_sora_earned_experience(5'000, reconciliation::epoch());
         reconciliation::file_open(L"synthetic/KHIII_slot0.bin", GENERIC_WRITE, 940, 0);
         reconciliation::file_closed(940, true);
         reconciliation::stop();
@@ -1389,9 +1404,11 @@ int main()
         reconciliation::file_open(L"synthetic/KHIII_slot91.bin", GENERIC_READ, 913, 0);
         restored = reconciliation::character_loadouts_for_load(reconciliation::epoch());
         assert(restored && restored->saved_character_loadouts && *restored->saved_character_loadouts == *first);
+        assert(restored->sora_earned_experience == 2'000);
         reconciliation::file_open(L"synthetic/KHIII_slot92.bin", GENERIC_READ, 921, 0);
         restored = reconciliation::character_loadouts_for_load(reconciliation::epoch());
         assert(restored && restored->saved_character_loadouts && (*restored->saved_character_loadouts)[0][0xd8] == 0);
+        assert(restored->sora_earned_experience == 3'000);
         reconciliation::file_open(L"synthetic/KHIII_slot93.bin", GENERIC_READ, 931, 0);
         restored = reconciliation::character_loadouts_for_load(reconciliation::epoch());
         assert(restored && !restored->saved_character_loadouts);
@@ -1406,6 +1423,7 @@ int main()
         reconciliation::file_open(L"synthetic/KHIII_slot0.bin", GENERIC_READ, 932, 0);
         const auto autosaved = reconciliation::character_loadouts_for_load(reconciliation::epoch());
         assert(autosaved && autosaved->saved_character_loadouts && *autosaved->saved_character_loadouts == *first);
+        assert(autosaved->sora_earned_experience == 4'000);
     }
     reconciliation::stop();
     std::filesystem::remove_all(root);
