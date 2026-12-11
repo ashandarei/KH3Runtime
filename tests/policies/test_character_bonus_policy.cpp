@@ -57,4 +57,27 @@ int main()
     try { synchronize(alternate, sora); }
     catch (const std::runtime_error&) { rejected = true; }
     assert(rejected && alternate == invalid);
+
+    // The four consumables share the native counter, with no further item use.
+    auto sora_boosts = permanent_boosts(std::span{sora});
+    auto alternate_boosts = permanent_boosts(std::span{alternate});
+    for (size_t index = 0; index < permanent_boost_count; ++index)
+    {
+        sora_boosts[index] = 13;
+        share_consumed_boost(true, 12, sora_boosts[index], alternate_boosts[index]);
+        assert(alternate_boosts[index] == 13);
+
+        alternate_boosts[index] = 14;
+        share_consumed_boost(true, 13, alternate_boosts[index], sora_boosts[index]);
+        assert(sora_boosts[index] == 14);
+
+        share_consumed_boost(false, 14, 15, sora_boosts[index]);
+        share_consumed_boost(true, 100, 100, sora_boosts[index]);
+        assert(sora_boosts[index] == 14);
+    }
+    assert(sora[0x97f] == 0 && sora[0x984] == 0);
+    for (size_t index = 0; index < permanent_boost_count; ++index)
+    {
+        assert(sora[0x980 + index] == 14 && alternate[0x980 + index] == 14);
+    }
 }

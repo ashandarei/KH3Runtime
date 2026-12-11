@@ -9,6 +9,7 @@
 #include "kh3ap/features/player/characters/character_pawn_pool.h"
 #include "kh3ap/features/player/characters/character_swap_assets.h"
 #include "kh3ap/features/player/characters/character_swap_effects.h"
+#include "kh3ap/features/player/characters/character_swap_stats.h"
 #include "kh3ap/features/player/characters/character_swap_timing.h"
 #include "kh3ap/features/player/characters/character_unlocks.h"
 #include "kh3ap/features/player/combat/character_magic.h"
@@ -76,6 +77,7 @@ namespace kh3ap::character_swap
                 return false;
             }
             Kh02InventoryMenu::install_shared();
+            CharacterSwapStats::install_boost_sharing();
             character_union_cross::initialize();
             install_cinematic_return_hook();
             shared_support_prepared = true;
