@@ -71,6 +71,7 @@ namespace kh3ap
         std::optional<std::filesystem::path> directory;
         std::string error;
         std::shared_ptr<const chest_manifest::Snapshot> last_snapshot;
+        uint64_t observed_view_revision{UINT64_MAX};
         std::shared_ptr<const chest_manifest::Snapshot> observed_snapshot;
         RuntimeKeybladeOwnershipCache keyblade_cache;
         FWeakObjectPtr inventory_pawn;

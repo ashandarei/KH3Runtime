@@ -1,4 +1,7 @@
 #include <array>
+#include <bitset>
+#include "kh3ap/core/reflection/owned_function_cache.h"
+#include "kh3ap/core/reflection/reflected_property_cache.h"
 #include <chrono>
 #include <memory>
 #include "kh3ap/features/player/emblems/lucky_emblem_tracker_service.h"
@@ -47,8 +50,6 @@ namespace kh3ap
 {
     namespace
     {
-        constexpr auto max_lucky_tracker_parameter_bytes = 256;
-
         constexpr auto max_lucky_emblem_actor_candidates = 256;
         constexpr int maximum_detector_components = 16;
         constexpr int native_marker_vector_bytes = 12;
@@ -74,8 +75,8 @@ namespace kh3ap
             {
                 return nullptr;
             }
-            auto* world = try_read_reflected_object_property_value(level, L"OwningWorld");
-            return is_uobject_valid_fast(world) ? world : nullptr;
+            static ReflectedPropertyCache<1> levels;
+            return levels.read_object(level, L"OwningWorld");
         }
 
         [[nodiscard]] auto parse_lucky_emblem_id(std::wstring_view value) -> std::optional<int32_t>
@@ -167,46 +168,6 @@ namespace kh3ap
             return components;
         }
 
-        [[nodiscard]] auto query_lucky_emblem_recorded(UObject* component,
-                                                       std::wstring_view function_name)
-            -> std::optional<bool>
-        {
-            if (!component || !is_uobject_valid_fast(component))
-            {
-                return std::nullopt;
-            }
-
-            UFunction* const function = component->GetFunctionByNameInChain(function_name.data());
-            if (!is_uobject_a_fast(function, UFunction::StaticClass()))
-            {
-                return std::nullopt;
-            }
-            FProperty* const return_property =
-                function ? find_function_param_by_name(function, STR("ReturnValue")) : nullptr;
-            const bool valid_return =
-                return_property && return_property->GetClass().GetName() == STR("BoolProperty");
-            const int32_t params_size = function ? function->GetParmsSize() : 0;
-            if (!function || !valid_return || params_size <= 0)
-            {
-                return std::nullopt;
-            }
-
-            std::vector<std::byte> params(static_cast<size_t>(params_size));
-            function->InitializeStruct(params.data());
-            try
-            {
-                component->ProcessEvent(function, params.data());
-                const bool recorded = static_cast<FBoolProperty*>(return_property)
-                                          ->GetPropertyValueInContainer(params.data());
-                function->DestroyStruct(params.data());
-                return recorded;
-            }
-            catch (...)
-            {
-                function->DestroyStruct(params.data());
-                return std::nullopt;
-            }
-        }
     } // namespace
 
     struct RuntimeLuckyEmblemTrackerService::Impl
@@ -220,7 +181,50 @@ namespace kh3ap
             bool query_failure_logged{};
         };
 
-        explicit Impl(RuntimeLuckyEmblemTrackerConfig value) : config(std::move(value))
+        // Only metadata is retained. The native return value is read again
+        // on component, photo, restore and context events.
+        auto query_lucky_emblem_recorded(UObject* component) -> std::optional<bool>
+        {
+            auto* function = recorded_function.resolve(component);
+            if (!function)
+            {
+                return {};
+            }
+            if (recorded_binding.Get() != function)
+            {
+                auto* result = find_function_param_by_name(function, L"ReturnValue");
+                if (!result || result->GetClass().GetName() != L"BoolProperty" ||
+                    function->GetNumParms() != 1 ||
+                    function->GetParmsSize() > max_emblem_query_parameter_bytes ||
+                    result->GetOffset_Internal() < 0 ||
+                    result->GetOffset_Internal() + result->GetElementSize() >
+                        function->GetParmsSize())
+                {
+                    return {};
+                }
+                recorded_result = static_cast<FBoolProperty*>(result);
+                recorded_binding = make_uobject_weak(function);
+            }
+
+            alignas(std::max_align_t) std::array<std::byte, max_emblem_query_parameter_bytes>
+                params{};
+            function->InitializeStruct(params.data());
+            std::optional<bool> recorded;
+            try
+            {
+                component->ProcessEvent(function, params.data());
+                recorded = recorded_result->GetPropertyValueInContainer(params.data());
+            }
+            catch (...)
+            {
+                recorded.reset();
+            }
+            function->DestroyStruct(params.data());
+            return recorded;
+        }
+
+        explicit Impl(RuntimeLuckyEmblemTrackerConfig value)
+            : config(std::move(value)), recorded_function(config.recorded_function_name.data())
         {
         }
 
@@ -303,6 +307,7 @@ namespace kh3ap
             tracked.component = make_uobject_weak(object);
             if (tracked.component.Get() != object)
             {
+                marker_scan_pending = true;
                 return;
             }
             components.push_back(std::move(tracked));
@@ -352,6 +357,7 @@ namespace kh3ap
 
         auto reconcile_components(UObject* world_context) -> void
         {
+            marker_scan_pending = true;
             auto* component_class =
                 find_loaded_runtime_asset_class(L"/Script/TresGame.TresHiddenMickeyComponent");
             if (!is_uclass_child_of_fast(component_class, UActorComponent::StaticClass()))
@@ -365,6 +371,7 @@ namespace kh3ap
             const auto before = components.size();
             size_t owned_components = 0;
 #endif
+            marker_scan_pending = false;
             std::set<AActor*> seen;
             // The native detector actor variants are already resident with
             // their map. Do not load assets or scan the global UObject array.
@@ -380,10 +387,13 @@ namespace kh3ap
                                                               max_lucky_emblem_actor_candidates);
                 for (auto* actor : actors)
                 {
-                    if (!is_uobject_valid_fast(actor) ||
-                        actor->HasAnyFlags(unfinished_component_flags) ||
-                        !seen.insert(actor).second)
+                    if (!is_uobject_valid_fast(actor) || !seen.insert(actor).second)
                     {
+                        continue;
+                    }
+                    if (actor->HasAnyFlags(unfinished_component_flags))
+                    {
+                        marker_scan_pending = true;
                         continue;
                     }
                     // Enumerate the owning actor's components, not the boat's
@@ -394,8 +404,7 @@ namespace kh3ap
 #endif
                     for (auto* component : owned)
                     {
-                        if (is_uobject_a_fast(component, component_class) &&
-                            !component->HasAnyFlags(unfinished_component_flags))
+                        if (is_uobject_a_fast(component, component_class))
                         {
                             process_constructed_object(component);
                         }
@@ -450,8 +459,7 @@ namespace kh3ap
                     continue;
                 }
 
-                const auto recorded =
-                    query_lucky_emblem_recorded(component, config.recorded_function_name);
+                const auto recorded = query_lucky_emblem_recorded(component);
                 if (!recorded.has_value())
                 {
                     complete = false;
@@ -491,6 +499,26 @@ namespace kh3ap
             return complete;
         }
 
+        auto marker_cache_current() const -> bool
+        {
+            return photo_observer_ready && !work.pending() &&
+                   observed_photo_generation == LuckyEmblemPersistence::photo_revision() &&
+                   observed_epoch == reconciliation::epoch() &&
+                   observed_reward_revision == lucky_marks::revision();
+        }
+
+        auto marker_recorded(const TrackedComponent& tracked, UObject* component, bool current)
+            -> std::optional<bool>
+        {
+            // Do not consume a photo transition here. Only poll_components
+            // advances last_recorded and publishes the exact captured ID.
+            if (current && tracked.last_recorded.has_value())
+            {
+                return tracked.last_recorded;
+            }
+            return query_lucky_emblem_recorded(component);
+        }
+
         auto unrecorded_markers(UObject* world_context, bool rediscover,
                                 std::vector<RuntimeLuckyEmblemMarker>& markers) -> void
         {
@@ -504,23 +532,23 @@ namespace kh3ap
             {
                 return;
             }
-            if (rediscover)
+            if (rediscover || marker_scan_pending)
             {
                 reconcile_components(world_context);
             }
-            std::set<int32_t> seen;
+            const bool current = marker_cache_current();
+            std::bitset<last_lucky_emblem_id + 1> seen;
             for (auto& tracked : components)
             {
                 auto* component = tracked.component.Get();
                 if (!is_uobject_valid_fast(component) ||
                     component->HasAnyFlags(unfinished_component_flags) ||
                     actor_world(component->GetOuterPrivate()) != world ||
-                    !resolve_mark_id(tracked, component) || seen.contains(tracked.mark_id))
+                    !resolve_mark_id(tracked, component) || seen.test(tracked.mark_id))
                 {
                     continue;
                 }
-                const auto recorded =
-                    query_lucky_emblem_recorded(component, config.recorded_function_name);
+                const auto recorded = marker_recorded(tracked, component, current);
                 if (!recorded.has_value() || *recorded)
                 {
                     continue;
@@ -528,27 +556,33 @@ namespace kh3ap
 
                 // Emblems can be attached far from their actor's origin. Read
                 // the detector's world transform, never its relative position.
-                auto* function = component->GetFunctionByNameInChain(L"K2_GetComponentLocation");
-                if (!is_uobject_valid_fast(function) || function->GetParmsSize() <= 0 ||
-                    function->GetParmsSize() > max_emblem_query_parameter_bytes)
+                auto* function = location_function.resolve(component);
+                if (!function)
                 {
                     continue;
                 }
-                auto* result = find_function_param_by_name(function, L"ReturnValue");
-                if (!result || result->GetClass().GetName() != L"StructProperty" ||
-                    result->GetElementSize() != native_marker_vector_bytes ||
-                    result->GetOffset_Internal() < 0 ||
-                    result->GetOffset_Internal() + native_marker_vector_bytes >
-                        function->GetParmsSize())
+                if (location_binding.Get() != function)
                 {
-                    continue;
+                    auto* result = find_function_param_by_name(function, L"ReturnValue");
+                    if (!result || result->GetClass().GetName() != L"StructProperty" ||
+                        function->GetNumParms() != 1 ||
+                        function->GetParmsSize() > max_emblem_query_parameter_bytes ||
+                        result->GetElementSize() != native_marker_vector_bytes ||
+                        result->GetOffset_Internal() < 0 ||
+                        result->GetOffset_Internal() + native_marker_vector_bytes >
+                            function->GetParmsSize())
+                    {
+                        continue;
+                    }
+                    location_offset = result->GetOffset_Internal();
+                    location_binding = make_uobject_weak(function);
                 }
-
-                std::array<std::byte, max_lucky_tracker_parameter_bytes> params{};
+                const auto offset = location_offset;
+                alignas(std::max_align_t) std::array<std::byte, max_emblem_query_parameter_bytes>
+                    params{};
                 component->ProcessEvent(function, params.data());
                 RuntimeLuckyEmblemMarker marker{tracked.mark_id};
-                std::memcpy(marker.location.data(),
-                            result->ContainerPtrToValuePtr<void>(params.data()),
+                std::memcpy(marker.location.data(), params.data() + offset,
                             native_marker_vector_bytes);
                 if (!std::all_of(marker.location.begin(), marker.location.end(),
                                  [](float value)
@@ -558,7 +592,7 @@ namespace kh3ap
                 {
                     continue;
                 }
-                seen.insert(tracked.mark_id);
+                seen.set(tracked.mark_id);
                 markers.push_back(marker);
             }
             return;
@@ -576,6 +610,7 @@ namespace kh3ap
                 try
                 {
                     persistence.install_observer();
+                    photo_observer_ready = true;
                 }
                 catch (const std::exception& error)
                 {
@@ -663,11 +698,19 @@ namespace kh3ap
         auto reset_map_lifecycle() -> void
         {
             components.clear();
+            marker_scan_pending = true;
             persistence_failed = false;
             work.request();
         }
 
         RuntimeLuckyEmblemTrackerConfig config;
+        OwnedFunctionCache recorded_function;
+        OwnedFunctionCache location_function{L"K2_GetComponentLocation"};
+        FWeakObjectPtr recorded_binding, location_binding;
+        FBoolProperty* recorded_result{};
+        int32_t location_offset{};
+        bool photo_observer_ready{};
+        bool marker_scan_pending{true};
         LuckyEmblemPersistence persistence;
         bool persistence_failed{};
         bool photo_pending{};
@@ -713,8 +756,14 @@ namespace kh3ap
 
     auto RuntimeLuckyEmblemTrackerService::notify_context_ready() -> void
     {
+        impl_->marker_scan_pending = true;
         impl_->persistence_failed = false;
         impl_->work.request();
+    }
+
+    auto RuntimeLuckyEmblemTrackerService::request_marker_scan() -> void
+    {
+        impl_->marker_scan_pending = true;
     }
 
     auto RuntimeLuckyEmblemTrackerService::unrecorded_markers(

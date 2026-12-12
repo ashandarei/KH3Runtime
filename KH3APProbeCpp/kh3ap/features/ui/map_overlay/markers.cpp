@@ -90,7 +90,7 @@ namespace kh3ap
     auto RuntimeMapOverlayService::Impl::collect_markers(
         UObject* p, const std::optional<std::array<float, 3>>& sora,
         const std::optional<MapOverlayArea>& area, double image_width, double image_height,
-        double fit, std::chrono::steady_clock::time_point now, std::vector<ChestMarker>& markers,
+        double fit, std::vector<ChestMarker>& markers,
         LandmarkPositions& positions) -> void
     {
         auto* world = static_cast<AActor*>(p)->GetWorld();
@@ -102,7 +102,7 @@ namespace kh3ap
             minimap_positions = {};
             chest_world = make_uobject_weak(world);
         }
-        const auto work = chest_schedule.take(now);
+        const auto work = chest_schedule.take();
         bool roster_changed = std::erase_if(chests,
                                             [](const Chest& entry)
                                             {
@@ -303,13 +303,13 @@ namespace kh3ap
         }
         // The existing tracker owns weak component references. Snapshot only
         // while visible, on the same half-second gate as chest height checks.
-        // Fresh native completion also handles captures made while hidden.
+        // The tracker observes photos even while both maps are hidden.
         if (config.lucky_emblems && icon_enabled(MapIconOption::Emblems))
         {
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
             RuntimeHotPathProfileScope emblem_profile{L"map_overlay:emblem_snapshot_projection"};
 #endif
-            config.lucky_emblems(p, work.discover_other, emblem_snapshot);
+            config.lucky_emblems(p, work.bootstrap, emblem_snapshot);
             positions.emblems.sync(std::span<const RuntimeLuckyEmblemMarker>{emblem_snapshot},
                                    *area, image_width, image_height, map_overlay_world_point);
             int count = 0;
@@ -337,7 +337,7 @@ namespace kh3ap
             RuntimeHotPathProfileScope ingredient_profile{
                 L"map_overlay:ingredient_snapshot_projection"};
 #endif
-            config.ingredients(work.discover_other, ingredient_snapshot);
+            config.ingredients(ingredient_snapshot);
             positions.ingredients.sync(
                 std::span<const RuntimeIngredientMarker>{ingredient_snapshot}, *area, image_width,
                 image_height, map_overlay_world_point);
@@ -427,7 +427,7 @@ namespace kh3ap
             return;
         }
         auto& markers = large_marker_scratch;
-        collect_markers(p, sora, area, image_width, image_height, fit, now, markers,
+        collect_markers(p, sora, area, image_width, image_height, fit, markers,
                         large_positions);
         if (!chest_layout_dirty && markers == rendered_chests)
         {

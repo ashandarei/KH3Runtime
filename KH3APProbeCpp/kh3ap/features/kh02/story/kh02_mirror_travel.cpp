@@ -1,4 +1,8 @@
 #include "kh02_mirror_travel.h"
+#include "kh3ap/features/kh02/core/kh02_world_identity.h"
+#include "kh3ap/features/kh02/world/kh02_area_selection.h"
+#include "kh3ap/core/objects/actor_owning_world.h"
+#include <nlohmann/json.hpp>
 #include "kh02_story_flags.h"
 #include "kh3ap/features/kh02/world/kh02_area_resume.h"
 #include "kh3ap/core/reflection/reflected_function_call.h"
@@ -71,5 +75,45 @@ namespace kh3ap
         travel.integer(L"InFadeKind", plan.fade);
         travel.run();
         return true;
+    }
+
+    void Kh02MirrorTravel::restore_arrival_position(UObject* pawn, nlohmann::json& proof)
+    {
+        auto* world = actor_owning_world(pawn);
+        if (!is_uobject_valid_fast(world))
+        {
+            return;
+        }
+        const auto* room = kh02_world_identity::mirror_room(world->GetPathName());
+        if (!room || (room->area != 8 && room->area != 9) || arrival_package != room->package)
+        {
+            return;
+        }
+        const auto tag = std::move(arrival_tag);
+        arrival_tag.clear();
+        arrival_package.clear();
+        if (!tag.starts_with(L"dw_08_Lv_Save_") && tag != kh02_forest_rail_start_tag && tag != L"dw_09_Lv_Save_01")
+        {
+            return;
+        }
+        // Native room return can retain its previous arena
+        // position even when travel selected a save-point tag.
+        // Resolve this explicit request once its source actors
+        // are loaded, before restoring Aqua or releasing cover.
+        ReflectedFunctionCall before(pawn, L"K2_GetActorLocation", "kh02_story", 2048);
+        before.run();
+        ReflectedFunctionCall warp(pawn, L"WarpToTaggedPlayerStart", "kh02_story", 2048);
+        warp.name(L"InTag", tag.c_str());
+        warp.boolean(L"bResetCamera", true);
+        warp.boolean(L"bStateClear", true);
+        warp.run();
+        if (!warp.boolean_result())
+        {
+            throw std::runtime_error("kh02_resume_save_point_missing");
+        }
+        ReflectedFunctionCall after(pawn, L"K2_GetActorLocation", "kh02_story", 2048);
+        after.run();
+        proof["resume_spawn"] = {
+            {"tag", to_utf8(tag)}, {"before", before.result_vector()}, {"after", after.result_vector()}};
     }
 } // namespace kh3ap

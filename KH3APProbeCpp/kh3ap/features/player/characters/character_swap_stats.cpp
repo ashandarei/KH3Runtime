@@ -1,7 +1,10 @@
+#include <polyhook2/Detour/x64Detour.hpp>
 #include "kh3ap/features/player/characters/character_swap_stats.h"
+#include "kh3ap/features/player/characters/character_swap.h"
 #include "kh3ap/features/player/characters/character_profile.h"
 #include "kh3ap/features/player/characters/character_bonus_policy.h"
 #include "kh3ap/features/grants/vbonus/vbonus_grant_internal.h"
+#include "kh3ap/features/player/character_ids.h"
 #include "kh3ap/app/config.h"
 #include "kh3ap/core/objects/asset_load_helpers.h"
 #include "kh3ap/core/settings/pak_seed_settings.h"
@@ -16,12 +19,11 @@
 #include "kh3ap/core/reflection/reflected_function_call.h"
 #include <Unreal/UObject.hpp>
 #include <Unreal/UClass.hpp>
+#include <DynamicOutput/DynamicOutput.hpp>
 #include <cmath>
 #include <cstring>
+#include <memory>
 #include <stdexcept>
-#if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
-#include <DynamicOutput/DynamicOutput.hpp>
-#endif
 #define NOMINMAX
 #include <Windows.h>
 
@@ -38,6 +40,8 @@ namespace kh3ap::character_swap
         constexpr int maximum_stat_sync_attempts = 3;
 
         constexpr int alternate_max_ap = 100;
+        constexpr unsigned int first_stat_boost_item = 0x202;
+        constexpr size_t supplemental_records_offset = 0x9572ac;
         constexpr size_t base_strength_index = 3;
         constexpr size_t base_magic_index = 4;
         constexpr size_t base_ability_point_index = 6;
@@ -47,6 +51,8 @@ namespace kh3ap::character_swap
         constexpr size_t hp_break_cap_offset = 0x61c;
         constexpr size_t clear_bad_status_slot = 0xf38 / sizeof(void*);
         constexpr size_t apply_bad_status_slot = 0xf58 / sizeof(void*);
+        std::unique_ptr<PLH::x64Detour> camp_use_item_hook;
+        uint64_t original_camp_use_item{};
 
         template <typename T>
         auto pawn_field(UObject* pawn, size_t offset) -> T&
@@ -70,6 +76,92 @@ namespace kh3ap::character_swap
                 throw std::runtime_error("character_stat_layout_unsupported");
             }
             return parameter;
+        }
+
+        bool is_save_character_record(const uint8_t* record, const uint8_t* save)
+        {
+            const auto address = reinterpret_cast<uintptr_t>(record);
+            const auto in_bank = [address](const uint8_t* first, size_t count)
+            {
+                const auto begin = reinterpret_cast<uintptr_t>(first);
+                return address >= begin && address < begin + count * character_bonuses::record_size &&
+                       (address - begin) % character_bonuses::record_size == 0;
+            };
+            return in_bank(save + vbonus_detail::s_sora_character_record_offset, 16) ||
+                   in_bank(save + supplemental_records_offset, 14);
+        }
+
+        template <typename UseItem>
+        bool use_camp_item(UObject* owner, int item, uint8_t character, UseItem use_item)
+        {
+            using namespace character_bonuses;
+            const auto index = static_cast<unsigned int>(item) - first_stat_boost_item;
+            if (index >= permanent_boost_count || !is_uobject_valid_fast(owner))
+            {
+                return use_item();
+            }
+
+            uint8_t* alternate = nullptr;
+            auto* save = reinterpret_cast<uint8_t*>(owner) + vbonus_detail::s_active_save_data_offset;
+            auto* sora = save + vbonus_detail::s_sora_character_record_offset;
+            try
+            {
+                if (auto* pawn = current_hero())
+                {
+                    auto* record = pawn_field<uint8_t*>(parameters(pawn),
+                                                       vbonus_detail::s_sora_record_from_equipment_offset);
+                    if (is_save_character_record(record, save))
+                    {
+                        switch (static_cast<CharacterId>(record[0]))
+                        {
+                        case CharacterId::Aqua:
+                        case CharacterId::Kairi:
+                        case CharacterId::Riku:
+                        case CharacterId::Roxas:
+                            alternate = record;
+                            break;
+                        default:
+                            break;
+                        }
+                    }
+                }
+            }
+            catch (const std::exception&)
+            {
+                // The stock item action still owns inventory and feedback.
+            }
+            if (!alternate || sora[0] != character_id_value(CharacterId::Sora) ||
+                (character != sora[0] && character != alternate[0]))
+            {
+                return use_item();
+            }
+
+            const auto sora_selected = character == sora[0];
+            auto& selected_boost = permanent_boosts(
+                std::span<uint8_t, record_size>{sora_selected ? sora : alternate, record_size})[index];
+            auto& other_boost = permanent_boosts(
+                std::span<uint8_t, record_size>{sora_selected ? alternate : sora, record_size})[index];
+            const auto before = selected_boost;
+            const auto save_owner = make_uobject_weak(owner);
+            const bool used = use_item();
+            if (save_owner.Get() == owner)
+            {
+                // The retail action caps the counter and uses the item once.
+                share_consumed_boost(used, before, selected_boost, other_boost);
+            }
+            return used;
+        }
+
+        bool use_camp_item_egs(UObject* owner, int item, uint8_t character)
+        {
+            const auto original = reinterpret_cast<bool (*)(UObject*, int, uint8_t)>(original_camp_use_item);
+            return use_camp_item(owner, item, character, [&] { return original(owner, item, character); });
+        }
+
+        bool use_camp_item_steam(UObject* owner, int item, uint8_t character, bool consume)
+        {
+            const auto original = reinterpret_cast<bool (*)(UObject*, int, uint8_t, bool)>(original_camp_use_item);
+            return use_camp_item(owner, item, character, [&] { return original(owner, item, character, consume); });
         }
 
         int32_t read_stat(const Kh02DataTableView& table, void* row, const wchar_t* field)
@@ -122,6 +214,29 @@ namespace kh3ap::character_swap
         }
 
     } // namespace
+
+    void CharacterSwapStats::install_boost_sharing()
+    {
+        using character_native::Site;
+        if (!character_native::verify_sites({Site::camp_use_item}))
+        {
+            return;
+        }
+        const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+        const auto callback = character_native::build() == character_native::Build::Steam
+                                  ? reinterpret_cast<uintptr_t>(&use_camp_item_steam)
+                                  : reinterpret_cast<uintptr_t>(&use_camp_item_egs);
+        auto hook = std::make_unique<PLH::x64Detour>(
+            base + character_native::rva(Site::camp_use_item), callback, &original_camp_use_item);
+        if (hook->hook())
+        {
+            camp_use_item_hook = std::move(hook);
+        }
+        else
+        {
+            RC::Output::send<RC::LogLevel::Warning>(STR("[KH3APProbeCpp] Could not install shared stat boosts\n"));
+        }
+    }
 
     auto CharacterSwapHpBreak::capture(UObject* pawn) -> std::optional<CharacterSwapHpBreak>
     {
@@ -357,14 +472,7 @@ namespace kh3ap::character_swap
         auto* save = reinterpret_cast<uint8_t*>(owner) + s_active_save_data_offset;
         auto* sora = save + s_sora_character_record_offset;
         auto* target = pawn_field<uint8_t*>(parameter, s_sora_record_from_equipment_offset);
-        const auto address = reinterpret_cast<uintptr_t>(target);
-        const auto in_bank = [address](const uint8_t* first, size_t count)
-        {
-            const auto begin = reinterpret_cast<uintptr_t>(first);
-            return address >= begin && address < begin + count * character_bonuses::record_size &&
-                   (address - begin) % character_bonuses::record_size == 0;
-        };
-        if (target == sora || (!in_bank(sora, 16) && !in_bank(save + 0x9572ac, 14)))
+        if (target == sora || !is_save_character_record(target, save))
         {
             throw std::runtime_error("character_bonus_record_identity_mismatch");
         }
@@ -387,6 +495,15 @@ namespace kh3ap::character_swap
         character_bonuses::synchronize(
             std::span<uint8_t, character_bonuses::record_size>{target, character_bonuses::record_size},
             std::span<const uint8_t, character_bonuses::record_size>{sora, character_bonuses::record_size});
+        if (camp_use_item_hook && target[0] != character_id_value(CharacterId::KingMickey))
+        {
+            // The normal save already persists Sora's counters. Restore them
+            // whenever an alternate is prepared, including after a load.
+            using namespace character_bonuses;
+            const auto source = permanent_boosts(std::span<const uint8_t, record_size>{sora, record_size});
+            const auto destination = permanent_boosts(std::span<uint8_t, record_size>{target, record_size});
+            std::copy(source.begin(), source.end(), destination.begin());
+        }
         // Native stat getters add these signed bonus shorts to the base cache.
         // Assign from authoritative counts so retries, equipment refreshes and
         // pooled-pawn reuse cannot stack bonuses or lose them on the next swap.

@@ -10,7 +10,7 @@ namespace kh3ap
     class Kh3AutosaveProbe;
     class Kh3MemoryHooks;
     class RuntimeBattleLevelSyncService;
-    class RuntimePeriodicBridgeService;
+    class RuntimeBridgeDispatchService;
     class RuntimeQualityOfLifeService;
     class RuntimeShootFlowRestoreService;
     class RuntimeSoraStateHookService;
@@ -31,7 +31,7 @@ namespace kh3ap
         RuntimeWorldBootstrapService& world_bootstrap;
         Kh3AutosaveProbe& autosave_probe;
         RuntimeSoraStateHookService& sora_state_hooks;
-        RuntimePeriodicBridgeService& periodic_bridge;
+        RuntimeBridgeDispatchService& bridge_dispatch;
         std::function<void(bool)> drain_runtime_object_observations{};
         std::function<void(std::chrono::steady_clock::time_point)>
                 process_lucky_emblem_tracking{};

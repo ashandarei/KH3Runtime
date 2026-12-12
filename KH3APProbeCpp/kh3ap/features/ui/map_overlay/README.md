@@ -15,9 +15,9 @@ Both activation states are observed so inactive unopened boxes retain markers.
 Queue overflow or off-thread arrivals request recovery scans. Closing/reopening
 the UI retains the roster and queued arrivals.
 
-`MapOverlayChestSchedule` separates event-dirty chest completion from the
-five-second visible-map discovery pass for **emblems and ingredients**. There
-is no periodic chest discovery/completion fallback. A roster change or completion
+`MapOverlayChestSchedule` requests one resident emblem scan and a chest
+completion check on first presentation or texture change. Later chest events
+only invalidate completion. A roster change or completion
 notification refreshes unopened state; unknown state, fake boxes and foreign-world
 actors stay hidden. Position/projection work remains separate from discovery.
 
@@ -28,12 +28,18 @@ updates. Icon selection does not alter interaction gates or physical palettes.
 
 ## Other markers and update boundaries
 
-- Emblems reuse the existing tracker's weak loaded-component cache. The visible
-  five-second reconciliation recovers resident actor variants/detectors, including
-  boat attachments. Half-second snapshots query recorded state and positions;
-  owner-level `OwningWorld` must match the current pawn. No global UObject scan.
-- Ingredients discover current-world catalog actors at opening/texture changes
-  and the visible five-second gate, then supply half-second value snapshots.
+- Emblems reuse the tracker's weak detector list and native recorded state.
+  Construction events add detectors. Context changes and queue overflow request
+  a catch-up scan on the next visible update. Photos, rewards and restores
+  refresh completion. Pending work or an unavailable photo observer falls back
+  to a live completion query without consuming the capture transition.
+  Half-second snapshots check the owner's `OwningWorld` and read live detector
+  positions, including moving boat attachments.
+- Ingredients bootstrap once per pawn, then use actor creation and deletion
+  notifications. The visible map retries pending actors until ready or removed.
+  Only roster changes rebuild the sorted list and group duplicate spots.
+  Prize and loot release events mark groups collected. Half-second snapshots
+  still read visibility and location because actors can hide or move in place.
   Generated spawn-rate metadata filters markers independently of AP checks.
   Neither discovery nor snapshots run with collectible icons hidden on both maps.
 - Save points mirror the native minimap's visible markers twice per second
@@ -57,11 +63,15 @@ Both overlay layers start hidden until texture dimensions, layout and markers
 are ready. Clip from local (0, 0) with matching map-relative offsets. Verify
 transforms on the following update, accept pixel rounding and bound repair retries.
 
-Weak ancestor bindings and stable projection inputs are cached; player geometry,
-visibility and transforms stay live. Owner, viewport, topology, layout, area,
-texture and roster changes invalidate the appropriate cache. Same-movie
-reparenting can take up to 100 ms to discover; bound-ancestor visibility is checked
-each update. Position caches retain scalar values, not unguarded actor pointers.
+Each update reads live player geometry, HUD visibility and both ancestor
+transform chains. The display reader borrows its function and layout only
+within that update. Across updates, weak class identities guard the cached
+navigation field layout and weak object identities guard the ancestor lists.
+Scaleform can return fresh wrappers when reading the same parent. The projection
+cache compares the live transforms and the boundary between the HUD and canvas
+chains, so wrapper replacement alone keeps the calibration. A new owner, viewport
+or texture clears it. Same-movie reparenting can take up to 100 ms to discover.
+Position caches retain only scalar values.
 
 L3/F8 closure hides and pauses the area movie while preserving decoded art,
 texture and layout. Reopening refreshes Sora/collectibles before reveal. Menus,

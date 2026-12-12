@@ -1,4 +1,3 @@
-#include <chrono>
 #include <optional>
 #include "kh3ap/bridge/transport/bridge_channels.h"
 #include "kh3ap/bridge/transport/bridge_paths.h"
@@ -28,10 +27,9 @@ namespace kh3ap
 
     BridgePathResolver::BridgePathResolver(std::wstring default_output_path,
                                            std::wstring config_path,
-                                           std::chrono::steady_clock::duration cache_ttl,
                                            bool debug_logging)
         : m_default_output_path(std::move(default_output_path)),
-          m_config_path(std::move(config_path)), m_cache_ttl(cache_ttl),
+          m_config_path(std::move(config_path)),
           m_debug_logging(debug_logging)
     {
     }
@@ -101,8 +99,11 @@ namespace kh3ap
     auto BridgePathResolver::is_probable_mod_local_bridge_dir(const std::filesystem::path& path)
         -> bool
     {
+        // parent_path() drops the separator after the mod directory itself.
+        // Prefer the configured seed even before the client publishes status.
         const std::wstring value = path.lexically_normal().wstring();
-        return value.find(L"\\Mods\\KH3APProbeCpp\\") != std::wstring::npos;
+        return value.ends_with(L"\\Mods\\KH3APProbeCpp") ||
+               value.find(L"\\Mods\\KH3APProbeCpp\\") != std::wstring::npos;
     }
 
     auto BridgePathResolver::path_points_to_regular_file(const std::filesystem::path& path) -> bool
@@ -166,25 +167,14 @@ namespace kh3ap
 
     auto BridgePathResolver::try_get_bridge_dir() -> std::optional<std::filesystem::path>
     {
-        const auto now = std::chrono::steady_clock::now();
-        {
-            std::lock_guard lock{m_cache_mutex};
-            if (m_cached_bridge_dir_at.time_since_epoch().count() != 0 &&
-                (now - m_cached_bridge_dir_at) < m_cache_ttl)
-            {
-                return m_cached_bridge_dir;
-            }
-        }
+        // The pipe and its workers bind to one root for the session. Keep all
+        // consumers on that same path, even when the client reconnects.
+        std::call_once(m_bridge_dir_once, [this]() { m_bridge_dir = select_bridge_dir(); });
+        return m_bridge_dir;
+    }
 
-        const auto cache_and_return = [this, now](std::optional<std::filesystem::path> value)
-            -> std::optional<std::filesystem::path>
-        {
-            std::lock_guard lock{m_cache_mutex};
-            m_cached_bridge_dir = value;
-            m_cached_bridge_dir_at = now;
-            return value;
-        };
-
+    auto BridgePathResolver::select_bridge_dir() -> std::optional<std::filesystem::path>
+    {
         std::optional<std::filesystem::path> best_scored_dir{};
         int best_score = std::numeric_limits<int>::min();
         std::optional<std::filesystem::path> fallback_non_mod_dir{};
@@ -232,7 +222,7 @@ namespace kh3ap
                     STR("[KH3APProbeCpp] Bridge dir selected via score path={} | score={}\n"),
                     best_scored_dir->wstring(), best_score);
             }
-            return cache_and_return(best_scored_dir);
+            return best_scored_dir;
         }
 
         if (fallback_non_mod_dir.has_value())
@@ -243,7 +233,7 @@ namespace kh3ap
                     STR("[KH3APProbeCpp] Bridge dir fallback from non-mod candidate path={}\n"),
                     fallback_non_mod_dir->wstring());
             }
-            return cache_and_return(fallback_non_mod_dir);
+            return fallback_non_mod_dir;
         }
 
         if (fallback_any_dir.has_value())
@@ -254,7 +244,7 @@ namespace kh3ap
                     STR("[KH3APProbeCpp] Bridge dir fallback from first candidate path={}\n"),
                     fallback_any_dir->wstring());
             }
-            return cache_and_return(fallback_any_dir);
+            return fallback_any_dir;
         }
 
         if (m_debug_logging)
@@ -262,7 +252,7 @@ namespace kh3ap
             RC::Output::send<RC::LogLevel::Verbose>(
                 STR("[KH3APProbeCpp] Bridge dir candidate not found from output paths\n"));
         }
-        return cache_and_return(std::nullopt);
+        return std::nullopt;
     }
 
     auto try_get_current_module_directory() -> std::optional<std::filesystem::path>

@@ -38,11 +38,20 @@ namespace kh3ap::sead_bgm
     auto write_asset_path(RC::Unreal::UObject* object, const wchar_t* property_name,
                           std::wstring_view path) -> bool;
 
-    // The live, reflected SetPath argument, before SEAD queues its async load.
+    // SetPath takes a single UE4.17 asset reference by value. The native
+    // thunk reads this block synchronously and copies the path into SEAD.
+    template <typename String>
+    struct SetPathParams
+    {
+        int32_t object_index{-1}, serial{}, tag{}, padding{};
+        String path;
+
+        explicit SetPathParams(const wchar_t* value) : path(value) {}
+    };
+
+    // The reflected frame is a shallow copy. Its string belongs to the caller.
     auto read_set_path_argument(RC::Unreal::UFunction* function, void* params)
         -> std::optional<std::wstring>;
-    auto write_set_path_argument(RC::Unreal::UFunction* function, void* params,
-                                 std::wstring_view path) -> bool;
 
     // The slot controller for a named slot ("Field", "Battle", ...), matched
     // through the manager's SlotSettings_ order.

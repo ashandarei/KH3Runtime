@@ -59,6 +59,8 @@ The remaining runtime boundaries are organized as follows:
 
 | Owner/helper | Boundary |
 | --- | --- |
+| `Kh02StoryProgress` | Owns the flags, wardrobe, challenge state and tracker borrowed by the save session. Coordinates Aqua EXP, challenge and chest updates against the bound save revision. |
+| `Kh02StoryRecovery` | Keeps failures tied to their world and guards the one-time exit. The runtime recovery service schedules retries and notifies the player. |
 | `Kh02StoryEventRouter` | One process listener routes to the active lazy story owner; detaching an owner leaves no captured session pointer |
 | `Kh02CastleGameplaySession` | Castle stream bindings, source setup, retry/backtrack state and gameplay readiness |
 | `Kh02MirrorGameplaySession` | Hub/room initialization, source-script binding, forest updates and mirror presentation state |

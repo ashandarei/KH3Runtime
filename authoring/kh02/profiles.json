@@ -110,6 +110,78 @@
       }
     },
     {
+      "id": "style_finish_start",
+      "source": "KH3APProbeCpp/kh3ap/features/kh02/combat/kh02_mickey_link.cpp",
+      "egs": {
+        "rva": "0x16e6450",
+        "bytes": "48895c241855574156488bec4883ec40"
+      },
+      "steam": {
+        "rva": "0x13cbf70",
+        "bytes": "48895c241855574156488bec4883ec40"
+      }
+    },
+    {
+      "id": "style_bind_update",
+      "source": "KH3APProbeCpp/kh3ap/features/kh02/combat/kh02_mickey_link.cpp",
+      "egs": {
+        "rva": "0x5cee00",
+        "bytes": "4c8bdc565741564881eca000000048c7"
+      },
+      "steam": {
+        "rva": "0x42dc30",
+        "bytes": "4c8bdc5556574881eca000000048c744"
+      }
+    },
+    {
+      "id": "wayfinder_update",
+      "source": "KH3APProbeCpp/kh3ap/features/kh02/combat/kh02_mickey_link.cpp",
+      "egs": {
+        "rva": "0x16e7a60",
+        "bytes": "48895c2420574883ec40488bd98b4978"
+      },
+      "steam": {
+        "rva": "0x13de420",
+        "bytes": "48895c2420574883ec40488bd98b4978"
+      }
+    },
+    {
+      "id": "wayfinder_party_action",
+      "source": "KH3APProbeCpp/kh3ap/features/kh02/combat/kh02_mickey_link.cpp",
+      "egs": {
+        "rva": "0x174a8b0",
+        "bytes": "488b89d00600004885c974114881c108020000488b0148ffa068010000c3"
+      },
+      "steam": {
+        "rva": "0x14433a0",
+        "bytes": "488b89d00600004885c974114881c108020000488b0148ffa068010000c3"
+      }
+    },
+    {
+      "id": "tide_chain_update",
+      "source": "KH3APProbeCpp/kh3ap/features/kh02/combat/kh02_wayfinder.cpp",
+      "egs": {
+        "rva": "0x851f10",
+        "bytes": "48895c2420555657488d6c24b94881ec"
+      },
+      "steam": {
+        "rva": "0x6b9260",
+        "bytes": "405556574157488d6c24c14881ecd800"
+      }
+    },
+    {
+      "id": "tide_chain_hold",
+      "source": "KH3APProbeCpp/kh3ap/features/kh02/combat/kh02_wayfinder.cpp",
+      "egs": {
+        "rva": "0x852352",
+        "bytes": "c787d00000000000204132c0c787d400000003000000"
+      },
+      "steam": {
+        "rva": "0x6b960c",
+        "bytes": "c787d00000000000204132c0c787d400000003000000"
+      }
+    },
+    {
       "id": "mesh_registration",
       "source": "KH3APProbeCpp/kh3ap/features/kh02/core/kh02_mesh_buffer_lease.cpp",
       "egs": {

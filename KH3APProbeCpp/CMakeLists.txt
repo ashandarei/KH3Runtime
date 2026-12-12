@@ -32,6 +32,11 @@ add_library(${TARGET} SHARED
     kh3ap/app/composition/rewards_bindings.cpp
     kh3ap/features/world/space/save_space_service.cpp
     kh3ap/features/world/portals/portal_service.cpp
+    kh3ap/features/world/portals/portal_reflection.cpp
+    kh3ap/features/world/portals/portal_gate_inventory.cpp
+    kh3ap/features/world/portals/final_door.cpp
+    kh3ap/features/world/portals/portal_presentation.cpp
+    kh3ap/features/world/portals/portal_portraits.cpp
     kh3ap/features/world/space/space_embark_help.cpp
     kh3ap/core/text_format.cpp
     kh3ap/core/objects/asset_load_helpers.cpp
@@ -137,6 +142,7 @@ add_library(${TARGET} SHARED
     kh3ap/features/enemies/titan_partner_guard.cpp
     kh3ap/features/enemies/fun_heartless_service.cpp
     kh3ap/features/enemies/experience_multiplier_service.cpp
+    kh3ap/features/enemies/level_lock_service.cpp
     kh3ap/features/ui/goa_settings_menu.cpp
     kh3ap/features/ui/goa_randomization_menu.cpp
     kh3ap/features/ui/goa_music_menu.cpp
@@ -273,11 +279,11 @@ add_library(${TARGET} SHARED
     kh3ap/features/player/characters/character_swap_travel.cpp
     kh3ap/features/player/characters/character_loadouts.cpp
     kh3ap/features/player/characters/character_swap_stats.cpp
-    kh3ap/features/player/combat/swap/runtime.cpp
+    kh3ap/features/player/combat/swap/character_combat_swap.cpp
     kh3ap/features/player/combat/swap/attacks.cpp
     kh3ap/features/player/combat/swap/movement.cpp
     kh3ap/features/player/combat/swap/camera.cpp
-    kh3ap/features/player/combat/swap/state.cpp
+    kh3ap/features/player/combat/swap/combat_state_queries.cpp
     kh3ap/features/player/combat/character_attack_completion.cpp
     kh3ap/features/player/combat/character_union_cross.cpp
     kh3ap/features/player/animation_pose.cpp
@@ -350,7 +356,7 @@ add_library(${TARGET} SHARED
     kh3ap/features/player/context/player_context_controllers.cpp
     kh3ap/features/player/context/player_context_readiness.cpp
     kh3ap/features/player/context/current_player.cpp
-    kh3ap/features/player/context/player_context_state.cpp
+    kh3ap/features/player/context/sora_state_synchronization.cpp
     kh3ap/features/player/context/player_context_recovery.cpp
     kh3ap/features/player/context/player_context_ui.cpp
     kh3ap/features/player/context/player_reacquire_service.cpp
@@ -389,7 +395,7 @@ add_library(${TARGET} SHARED
     kh3ap/features/tutorials/olympus_tutorial_bypass.cpp
     kh3ap/features/tutorials/tutorial_popup_bypass.cpp
     kh3ap/bridge/serialization/payload_serializer.cpp
-    kh3ap/app/periodic_bridge_service.cpp
+    kh3ap/app/bridge_dispatch_service.cpp
     kh3ap/bridge/serialization/request_parser.cpp
     kh3ap/diagnostics/retry/retry_probe_service.cpp
     kh3ap/features/music/events/sead_bgm.cpp
@@ -451,7 +457,7 @@ add_library(${TARGET} SHARED
     kh3ap/features/story/save_points/result_writer.cpp
     kh3ap/features/story/save_points/spawning.cpp
     kh3ap/features/story/save_points/activation.cpp
-    kh3ap/features/story/save_points/helpers.cpp
+    kh3ap/features/story/save_points/save_point_reflection.cpp
     kh3ap/features/story/save_points/cached_function_lookup.cpp
     kh3ap/features/story/save_points/text.cpp
     kh3ap/features/story/save_points/save_menu_command_helpers.cpp
@@ -505,9 +511,9 @@ add_library(${TARGET} SHARED
     kh3ap/features/world/startup/starter_options.cpp
     kh3ap/features/world/startup/fast_new_game_service.cpp
     kh3ap/features/world/loading_runtime.cpp
-    kh3ap/core/input/runtime_controller_input.cpp
+    kh3ap/core/input/controller_input.cpp
     kh3ap/features/player/characters/character_controller_input_policy.cpp
-    kh3ap/core/input/runtime_player_control.cpp
+    kh3ap/core/input/sora_control_readiness.cpp
     kh3ap/bridge/utilities.cpp
     kh3ap/bridge/rewards/vbonus_reward_bundle.cpp
 )
@@ -540,7 +546,9 @@ kh3ap_attach_movie_resources(${TARGET} "${CMAKE_CURRENT_SOURCE_DIR}")
 # and service construction. Normal AP services remain in the unconditional list.
 if(KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS)
     target_sources(${TARGET} PRIVATE
+        kh3ap/features/world/portals/portal_diagnostics.cpp
         kh3ap/features/player/combat/swap/diagnostics.cpp
+        kh3ap/app/bridge_manual_probes.cpp
         kh3ap/diagnostics/grants/manual_keyblade_enhancement_probe_helpers.cpp
         kh3ap/diagnostics/profiling/event_read_benchmark.cpp
         kh3ap/diagnostics/randomizer_test_service.cpp
@@ -549,7 +557,12 @@ if(KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS)
         kh3ap/features/world/startup/new_game_service.cpp
         kh3ap/features/world/garden_return/diagnostics.cpp
         kh3ap/features/world/ui_control/ui_control_service.cpp
-        kh3ap/features/world/ui_control/helpers.cpp
+        kh3ap/features/world/ui_control/ui_probes.cpp
+        kh3ap/features/world/ui_control/command_snapshot.cpp
+        kh3ap/features/world/ui_control/viewport_probe.cpp
+        kh3ap/features/world/ui_control/garden_selection.cpp
+        kh3ap/features/world/ui_control/character_selection.cpp
+        kh3ap/features/world/ui_control/workshop_probe.cpp
         kh3ap/features/world/ui_control/state.cpp
         kh3ap/features/world/ui_control/commands.cpp
         kh3ap/features/world/ui_control/world_commands.cpp

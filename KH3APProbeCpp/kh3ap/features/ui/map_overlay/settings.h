@@ -65,6 +65,6 @@ namespace kh3ap::map_overlay_settings
     inline constexpr double projection_probe_x_fraction = 0.3;
     inline constexpr double projection_probe_y_fraction = 0.7;
     inline constexpr size_t parent_input_reserve =
-        166; // Two 16-node transforms plus six stage dimensions.
+        167; // Two 16-node transform chains, their split and six stage dimensions.
     inline constexpr size_t frame_input_reserve = 192;
 } // namespace kh3ap::map_overlay_settings

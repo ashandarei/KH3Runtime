@@ -92,14 +92,16 @@ namespace kh3ap
     {
         return impl_->now_playing;
     }
-    auto RuntimeBgmShuffleService::Impl::tick() -> void
+    auto RuntimeBgmShuffleService::Impl::tick() -> bool
     {
+#if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
         ++perf.frames;
         report_perf();
-        tick_steps();
+#endif
+        return tick_steps();
     }
 
-    auto RuntimeBgmShuffleService::Impl::tick_steps() -> void
+    auto RuntimeBgmShuffleService::Impl::tick_steps() -> bool
     {
         if (!events_initialized)
         {
@@ -120,6 +122,10 @@ namespace kh3ap
             native_events &= ~sead_music_event_bit(SeadMusicEvent::EquipmentRebuilt);
         }
         if (!follow_form_events) updates &= ~static_cast<uint32_t>(MusicUpdate::Form);
+        if (!updates && !native_events && !object_ready_at && !form_deadline)
+        {
+            return false;
+        }
         const auto now = Clock::now();
         if (object_ready_at && now >= *object_ready_at)
         {
@@ -127,7 +133,7 @@ namespace kh3ap
             updates |= static_cast<uint32_t>(MusicUpdate::Objects);
         }
         const bool form_due = form_deadline && now >= *form_deadline;
-        if (!updates && !native_events && !form_due) return;
+        if (!updates && !native_events && !form_due) return false;
         form_deadline.reset();
         updates |= std::exchange(deferred_updates, 0);
         native_events |= std::exchange(deferred_native_events, 0);
@@ -151,7 +157,7 @@ namespace kh3ap
                 level_needs_apply = true;
             }
             gameplay_active = false;
-            return;
+            return true;
         }
         gameplay_active = true;
         if ((native_events & sead_music_event_bit(SeadMusicEvent::Reset)) && lower(applied_level) == garden_level)
@@ -189,7 +195,7 @@ namespace kh3ap
             const PerfScope scope{perf, PerfStep::LevelChange};
             apply_on_level_change(STR("level_change"));
         }
-        if (!active()) return;
+        if (!active()) return true;
         if (!hook_installed)
         {
             install_hook();
@@ -212,6 +218,7 @@ namespace kh3ap
             follow_volume_settings();
             update_custom_slots();
         }
+        return true;
     }
 
     auto RuntimeBgmShuffleService::Impl::at_home(std::wstring_view slot_name, const std::wstring& track) const -> bool
@@ -331,11 +338,10 @@ namespace kh3ap
                             return;
                         }
                         auto* function = static_cast<UFunction*>(set_path_function.Get());
-                        // Only a function-owned parameter frame is writable.
-                        // Never interpret a Blueprint caller's locals as SetPath arguments.
+                        auto* frame = reinterpret_cast<FFrame_50_AndBelow*>(&context.TheStack);
+                        // Blueprint callers supply expressions, not SetPath locals.
                         if (get_frame_node(context.TheStack) != function)
                         {
-                            auto* frame = reinterpret_cast<FFrame_50_AndBelow*>(&context.TheStack);
                             if (is_uobject_valid_fast(frame->Node) && frame->Code)
                             {
                                 auto& script = frame->Node->GetScript();
@@ -350,12 +356,15 @@ namespace kh3ap
                             }
                             return;
                         }
-                        void* params = get_frame_locals(context.TheStack);
-                        const auto requested = sead_bgm::read_set_path_argument(function, params);
+                        const auto requested = sead_bgm::read_set_path_argument(function, frame->Locals);
                         if (!requested) return;
                         if (const auto replacement = intercept_requested_track(context.Context, *requested))
-                            (void)sead_bgm::write_set_path_argument(function, params, *replacement);
+                        {
+                            redirect_native_path(frame->Locals, *replacement);
+                        }
                     }, [this](UnrealScriptFunctionCallableContext& context, void*) {
+                        auto* frame = reinterpret_cast<FFrame_50_AndBelow*>(&context.TheStack);
+                        if (restore_native_path(frame->Locals, frame->MostRecentPropertyAddress)) return;
                         if (RuntimeGrantInternalCallDepth::is_active() || pending_music_requests.empty()) return;
                         if (pending_music_requests.back().frame != &context.TheStack) return;
                         auto request = std::move(pending_music_requests.back());
@@ -888,8 +897,8 @@ namespace kh3ap
 
     RuntimeBgmShuffleService::~RuntimeBgmShuffleService() = default;
 
-    auto RuntimeBgmShuffleService::tick() -> void
+    auto RuntimeBgmShuffleService::tick() -> bool
     {
-        impl_->tick();
+        return impl_->tick();
     }
 }

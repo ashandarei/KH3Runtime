@@ -1,4 +1,5 @@
 #include "kh02_story_event_router.h"
+#include "kh02_gear_damage.h"
 #include "kh02_mirror_gameplay_session.h"
 #include "kh02_story_targets.h"
 #include "kh02_map_session.h"
@@ -32,6 +33,7 @@ namespace kh3ap
         Kh02MapSession& map_session;
         std::string& compat_error;
         Callbacks callbacks;
+        const FName take_damage{L"OnTresTakeDamage", FNAME_Add};
         const FName begin{L"ReceiveBeginPlay", FNAME_Add};
         const FName corridor_execution{L"ExecuteUbergraph_dw_05_gameflow", FNAME_Add};
         const FName forest_resume_start{L"dw_08_Persistent_REvt_dw_08LevelStart_dw024", FNAME_Add};
@@ -76,6 +78,11 @@ namespace kh3ap
                 return;
             }
             const auto event_name = function->GetNamePrivate();
+            if (event_name == take_damage)
+            {
+                kh02_gear_damage::before_hit(object, function, parameters);
+                return;
+            }
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
             const bool hub_touch =
                 std::find(hub_mirror_events.begin(), hub_mirror_events.end(), event_name) != hub_mirror_events.end();
@@ -290,6 +297,7 @@ namespace kh3ap
                         router->route(object, function, parameters);
                     }
                 });
+            Hook::RegisterProcessEventPostCallback(&kh02_gear_damage::after_event);
             listener_registered = true;
         }
     };

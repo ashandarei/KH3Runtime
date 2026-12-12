@@ -1,6 +1,7 @@
 #include "kh3ap/bridge/serialization/json_fields.h"
 #include "kh3ap/features/world/space/space_access.h"
 #include "kh3ap/features/world/portals/portal_policy.h"
+#include "kh3ap/features/world/portals/portal_access.h"
 #include "kh3ap/bridge/transport/pipe_transport.h"
 #include "kh3ap/bridge/utilities.h"
 #include <cassert>
@@ -100,6 +101,44 @@ int main()
     access.refresh(configure);
     assert(access.access_ready && slot_reads == slot_read_count);
 
+    // Level Lock follows logical farming access. Gate Openers bypass door
+    // ownership, but do not supply the normal portal receipt or route.
+    const auto check_farms = [&](std::initializer_list<std::string> names, int expected) {
+        std::string rows;
+        int index = 0;
+        for (const auto& name : names)
+        {
+            if (index) rows += ",";
+            rows += R"({"index":)" + std::to_string(index++) + R"(,"item_name":")" + name + R"("})";
+        }
+        snapshots[root / "ap_items.json"] = "{" + protocol + R"("items":[)" + rows + "]}";
+        snapshots[root / "ap_status.json"] = "{" + protocol + R"("seed_name":"seed","received_item_count":)" +
+                                             std::to_string(index) + "}";
+        ++revisions[root / "ap_items.json"];
+        ++revisions[root / "ap_status.json"];
+        access.refresh(configure);
+        assert(access.access_ready && access.level_lock_world_count == expected);
+    };
+    check_farms({"Gate Opener", "Shooting Star", "Hero's Origin", "Oblivion"}, 0);
+    check_farms({"Favorite Deputy", "Wheel of Fate"}, 1);
+    check_farms({"Wheel of Fate", "Magic: Blizzard"}, 0);
+    kh3ap::portals::PortalAccess doors([&] { return directory; });
+    assert(doors.refresh() && doors.owned(5));
+    const auto before_route = doors.level_lock_revision;
+    assert(!doors.refresh() && doors.level_lock_revision == before_route);
+    check_farms({"Wheel of Fate", "Magic: Blizzard", "Unlock: Magic"}, 1);
+    // The route changes Level Lock without changing any door or portrait.
+    assert(!doors.refresh() && doors.level_lock_revision == before_route + 1);
+    assert(doors.owned(5) && doors.space.level_lock_world_count == 1);
+    for (const auto* route : {"Ability: Air Slide", "Ability: Dodge Roll", "Ability: Glide"})
+    {
+        check_farms({"Wheel of Fate", route}, 1);
+    }
+    check_farms({"Favorite Deputy", "Wheel of Fate", "Nano Gear", "Crystal Snow",
+                 "Ever After", "Happy Gear", "Ability: Glide", "Gate Opener"}, 6);
+    snapshots[root / "ap_status.json"] = status;
+    ++revisions[root / "ap_status.json"];
+
     // Garden gating/portraits and Gummi landings use the same single-character
     // policy. Companion receipts and Keyblades cannot substitute in party mode.
     pak_options = kh3ap::JsonObject{ "{" + protocol + R"("kh3_seed":{"seed_name":"seed","slot":7},"include_space":1,"portal_unlocks":1})"};
@@ -195,6 +234,32 @@ int main()
         assert(kh3ap::portals::kh02_access(access.access_ready, access.kh02_enabled,
                                            access.allowed.contains(L"dw")).unlocked == (code == L"dw"));
     }
+    // Exercise the same access decisions made by the Blueprint callbacks and renderer.
+    snapshots[root / "ap_items.json"] = items;
+    ++revisions[root / "ap_items.json"];
+    kh3ap::portals::PortalAccess mixed([&] { return directory; });
+    assert(!mixed.show_portrait(4) && !mixed.gate_candidate(4));
+    assert(mixed.refresh());
+    assert(mixed.show_portrait(4) && mixed.overrides_stock_unlock(4));
+    assert(!mixed.show_portrait(10) && !mixed.overrides_stock_unlock(10) && mixed.owned(10));
+    assert(mixed.show_portrait(8) && !mixed.dark_world_available());
+    assert(!mixed.gate_candidate(8) && !mixed.gate_candidate(14));
+    assert(mixed.gate_candidate(4));
+    kh3ap::gate_opener::State ledger;
+    assert(ledger.consume(4, {1}));
+    const auto before_gate = mixed.level_lock_revision;
+    assert(mixed.sync_gates(L"seed", 7, 1, ledger));
+    assert(mixed.owned(4) && !mixed.show_portrait(4) && !mixed.gate_candidate(4));
+    assert(!mixed.sync_gates(L"seed", 7, 1, ledger));
+    // Even identical receipts from another slot must release the override once.
+    assert(mixed.sync_gates(L"seed", 8, 1, ledger));
+    assert(!mixed.owned(4) && mixed.show_portrait(4));
+    assert(!mixed.sync_gates(L"seed", 8, 1, ledger));
+    assert(mixed.sync_gates(L"seed", 7, 1, ledger) && mixed.owned(4));
+    assert(mixed.sync_gates(L"other", 7, 1, ledger) && !mixed.owned(4));
+    assert(!mixed.sync_gates(L"other", 7, 1, ledger));
+    assert(mixed.level_lock_revision == before_gate);
+
     pak_options = kh3ap::JsonObject{mixed_settings + "}"};
     access = RuntimeSpaceAccess([&] { return directory; });
     access.refresh(configure);

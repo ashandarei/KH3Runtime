@@ -1,6 +1,5 @@
 #include <memory>
 #include "kh3ap/features/music/now_playing/now_playing_overlay.h"
-#include "kh3ap/core/events/world_context_events.h"
 #include "kh3ap/features/music/now_playing/now_playing_movie_data.h"
 #include "kh3ap/features/music/now_playing/now_playing_gfx_lifecycle.h"
 #include "kh3ap/core/ui/embedded_movie_resource.h"
@@ -86,7 +85,7 @@ namespace kh3ap
         using Clock = std::chrono::steady_clock;
         std::wstring requested_title;
         bool requested_visible{}, update_pending{};
-        uint64_t context_revision{~uint64_t{0}};
+        std::optional<NowPlayingInputs> previous_inputs;
         Clock::time_point next{}, retry{}, deadline{};
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
         uint64_t update_attempts{};
@@ -325,22 +324,28 @@ namespace kh3ap
                                                    is_uobject_valid_fast(movie_root));
             return is_uobject_valid_fast(movie_root);
         }
-        auto tick() -> void
+        auto tick(bool music_updated, const NowPlayingInputs& inputs) -> void
         {
-            const auto revision = world_context_revision.load(std::memory_order_acquire);
-            const auto& title = config.title();
-            const bool visible = !title.empty() && config.visible();
-            if (revision != context_revision || title != requested_title || visible != requested_visible)
+            // Menu transitions also post music events. A revalidated Sora
+            // state can change ID without advancing the state event index.
+            if (music_updated || previous_inputs != inputs)
             {
-                context_revision = revision;
-                requested_title = title;
-                requested_visible = visible;
-                update_pending = visible || shown || player.Get();
-                next = {};
-                retry = {};
-                if (update_pending)
+                const bool new_context = !previous_inputs || inputs.context_revision !=
+                                                                 previous_inputs->context_revision;
+                previous_inputs = inputs;
+                const auto& title = config.title();
+                const bool visible = inputs.enabled && !title.empty() && config.visible();
+                if (new_context || title != requested_title || visible != requested_visible)
                 {
-                    deadline = Clock::now() + now_playing_readiness_timeout;
+                    requested_title = title;
+                    requested_visible = visible;
+                    update_pending = visible || shown || player.Get();
+                    next = {};
+                    retry = {};
+                    if (update_pending)
+                    {
+                        deadline = Clock::now() + now_playing_readiness_timeout;
+                    }
                 }
             }
             if (!update_pending)
@@ -404,9 +409,9 @@ namespace kh3ap
         impl_->config = std::move(config);
     }
     NowPlayingOverlay::~NowPlayingOverlay() = default;
-    auto NowPlayingOverlay::tick() -> void
+    auto NowPlayingOverlay::tick(bool music_updated, const NowPlayingInputs& inputs) -> void
     {
-        impl_->tick();
+        impl_->tick(music_updated, inputs);
     }
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
     auto NowPlayingOverlay::test_snapshot() -> std::string

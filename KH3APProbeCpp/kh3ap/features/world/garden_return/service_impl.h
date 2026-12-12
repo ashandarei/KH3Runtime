@@ -61,7 +61,8 @@ namespace kh3ap
         std::optional<bool> row_kh02;
         Clock::time_point selected_at{};
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
-        RequestFileWatcher diagnostic_requests{L"runtime_garden_return_request.json"};
+        RequestFileWatcher diagnostic_requests{{L"runtime_garden_return_request.json"},
+                                               RequestFileWatcher::Wake::Signal};
         std::function<std::string(int)> gummiphone_diagnostic;
         FWeakObjectPtr phone_key_controller;
         std::wstring phone_key_id, phone_key_completed, phone_key_action, phone_key_error;

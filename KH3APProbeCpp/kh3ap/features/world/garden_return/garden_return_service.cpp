@@ -42,10 +42,10 @@
 #include "kh3ap/bridge/session/command_guard.h"
 #include "kh3ap/bridge/serialization/json_fields.h"
 #include "kh3ap/bridge/utilities.h"
-#include "kh3ap/core/input/runtime_player_control.h"
+#include "kh3ap/core/input/sora_control_readiness.h"
 #include "kh3ap/core/reflection/reflected_function_call.h"
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
-#include "kh3ap/core/input/runtime_controller_input.h"
+#include "kh3ap/core/input/controller_input.h"
 #include "kh3ap/bridge/transport/request_file_watcher.h"
 #endif
 #include "kh3ap/features/kh02/story/kh02_story.h"
@@ -720,7 +720,6 @@ namespace kh3ap
             return;
         }
         {
-            const RuntimeHotPathProfileScope profile{L"garden_return:combo_update"};
             combo_master.tick(
                 world_context_revision.load(std::memory_order_acquire), now,
                 [this]()
@@ -762,16 +761,19 @@ namespace kh3ap
         }
 #endif
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
-        if (is_uobject_valid_fast(save_press_controller.Get()) && now >= save_press_release)
+        if (save_press_release != Clock::time_point{} && now >= save_press_release)
         {
             // A diagnostic press must release even when no native save began.
-            interactions.route_save_key(0, L"Gamepad_FaceButton_Top", 1);
-            runtime_controller_action_input(save_press_controller.Get(), L"interact", false);
+            if (auto* controller = save_press_controller.Get(); is_uobject_valid_fast(controller))
+            {
+                interactions.route_save_key(0, L"Gamepad_FaceButton_Top", 1);
+                runtime_controller_action_input(controller, L"interact", false);
+            }
             save_press_controller = {};
+            save_press_release = {};
         }
 #endif
-        interactions.tick_save(now);
-        interactions.tick_interaction(now);
+        interactions.tick(now);
         restoration.tick(now);
         if (companion_handoff.pending())
         {
@@ -782,23 +784,27 @@ namespace kh3ap
                 },
                 world());
         }
-        mickey_link.tick(
-            [this]
-            {
-                return player();
-            },
-            [this](UObject* pawn)
-            {
-                if (!change_player(pawn, aqua_player_id))
+        if (mickey_link.update_pending(now))
+        {
+            mickey_link.tick(
+                now,
+                [this]
                 {
-                    return false;
-                }
-                restoration.select_aqua(true);
-                restoration.request(restoration.snapshot().aqua_selected);
-                ++character_switches;
-                return true;
-            },
-            companion_handoff.pending());
+                    return player();
+                },
+                [this](UObject* pawn)
+                {
+                    if (!change_player(pawn, aqua_player_id))
+                    {
+                        return false;
+                    }
+                    restoration.select_aqua(true);
+                    restoration.request(restoration.snapshot().aqua_selected);
+                    ++character_switches;
+                    return true;
+                },
+                companion_handoff.pending());
+        }
         if (pending)
         {
             auto* menu = camp();
@@ -888,7 +894,7 @@ namespace kh3ap
         }
         // Directory notifications wake new requests. Existing requests can
         // finish across frames (for example, a native key press/release).
-        if (!diagnostic_requests.update(bridge(), true))
+        if (!diagnostic_requests.update_session(bridge, true))
         {
             return;
         }

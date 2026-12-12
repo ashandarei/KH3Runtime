@@ -327,7 +327,7 @@
     },
     {
       "id": "attack_begin",
-      "source": "KH3APProbeCpp/kh3ap/features/player/combat/character_ground_slam.cpp",
+      "runtime": false,
       "egs": {
         "rva": "0x6ea610",
         "bytes": "488bc448895810488978184c89702055"
@@ -339,7 +339,7 @@
     },
     {
       "id": "attack_end",
-      "source": "KH3APProbeCpp/kh3ap/features/player/combat/character_ground_slam.cpp",
+      "runtime": false,
       "egs": {
         "rva": "0x6ea7c0",
         "bytes": "48895c241048896c2418564883ec20498be8488bda488bf14885d2743f"
@@ -402,7 +402,7 @@
     },
     {
       "id": "sora_selection",
-      "source": "KH3APProbeCpp/kh3ap/features/player/combat/swap/runtime.cpp",
+      "source": "KH3APProbeCpp/kh3ap/features/player/combat/swap/character_combat_swap.cpp",
       "egs": {
         "rva": "0x1645a00",
         "bytes": "40565741574883ec70488b01488bf1ff"
@@ -414,7 +414,7 @@
     },
     {
       "id": "aqua_selection",
-      "source": "KH3APProbeCpp/kh3ap/features/player/combat/swap/runtime.cpp",
+      "source": "KH3APProbeCpp/kh3ap/features/player/combat/swap/character_combat_swap.cpp",
       "egs": {
         "rva": "0x1649050",
         "bytes": "48895c240848896c2410488974241857"
@@ -426,7 +426,7 @@
     },
     {
       "id": "attack_enter",
-      "source": "KH3APProbeCpp/kh3ap/features/player/combat/swap/runtime.cpp",
+      "source": "KH3APProbeCpp/kh3ap/features/player/combat/swap/character_combat_swap.cpp",
       "egs": {
         "rva": "0x163ec60",
         "bytes": "48895c2410574883ec20488b7968488b"
@@ -438,7 +438,7 @@
     },
     {
       "id": "attack_prepare",
-      "source": "KH3APProbeCpp/kh3ap/features/player/combat/swap/runtime.cpp",
+      "source": "KH3APProbeCpp/kh3ap/features/player/combat/swap/character_combat_swap.cpp",
       "egs": {
         "rva": "0x1645380",
         "bytes": "48895c240848897c241055488bec4883"
@@ -450,7 +450,7 @@
     },
     {
       "id": "queue_clear",
-      "source": "KH3APProbeCpp/kh3ap/features/player/combat/swap/state.cpp",
+      "source": "KH3APProbeCpp/kh3ap/features/player/combat/swap/combat_state_queries.cpp",
       "egs": {
         "rva": "0x1870de0",
         "bytes": "40534883ec2083b98002000000488bd97e64"
@@ -462,7 +462,7 @@
     },
     {
       "id": "queue_push",
-      "source": "KH3APProbeCpp/kh3ap/features/player/combat/swap/state.cpp",
+      "source": "KH3APProbeCpp/kh3ap/features/player/combat/swap/combat_state_queries.cpp",
       "egs": {
         "rva": "0x1871180",
         "bytes": "48895c2410488974241848897c242041"
@@ -474,7 +474,7 @@
     },
     {
       "id": "queue_update",
-      "source": "KH3APProbeCpp/kh3ap/features/player/combat/swap/state.cpp",
+      "source": "KH3APProbeCpp/kh3ap/features/player/combat/swap/combat_state_queries.cpp",
       "egs": {
         "rva": "0x1870910",
         "bytes": "40564883ec504883b90002000000488b"
@@ -486,7 +486,7 @@
     },
     {
       "id": "run_enter",
-      "source": "KH3APProbeCpp/kh3ap/features/player/combat/swap/runtime.cpp",
+      "source": "KH3APProbeCpp/kh3ap/features/player/combat/swap/character_combat_swap.cpp",
       "egs": {
         "rva": "0x16c5610",
         "bytes": "4055564156488bec4881ec800000004c"
@@ -498,7 +498,7 @@
     },
     {
       "id": "camera_update",
-      "source": "KH3APProbeCpp/kh3ap/features/player/combat/swap/runtime.cpp",
+      "source": "KH3APProbeCpp/kh3ap/features/player/combat/swap/character_combat_swap.cpp",
       "egs": {
         "rva": "0x7a5f60",
         "bytes": "40555356488d6c24804881ec80010000"
@@ -510,7 +510,7 @@
     },
     {
       "id": "riku_selection",
-      "source": "KH3APProbeCpp/kh3ap/features/player/combat/swap/runtime.cpp",
+      "source": "KH3APProbeCpp/kh3ap/features/player/combat/swap/character_combat_swap.cpp",
       "egs": {
         "rva": "0x164c1a0",
         "bytes": "48895c240848896c2410488974241848"
@@ -522,7 +522,7 @@
     },
     {
       "id": "kairi_selection",
-      "source": "KH3APProbeCpp/kh3ap/features/player/combat/swap/runtime.cpp",
+      "source": "KH3APProbeCpp/kh3ap/features/player/combat/swap/character_combat_swap.cpp",
       "egs": {
         "rva": "0x164a3d0",
         "bytes": "48895c240848896c2410488974241848"
@@ -534,7 +534,7 @@
     },
     {
       "id": "roxas_selection",
-      "source": "KH3APProbeCpp/kh3ap/features/player/combat/swap/runtime.cpp",
+      "source": "KH3APProbeCpp/kh3ap/features/player/combat/swap/character_combat_swap.cpp",
       "egs": {
         "rva": "0x170b9b0",
         "bytes": "40535741564883ec20488b01488bd9ff"
@@ -558,7 +558,7 @@
     },
     {
       "id": "input_axis",
-      "source": "KH3APProbeCpp/kh3ap/core/input/runtime_controller_input.cpp",
+      "source": "KH3APProbeCpp/kh3ap/core/input/controller_input.cpp",
       "egs": {
         "rva": "0x49e1e60",
         "bytes": "4889542410574883ec5048c7442430fe"
@@ -570,7 +570,7 @@
     },
     {
       "id": "input_key_value",
-      "source": "KH3APProbeCpp/kh3ap/core/input/runtime_controller_input.cpp",
+      "source": "KH3APProbeCpp/kh3ap/core/input/controller_input.cpp",
       "egs": {
         "rva": "0x4b76790",
         "bytes": "40534883ec4048c7442420feffffff0f"
@@ -810,7 +810,7 @@
     },
     {
       "id": "input_axis_accumulation",
-      "source": "KH3APProbeCpp/kh3ap/core/input/runtime_controller_input.cpp",
+      "source": "KH3APProbeCpp/kh3ap/core/input/controller_input.cpp",
       "egs": {
         "rva": "0x4b70197",
         "bytes": "0083ec000000f30f58b3e0000000f30f11b3e0000000"
@@ -822,7 +822,7 @@
     },
     {
       "id": "input_axis_owner",
-      "source": "KH3APProbeCpp/kh3ap/core/input/runtime_controller_input.cpp",
+      "source": "KH3APProbeCpp/kh3ap/core/input/controller_input.cpp",
       "egs": {
         "rva": "0x4b6ffb0",
         "bytes": "f30f115c242048895424105355565741"
@@ -1563,7 +1563,7 @@
     },
     {
       "id": "mickey_hud_close",
-      "source": "KH3APProbeCpp/kh3ap/features/player/characters/character_swap.cpp",
+      "source": "KH3APProbeCpp/kh3ap/features/player/characters/character_swap_encounters.cpp",
       "egs": {
         "rva": "0x18e3a60",
         "bytes": "48895c2408574883ec20488b9960010000488bf94885db0f"
@@ -1576,7 +1576,7 @@
     },
     {
       "id": "mickey_hud_restore_mode",
-      "source": "KH3APProbeCpp/kh3ap/features/player/characters/character_swap.cpp",
+      "source": "KH3APProbeCpp/kh3ap/features/player/characters/character_swap_encounters.cpp",
       "egs": {
         "rva": "0x18e3b74",
         "bytes": "c787bc01000000000000"
@@ -1681,6 +1681,18 @@
       "steam": {
         "rva": "0x1702f70",
         "bytes": "488bc45541564157488d68a14881ecb000000048c745"
+      }
+    },
+    {
+      "id": "camp_use_item",
+      "source": "KH3APProbeCpp/kh3ap/features/player/characters/character_swap_stats.cpp",
+      "egs": {
+        "rva": "0x1138230",
+        "bytes": "48895c240848896c24104889742418574154415541564157"
+      },
+      "steam": {
+        "rva": "0xebe1e0",
+        "bytes": "48895c240848896c2410488974241848897c242041544156"
       }
     },
     {

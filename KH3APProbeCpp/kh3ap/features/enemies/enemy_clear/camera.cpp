@@ -9,7 +9,7 @@
 #include "kh3ap/features/kh02/runtime/kh02_world_context.h"
 #include "kh3ap/core/reflection/reflection_core.h"
 #include "kh3ap/bridge/serialization/json_fields.h"
-#include "kh3ap/core/input/runtime_controller_input.h"
+#include "kh3ap/core/input/controller_input.h"
 #include "kh3ap/core/objects/actor_discovery.h"
 #include "kh3ap/bridge/utilities.h"
 

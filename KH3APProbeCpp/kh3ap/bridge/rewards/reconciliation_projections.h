@@ -13,8 +13,7 @@ namespace kh3ap::reconciliation
         using ReceiptKey = std::tuple<uint64_t, uint64_t, std::map<int64_t, std::string>,
                                       std::set<int64_t>, std::vector<int64_t>, Json, Json,
                                       std::set<int64_t>, bool, std::string, int64_t>;
-        using SaveKey =
-            std::tuple<std::map<int64_t, Receipts>, std::set<int64_t>, uint64_t, bool, std::string>;
+        using SaveKey = std::tuple<std::map<int64_t, Receipts>, std::string>;
 
     public:
         struct ReceiptInputs
@@ -41,15 +40,11 @@ namespace kh3ap::reconciliation
         struct SaveInputs
         {
             const std::map<int64_t, Receipts>& slots;
-            const std::set<int64_t>& replay_eligible;
-            uint64_t description_revision;
-            bool catalog_loaded;
             const std::string& error;
 
             auto key() const
             {
-                return std::tie(slots, replay_eligible, description_revision, catalog_loaded,
-                                error);
+                return std::tie(slots, error);
             }
         };
 

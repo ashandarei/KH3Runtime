@@ -3,7 +3,7 @@
 #include "kh02_matinee_binding.h"
 #include "kh3ap/core/objects/actor_owning_world.h"
 #include "kh3ap/core/objects/uobject_weak.h"
-#include "kh3ap/core/input/runtime_player_control.h"
+#include "kh3ap/core/input/sora_control_readiness.h"
 #include <cmath>
 #include <algorithm>
 

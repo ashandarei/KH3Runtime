@@ -5,6 +5,7 @@
 #include "kh3ap/bridge/transport/pipe_transport.h"
 #include "kh3ap/features/world/startup/new_game_service.h"
 #include "kh3ap/bridge/transport/bridge_paths.h"
+#include "kh3ap/bridge/transport/request_file_watcher.h"
 #include "kh3ap/bridge/serialization/json_fields.h"
 #include "kh3ap/bridge/transport/bridge_io_helpers.h"
 #include "kh3ap/core/reflection/reflection_core.h"
@@ -269,6 +270,7 @@ namespace kh3ap
     struct RuntimeNewGameService::Impl
     {
         RuntimeNewGameConfig config;
+        RequestFileWatcher requests{request_file};
         std::optional<std::filesystem::path> dir;
         std::wstring id, command, seed, player, world_name, pawn_name, prompt, last_reason;
         std::deque<std::wstring> consumed;
@@ -482,7 +484,7 @@ namespace kh3ap
         }
         void accept()
         {
-            dir = config.bridge_dir();
+            dir = requests.directory();
             if (!dir || !path_points_to_regular_file(*dir / request_file)) return;
             auto text = read_text_file(*dir / request_file); if (!text) return;
             try_remove_file(*dir / request_file);
@@ -725,7 +727,17 @@ namespace kh3ap
         {
             if(!initialized || Clock::now()<next_poll) return;
             next_poll=Clock::now()+new_game_update_interval;
-            try { if(!active) accept(); if(active) advance(); }
+            try
+            {
+                if (!active && requests.update_session(config.bridge_dir, true))
+                {
+                    accept();
+                }
+                if (active)
+                {
+                    advance();
+                }
+            }
             catch(const std::exception& e)
             { const std::string text=e.what(); report(L"error",std::wstring(text.begin(),text.end()),true); }
         }

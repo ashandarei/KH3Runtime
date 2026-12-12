@@ -1,7 +1,7 @@
 #pragma once
 namespace RC
 {
-    enum class LogLevel { Verbose, Warning };
+    enum class LogLevel { Verbose, Normal, Warning };
     namespace Output
     {
         template <LogLevel Level, typename... Args>

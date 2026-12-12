@@ -11,9 +11,9 @@ auto flow_command(UObject* pawn, UObject* world, Kh02DiagnosticAction action) ->
     }
     return Kh02CastleDiagnosticActions::execute(
         pawn, world, action,
-        {entry, gameplay, castle, map_session, challenge_log, movie_bridge, source_flags, timed_inputs,
-         within_challenges, story_targets, mesh_buffers, localization, native_before, compat_error, compat_warning,
-         encounter_proof, movie_fixture, [this] { install_compat(); }, [this, pawn] { return flow_snapshot(pawn); }});
+        {entry, gameplay, castle, map_session, challenge_log, movie_bridge, chapter.flags, timed_inputs, chapter.states,
+         story_targets, mesh_buffers, localization, native_before, compat_error, compat_warning, encounter_proof,
+         movie_fixture, [this] { install_compat(); }, [this, pawn] { return flow_snapshot(pawn); }});
 }
 
 auto diagnostic_command(UObject* pawn, std::wstring_view action) -> std::optional<std::string>
@@ -92,7 +92,7 @@ auto diagnostic_command(UObject* pawn, std::wstring_view action) -> std::optiona
     if (command.group == Group::Mirror)
     {
         return Kh02MirrorDiagnosticActions::execute(pawn, world, command.action,
-                                                    {mirror, source_flags, timed_inputs, postboss.matinee_binding(),
+                                                    {mirror, chapter.flags, timed_inputs, postboss.matinee_binding(),
                                                      [this, pawn] { return within_snapshot(pawn); }});
     }
     if (is_uobject_valid_fast(world) && mirror_room(world->GetPathName()) && mirror.initialized &&

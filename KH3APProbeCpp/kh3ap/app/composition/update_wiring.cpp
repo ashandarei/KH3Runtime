@@ -4,6 +4,7 @@
 #include "kh3ap/features/player/context/current_player.h"
 #include "kh3ap/features/world/portals/portal_service.h"
 #include "kh3ap/app/composition/service_graph.h"
+#include "kh3ap/app/bridge_dispatch_service.h"
 #include "kh3ap/app/composition/bindings.h"
 #include "kh3ap/app/composition/settings.h"
 #include "kh3ap/app/composition/update_trace.h"
@@ -63,6 +64,41 @@ namespace kh3ap
     {
         constexpr auto minimum_update_interval = std::chrono::milliseconds(5);
     }
+
+    auto RuntimeComposition::Impl::make_bridge_dispatch() -> RuntimeBridgeDispatchService
+    {
+        return RuntimeBridgeDispatchService{RuntimeBridgeDispatchConfig{
+            s_runtime_state,
+            m_remind_completion,
+            m_moogle_shop,
+            m_map_actor_lifecycle,
+            m_runtime_ap_message_gate_state,
+            m_runtime_item_grants,
+            s_runtime_controller_abilities,
+            []()
+            {
+                return composition_context_summary();
+            },
+#if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
+            log_ability_array_needle_probe,
+            log_targeted_sora_state_probe,
+            log_live_ability_owner_probe,
+#endif
+            []()
+            {
+                return treasure_runtime_deps();
+            },
+            []()
+            {
+                return runtime_event_snapshot_deps();
+            },
+            [this]()
+            {
+                m_map_overlay.notify_treasure_changed();
+            },
+        }};
+    }
+
     auto RuntimeComposition::Impl::make_runtime_update_coordinator() -> RuntimeUpdateCoordinator
     {
         return RuntimeUpdateCoordinator{RuntimeUpdateCoordinatorConfig{
@@ -76,7 +112,7 @@ namespace kh3ap
             m_world_bootstrap,
             m_autosave_probe,
             m_sora_state_hooks,
-            m_periodic_bridge,
+            m_bridge_dispatch,
             [this](bool discard)
             {
                 m_runtime_object_observations.drain(discard);
@@ -247,16 +283,18 @@ namespace kh3ap
         }
         m_blocking_ui_hooks.process_pending_focus_release(now);
         phase_trace.mark(STR("focus_release"));
-        {
-            const RuntimeProfileScope<s_enable_runtime_hot_path_profiling> music_profile{
-                STR("on_update:music_chests")};
-            m_music_chests.tick();
-        }
+        m_music_chests.tick();
         phase_trace.mark(STR("music_chests"));
-        m_bgm_shuffle.tick();
-        m_now_playing.tick();
+        const bool music_updated = m_bgm_shuffle.tick();
+        m_now_playing.tick(music_updated,
+                           {world_context_revision.load(std::memory_order_acquire),
+                            m_sora_level_monitor.cached_runtime_sora_state_event_index,
+                            m_sora_level_monitor.cached_runtime_sora_current_state_id,
+                            m_goa_settings.song_display() &&
+                                !m_native_hook_service.title_or_ui_controller_active() &&
+                                !m_player_reacquire.ignored_map_active()});
         phase_trace.mark(STR("bgm_shuffle"));
-        m_experience_multiplier.tick();
+        m_experience_multiplier.tick(m_sora_level_monitor.cached_runtime_sora_state_event_index);
         phase_trace.mark(STR("experience_multiplier"));
         m_enemy_remaps.process_pending_class_prewarm();
         process_pending_master_xehanort_dm_cleanup();

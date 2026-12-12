@@ -13,7 +13,6 @@
 #include "kh3ap/diagnostics/retry/retry_blueprint_probe_state.h"
 #include "kh3ap/diagnostics/retry/retry_point_probe_state.h"
 #include "kh3ap/features/player/state/sora_level_monitor_state.h"
-#include "kh3ap/app/periodic_bridge_service.h"
 #include "kh3ap/features/player/context/player_reacquire_service.h"
 #include "kh3ap/features/tutorials/tutorial_skip_service.h"
 #include <atomic>

@@ -5,7 +5,7 @@
 #include "kh3ap/features/world/garden_return/garden_return_policy.h"
 #include "kh3ap/features/kh02/story/kh02_story.h"
 #include "kh3ap/core/events/world_context_events.h"
-#include "kh3ap/core/input/runtime_player_control.h"
+#include "kh3ap/core/input/sora_control_readiness.h"
 #include "kh3ap/core/objects/uobject_validity.h"
 #include <utility>
 

@@ -4,7 +4,7 @@
 #include "kh3ap/features/kh02/story/kh02_story_flags.h"
 #include "kh3ap/features/kh02/story/kh02_timed_inputs.h"
 #include "kh3ap/features/kh02/world/kh02_mapset.h"
-#include "kh3ap/core/input/runtime_player_control.h"
+#include "kh3ap/core/input/sora_control_readiness.h"
 
 namespace kh3ap
 {

@@ -29,10 +29,6 @@ namespace kh3ap
     auto runtime_context_summary(
             RuntimeState& runtime_state,
             const std::optional<std::filesystem::path>& bridge_dir) -> std::wstring;
-    auto runtime_context_object_is_not_real(std::wstring_view context_summary) -> bool;
-    auto runtime_context_object_is_not_real(
-            RuntimeState& runtime_state,
-            const std::optional<std::filesystem::path>& bridge_dir) -> bool;
     auto is_vbonus_probe_hook_name(
             std::wstring_view hook_name,
             std::wstring_view bp_get_vbonus_name,

@@ -3,7 +3,7 @@
 #include <string_view>
 #include <unordered_map>
 
-#include "kh3ap/features/story/save_points/helpers.h"
+#include "kh3ap/features/story/save_points/save_point_reflection.h"
 #include "kh3ap/core/objects/uobject_validity.h"
 #include <Unreal/UObjectGlobals.hpp>
 

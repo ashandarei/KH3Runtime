@@ -159,11 +159,6 @@ namespace kh3ap::composition_detail
         return kh3ap::runtime_context_summary(s_runtime_state, try_get_bridge_dir());
     }
 
-    auto composition_context_object_is_not_real() -> bool
-    {
-        return kh3ap::runtime_context_object_is_not_real(s_runtime_state, try_get_bridge_dir());
-    }
-
     auto is_vbonus_probe_hook_name(std::wstring_view hook_name) -> bool
     {
         return kh3ap::is_vbonus_probe_hook_name(hook_name, s_bp_get_vbonus_name,
@@ -213,12 +208,7 @@ namespace kh3ap::composition_detail
                 apply_deps.auto_equip_essential_abilities = auto_equip_essential;
                 apply_deps.fast_death_link = fast_death_link;
                 kh3ap::process_pending_runtime_item_grant(kh3ap::make_runtime_item_grant_poll_deps(
-                    s_runtime_state, try_get_bridge_dir(), s_runtime_item_grant_filename,
-                    s_runtime_item_grant_priority_filename, s_runtime_item_apply_event_filename,
-                    s_bridge_protocol_name, s_bridge_protocol_version,
-                    runtime_item_grant_context_summary, s_runtime_item_grant_delay,
-                    s_runtime_item_grant_slow_wait_log_delay,
-                    composition_context_object_is_not_real(),
+                    s_runtime_state, try_get_bridge_dir(), runtime_item_grant_context_summary,
                     apply_deps,
                     runtime_item_grant_post_apply_observer_deps(
                         runtime_item_grant_context_summary)));

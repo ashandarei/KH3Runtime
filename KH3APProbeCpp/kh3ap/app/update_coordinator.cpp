@@ -9,7 +9,7 @@
 #include "kh3ap/features/grants/battle_level/battle_level_sync_service.h"
 #include "kh3ap/core/conditional_profile_scope.h"
 #include "kh3ap/diagnostics/output/diagnostic_probe_output_helpers.h"
-#include "kh3ap/app/periodic_bridge_service.h"
+#include "kh3ap/app/bridge_dispatch_service.h"
 #include "kh3ap/features/story/quality_of_life_service.h"
 #include "kh3ap/features/story/cutscenes/shoot_flow_restore_helpers.h"
 #include "kh3ap/features/player/state/sora_level_monitor_state.h"
@@ -189,7 +189,7 @@ namespace kh3ap
             config.sora_state_hooks.process_sidecar(now, runtime_file_polling_ready);
             mark_phase(STR("runtime_sora_state_sidecar"));
 
-            config.periodic_bridge.process(
+            config.bridge_dispatch.process(
                     now,
                     runtime_file_polling_ready,
                     mark_phase);

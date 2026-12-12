@@ -2,7 +2,7 @@
 #include "kh3ap/features/player/characters/character_profile.h"
 #include "kh3ap/features/player/player_ids.h"
 #include "kh3ap/features/player/player_state_ids.h"
-#include "kh3ap/core/input/runtime_controller_input.h"
+#include "kh3ap/core/input/controller_input.h"
 #include <Unreal/Property/FBoolProperty.hpp>
 
 namespace kh3ap::combat_swap_detail

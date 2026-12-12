@@ -29,7 +29,13 @@ namespace kh3ap
         auto post(SeadMusicEvent event) noexcept -> void
         { pending.fetch_or(sead_music_event_bit(event), std::memory_order_release); }
         auto take() noexcept -> uint32_t
-        { return pending.exchange(0, std::memory_order_acquire); }
+        {
+            if (!pending.load(std::memory_order_relaxed))
+            {
+                return 0;
+            }
+            return pending.exchange(0, std::memory_order_acquire);
+        }
     };
     static_assert(std::atomic<uint32_t>::is_always_lock_free);
     static_assert(std::atomic<uint64_t>::is_always_lock_free);

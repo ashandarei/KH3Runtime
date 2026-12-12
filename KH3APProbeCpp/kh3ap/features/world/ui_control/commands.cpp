@@ -1,5 +1,5 @@
 #include "service_impl.h"
-#include "helpers.h"
+#include "kh3ap/features/world/ui_control/ui_probes.h"
 #include "kh3ap/core/reflection/reflection_core.h"
 #include "kh3ap/bridge/utilities.h"
 #include "kh3ap/core/ui/ui_layout.h"

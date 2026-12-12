@@ -62,6 +62,7 @@ namespace kh3ap
         std::function<void(RC::Unreal::UObject*)>
                 process_runtime_world_bootstrap_class_object{};
         std::function<void()> notify_treasure_changed{};
+        std::function<void()> request_emblem_scan{};
     };
 
     // Owns the process-wide UObject-create observer, the append-only UE4SS

@@ -45,6 +45,7 @@ namespace RC
 
     namespace Unreal
     {
+        using FString = std::wstring;
         struct UClass {};
         class UObject
         {

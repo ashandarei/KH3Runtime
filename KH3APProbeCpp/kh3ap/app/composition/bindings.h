@@ -98,7 +98,6 @@ namespace kh3ap::composition_detail
 
     auto composition_context_summary() -> std::wstring;
 
-    auto composition_context_object_is_not_real() -> bool;
 
     auto is_vbonus_probe_hook_name(std::wstring_view hook_name) -> bool;
 

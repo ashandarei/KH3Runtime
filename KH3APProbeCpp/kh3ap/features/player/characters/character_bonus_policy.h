@@ -11,6 +11,22 @@ namespace kh3ap::character_bonuses
     inline constexpr size_t record_size = 0x9c0;
     inline constexpr size_t bonus_offset = 0x960;
     inline constexpr std::array<uint8_t, 12> shared_kinds{1, 2, 3, 4, 5, 8, 9, 10, 11, 16, 17, 18};
+    inline constexpr size_t permanent_boost_offset = 0x980;
+    inline constexpr size_t permanent_boost_count = 4;
+
+    template <typename Byte>
+    auto permanent_boosts(std::span<Byte, record_size> record)
+    {
+        return record.template subspan<permanent_boost_offset, permanent_boost_count>();
+    }
+
+    inline void share_consumed_boost(bool used, uint8_t before, uint8_t after, uint8_t& other)
+    {
+        if (used && after > before)
+        {
+            other = after;
+        }
+    }
 
     // Native records keep base capacities separately from earned VBonus counts.
     // Copy progression, never equipment, item quantities or another character's magic.

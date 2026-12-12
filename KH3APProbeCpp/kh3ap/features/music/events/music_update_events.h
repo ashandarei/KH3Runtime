@@ -29,5 +29,11 @@ namespace kh3ap
         music_update_events.fetch_or(static_cast<uint32_t>(reason), std::memory_order_release);
     }
     inline auto take_music_updates() noexcept -> uint32_t
-    { return music_update_events.exchange(0, std::memory_order_acquire); }
+    {
+        if (!music_update_events.load(std::memory_order_relaxed))
+        {
+            return 0;
+        }
+        return music_update_events.exchange(0, std::memory_order_acquire);
+    }
 }

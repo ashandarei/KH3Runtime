@@ -8,7 +8,7 @@ specs={
  'union':('features/story/minigames/union_cross_command_service.cpp',['process_constructed_object','tick','reset']),
  'journal':('features/journal/ingredient_journal_service.cpp',['page_data_changed','observe_page_data','update_pending','update']),
  'adversaries':('features/journal/adversary_service.cpp',['on_player_ready','update_pending','update']),
- 'emblem':('features/player/emblems/lucky_emblem_tracker_service.cpp',['tick','poll_components','reset_map_lifecycle','reset_for_bridge']),
+ 'emblem':('features/player/emblems/lucky_emblem_tracker_service.cpp',['tick','poll_components','reset_map_lifecycle','reset_for_bridge','marker_cache_current','marker_recorded']),
  'guardians':('features/story/progression/story_progress_service.cpp',['process_guardians_of_light_skip']),
 }
 out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)

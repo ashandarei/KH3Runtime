@@ -162,11 +162,7 @@ namespace kh3ap
             {
                 using namespace map_overlay_detail;
                 const auto [hud, nav] = live_parts(pawn);
-                auto* native = root(nav);
-                auto* texture = object(nav, L"m_LoadedAsyncTexture");
-                auto* canvas = object(nav, L"m_MapCanvas");
-                auto* pc = object(nav, L"m_MarkerPc");
-                auto* asset = object(nav, L"m_SwfMovie");
+                const auto [native, texture, canvas, pc, asset] = minimap_parts(nav);
                 auto* hud_root = root(hud);
                 auto* host =
                     object(object(object(hud, L"m_NaviMap"), L"m_NaviMapCanvas"), L"m_ASObject");

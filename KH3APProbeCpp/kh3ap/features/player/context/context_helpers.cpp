@@ -119,18 +119,6 @@ namespace kh3ap
                 bridge_dir);
     }
 
-    auto runtime_context_object_is_not_real(std::wstring_view context_summary) -> bool
-    {
-        return RuntimeContextResolver::is_object_not_real(context_summary);
-    }
-
-    auto runtime_context_object_is_not_real(
-            RuntimeState& runtime_state,
-            const std::optional<std::filesystem::path>& bridge_dir) -> bool
-    {
-        return runtime_context_object_is_not_real(runtime_context_summary(runtime_state, bridge_dir));
-    }
-
     auto is_vbonus_probe_hook_name(
             std::wstring_view hook_name,
             std::wstring_view bp_get_vbonus_name,

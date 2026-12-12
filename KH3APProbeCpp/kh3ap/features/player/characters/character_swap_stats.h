@@ -27,6 +27,7 @@ namespace kh3ap::character_swap
     class CharacterSwapStats
     {
     public:
+        static void install_boost_sharing();
         static auto validate(RC::Unreal::UObject* pawn) -> void;
         static auto totals(RC::Unreal::UObject* pawn) -> std::array<int32_t, 5>;
         auto capture(RC::Unreal::UObject* pawn) -> bool;

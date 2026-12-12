@@ -2,7 +2,7 @@
 #include "kh3ap/features/enemies/enemy_clear/support.h"
 #include "kh3ap/core/reflection/reflection_core.h"
 #include "kh3ap/bridge/transport/bridge_io_helpers.h"
-#include "kh3ap/core/input/runtime_controller_input.h"
+#include "kh3ap/core/input/controller_input.h"
 #include "kh3ap/bridge/utilities.h"
 
 #include <Unreal/UObject.hpp>

@@ -95,9 +95,7 @@ namespace kh3ap
         {
             classified_world = make_uobject_weak(world);
             const auto name = world->GetPathName();
-            if (kh02_world_identity::mirror_room(name) ||
-                name == L"/Game/Maps/APKH02CastleTown/APKH02CastleTown.APKH02CastleTown" ||
-                name == L"/Game/Maps/APKH02WorldWithin/APKH02WorldWithin.APKH02WorldWithin")
+            if (kh02_world_identity::story_host(name).area != 0)
             {
                 kind = Kh02WorldKind::story;
             }

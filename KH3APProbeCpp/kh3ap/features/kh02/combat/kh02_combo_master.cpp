@@ -1,8 +1,9 @@
 #include "kh3ap/core/objects/actor_owning_world.h"
 #include "kh02_combo_master.h"
+#include "kh3ap/core/reflection/reflection_core.h"
 #include "kh3ap/app/enums.h"
 #include "kh3ap/bridge/rewards/reconciliation.h"
-#include "kh3ap/core/input/runtime_player_control.h"
+#include "kh3ap/core/input/sora_control_readiness.h"
 #include "kh3ap/core/objects/uobject_validity.h"
 #include "kh3ap/features/grants/vbonus/vbonus_grant_call_helpers.h"
 #include "kh3ap/features/player/objects/object_resolver.h"
@@ -23,6 +24,7 @@ namespace kh3ap
 
     auto Kh02ComboMaster::update(RC::Unreal::UObject* pawn) -> bool
     {
+        const RuntimeHotPathProfileScope profile{L"garden_return:combo_update"};
         auto* world = kh02_current_world();
         const auto kind = kh02_world_kind(world);
         if (kind == Kh02WorldKind::unavailable)

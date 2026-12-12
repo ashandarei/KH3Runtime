@@ -84,11 +84,6 @@ namespace kh3ap
         return summary.str();
     }
 
-    auto RuntimeContextResolver::is_object_not_real(std::wstring_view summary) -> bool
-    {
-        return summary.find(L"real=false") != std::wstring_view::npos;
-    }
-
     auto RuntimeContextResolver::is_cutscene_or_camera_context(const RuntimeContextSnapshot& snapshot) -> bool
     {
         const std::wstring context_text = snapshot.world + L" " + snapshot.outer;

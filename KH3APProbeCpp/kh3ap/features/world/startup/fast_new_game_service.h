@@ -30,7 +30,6 @@ private:
     RC::Unreal::FWeakObjectPtr title_{};
     std::optional<std::string> content_;
     std::optional<Settings> settings_;
-    std::optional<std::filesystem::path> last_bridge_;
     std::string last_evidence_;
     bool new_game_dispatched_{}, movie_dismissed_{}, existing_saves_{};
 };

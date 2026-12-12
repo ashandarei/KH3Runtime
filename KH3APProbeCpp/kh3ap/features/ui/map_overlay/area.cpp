@@ -246,7 +246,8 @@ namespace kh3ap
         {
             return gfx_number(config.gfx_paths, o, name).value_or(NAN);
         };
-        const auto pc_info = gfx_display_info(pc), canvas_info = gfx_display_info(canvas);
+        GfxDisplayReader display_info;
+        const auto pc_info = display_info(pc), canvas_info = display_info(canvas);
         const auto point =
             pc_info && canvas_info
                 ? map_overlay_point(pc_info->position[0], pc_info->position[1], pc_info->rotation,

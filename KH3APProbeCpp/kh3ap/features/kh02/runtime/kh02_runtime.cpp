@@ -4,7 +4,7 @@
 #include "kh02_recovery_service.h"
 #include "kh02_world_context.h"
 #include "kh3ap/core/objects/uobject_weak.h"
-#include "kh3ap/core/input/runtime_player_control.h"
+#include "kh3ap/core/input/sora_control_readiness.h"
 #include "kh3ap/core/events/character_level_events.h"
 #include "kh3ap/core/events/world_context_events.h"
 #include "kh3ap/features/player/characters/character_swap.h"

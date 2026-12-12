@@ -274,11 +274,11 @@ void RuntimeSaveSpaceService::Impl::finish_selection(Clock::time_point now)
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
 void RuntimeSaveSpaceService::Impl::process_diagnostic_request()
 {
-    const auto directory = bridge();
-    if (!diagnostic_requests.update(directory))
+    if (!diagnostic_requests.update_session(bridge))
     {
         return;
     }
+    const auto& directory = diagnostic_requests.directory();
     const auto path = *directory / L"runtime_save_space_request.json";
     const auto request = read_text_file(path);
     if (!request)

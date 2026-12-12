@@ -576,10 +576,6 @@ namespace kh3ap::garden_return_detail
 
         void poll_aqua_interaction(Clock::time_point now)
         {
-            if (!aqua_chest_observing && !aqua_chest_pending)
-            {
-                return;
-            }
             auto cancel = [&](const wchar_t* reason)
             {
                 aqua_chest_observing = false;
@@ -879,10 +875,6 @@ namespace kh3ap::garden_return_detail
         void poll_aqua_save(Clock::time_point now)
         {
 
-            if (!aqua_save_pending)
-            {
-                return;
-            }
             if (world() != aqua_save_world || now - aqua_save_started > aqua_save_timeout ||
                 !is_uobject_valid_fast(aqua_save_point.Get()))
             {
@@ -954,14 +946,16 @@ namespace kh3ap::garden_return_detail
         return impl_->aqua_save_key(controller, key, event);
     }
 
-    void AlternateInteractionService::tick_save(Clock::time_point now)
+    void AlternateInteractionService::tick(Clock::time_point now)
     {
-        impl_->poll_aqua_save(now);
-    }
-
-    void AlternateInteractionService::tick_interaction(Clock::time_point now)
-    {
-        impl_->poll_aqua_interaction(now);
+        if (impl_->aqua_save_pending)
+        {
+            impl_->poll_aqua_save(now);
+        }
+        if (impl_->aqua_chest_observing || impl_->aqua_chest_pending)
+        {
+            impl_->poll_aqua_interaction(now);
+        }
     }
 
     bool AlternateInteractionService::save_pending() const

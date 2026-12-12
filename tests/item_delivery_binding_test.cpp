@@ -37,10 +37,21 @@ int main()
     check(!wake.should_process(now + std::chrono::milliseconds(1006), false));
     wake.set_pending(false);
     check(!wake.should_process(now + std::chrono::seconds(3), false));
-    check(wake.should_process(now + std::chrono::seconds(3), true));
+
+    // An inbound change after a long idle starts the watchdog for pending work.
+    const auto changed = now + std::chrono::hours(1);
+    check(!wake.should_process(changed, false));
+    check(wake.should_process(changed, true));
+    wake.set_pending(true);
+    check(!wake.should_process(changed + std::chrono::milliseconds(999), false));
+    check(wake.should_process(changed + std::chrono::seconds(1), false));
+    wake.set_pending(false);
+    const auto resumed = changed + std::chrono::seconds(30);
+    check(!wake.should_process(resumed, false));
     wake.request();
-    check(wake.should_process(now + std::chrono::seconds(4), false));
-    check(!wake.should_process(now + std::chrono::seconds(5), false));
+    check(wake.should_process(resumed, false));
+    check(!wake.should_process(resumed + std::chrono::seconds(1), false));
+
     check(delivery_binding_error(L"kh3ap.item_delivery.v1", 42, 42, L"seed", 1, L"seed", 1, L"seed", 1).empty());
     check(delivery_binding_error(L"", 42, 42, L"seed", 1, L"seed", 1, L"seed", 1) == L"request_schema_mismatch");
     for (auto pid : {0, 41, 43})

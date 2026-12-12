@@ -32,7 +32,7 @@ namespace kh3ap
             Caption{L"L1 + R1 + Select + Start takes you back to the title screen in case of a softlock<br><color(hashtag)>\uFFE0softlock \uFFE0titlescreen<color>"},
             Caption{L"Hold L3 to toggle the overlay map when in a world with a minimap<br><color(hashtag)>\uFFE0overlaymap \uFFE0minimap<color>"},
             Caption{L"Unlocked an Ally? Set your R2 binding in the AP Options setting<br><color(hashtag)>\uFFE0allies \uFFE0apoptions<color>"},
-            Caption{L"Unlock playable Kairi by finishing Remind, Riku via Data battles, Aqua by finishing 0.2, and Roxas by finishing Keyblade graveyard and obtaining Oblivion and Oathkeeper<br><color(hashtag)>\uFFE0playablecharacters \uFFE0unlocks<color>"},
+            Caption{L"Unlock playable Kairi by finishing Re Mind, Riku by clearing all 13 Data battles, Aqua by finishing 0.2, and Roxas by finishing Keyblade Graveyard<br><color(hashtag)>\uFFE0playablecharacters \uFFE0unlocks<color>"},
             Caption{L"Wtih stylesanity on, each keyblade's form change is an ability unlock<br><color(hashtag)>\uFFE0stylesanity \uFFE0formchange<color>"},
             Caption{L"Melody of Memory chests give +1 check<br><color(hashtag)>\uFFE0melodyofmemory \uFFE0chests<color>"},
             Caption{L"You can alter the XP and battle level from the in-game settings menu!<br><color(hashtag)>\uFFE0battlelevel \uFFE0settingsmenu<color>"},

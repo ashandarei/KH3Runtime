@@ -49,22 +49,39 @@ int main() {
     int parent_reads=0,visibility_reads=0;
     bool reparented=false,shown=true;
     auto parent=[&](UObject* p)->UObject* {++parent_reads;return p==&bitmap&&!reparented?&stage:nullptr;};
-    assert(ancestry.sync(&bitmap,&hud,now,parent));
-    assert(parent_reads==2);
-    for(int i=1;i<6;++i) {
-        assert(!ancestry.sync(&bitmap,&hud,now+std::chrono::milliseconds(i*16),parent));
-        assert(ancestry.visit([&](UObject*){++visibility_reads;return shown;}));
+    auto visit = [&](int ms) {
+        return ancestry.visit(&bitmap, &hud, now + std::chrono::milliseconds(ms), parent,
+                              [&](UObject* node) {
+                                  assert(node == (visibility_reads % 2 == 0 ? &bitmap : &stage) ||
+                                         reparented);
+                                  ++visibility_reads;
+                                  return shown;
+                              });
+    };
+    assert(visit(0) && parent_reads == 2);
+    const auto weak_reads = FWeakObjectPtr::get_calls;
+    for (int i = 1; i < 6; ++i) {
+        assert(visit(i * 16));
     }
-    assert(parent_reads==2&&visibility_reads==10);
-    shown=false;assert(!ancestry.visit([&](UObject*){return shown;})); // Immediate hide.
-    shown=true;reparented=true;
-    assert(ancestry.sync(&bitmap,&hud,now+std::chrono::milliseconds(100),parent));
-    visibility_reads=0;assert(ancestry.visit([&](UObject*){++visibility_reads;return true;}));
-    assert(visibility_reads==1); // AS reparent without an owning movie replacement.
+    // One resolution each for root, head and parent, with live visibility on both nodes.
+    assert(FWeakObjectPtr::get_calls - weak_reads == 5 * 3);
+    assert(parent_reads == 2 && visibility_reads == 12);
+    ++UObjectArray::items[stage.index].serial;
+    assert(visit(81) && parent_reads == 4 && visibility_reads == 14);
+    shown = false;
+    assert(!visit(82) && visibility_reads == 15); // Hidden before the next parent check.
+    shown = true;
+    reparented = true;
+    visibility_reads = 0;
+    assert(visit(181) && parent_reads == 5 && visibility_reads == 1);
     ++UObjectArray::items[bitmap.index].serial;
-    assert(ancestry.sync(&bitmap,&hud,now+std::chrono::milliseconds(101),parent));
+    assert(visit(182) && parent_reads == 6);
     ++UObjectArray::items[hud.index].serial;
-    assert(ancestry.sync(&bitmap,&hud,now+std::chrono::milliseconds(102),parent));
-    assert(ancestry.sync(nullptr,&hud,now+std::chrono::milliseconds(103),parent));
-    assert(!ancestry.visit([](UObject*){return true;}));
+    assert(visit(183) && parent_reads == 7);
+    assert(!ancestry.visit(nullptr, &hud, now, parent, [](UObject*){ return true; }));
+    assert(visit(184) && parent_reads == 8);
+    ancestry.clear();
+    assert(!ancestry.visit(&bitmap, &hud, now, [](UObject* node){ return node; },
+                           [](UObject*){ return true; })); // Bound a cyclic chain.
+    assert(visit(185) && parent_reads == 9);
 }

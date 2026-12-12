@@ -1,10 +1,10 @@
 #include <polyhook2/Detour/x64Detour.hpp>
-#include "kh3ap/core/input/runtime_controller_input.h"
+#include "kh3ap/core/input/controller_input.h"
 #include "kh3ap/features/player/characters/character_profile.h"
 #include "kh3ap/core/objects/uobject_weak.h"
 #include <memory>
 #include <algorithm>
-#include "kh3ap/core/input/runtime_controller_input_profile.h"
+#include "kh3ap/core/input/controller_input_profile.h"
 #include <Unreal/UClass.hpp>
 #include <Unreal/UFunction.hpp>
 #include <Unreal/FScriptArray.hpp>

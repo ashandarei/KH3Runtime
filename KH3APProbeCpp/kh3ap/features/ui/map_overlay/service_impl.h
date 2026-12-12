@@ -182,7 +182,6 @@ namespace kh3ap
         auto collect_markers(UObject* p, const std::optional<std::array<float, 3>>& sora,
                              const std::optional<MapOverlayArea>& area, double image_width,
                              double image_height, double fit,
-                             std::chrono::steady_clock::time_point now,
                              std::vector<ChestMarker>& markers, LandmarkPositions& positions)
             -> void;
 

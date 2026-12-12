@@ -44,7 +44,8 @@ namespace kh3ap::native_traps
         int64_t slot{};
         std::map<int64_t, Entry> ledger;
         std::string failure;
-        std::string last_reason;
+        // Protected by jobs_mutex. A new submission or completion starts a new wait.
+        std::string queued_wait_reason;
 
         auto quote_utf16(std::wstring_view value) -> std::string
         {
@@ -226,9 +227,9 @@ namespace kh3ap::native_traps
                         finishing.store(-1);
                         publish("applied");
                     }
-                    else if (job.reason != last_reason)
+                    else
                     {
-                        last_reason = job.reason; publish(job.reason);
+                        publish(job.reason);
                     }
                 }
                 catch (const std::exception& error)
@@ -244,7 +245,21 @@ namespace kh3ap::native_traps
                 std::lock_guard lock{jobs_mutex};
                 if (jobs.size() < trap_job_queue_capacity || job.applied >= 0)
                 {
-                    jobs.push_back(std::move(job)); jobs_changed.notify_one(); return;
+                    if (job.request || job.applied >= 0)
+                    {
+                        queued_wait_reason.clear();
+                    }
+                    else if (job.reason == queued_wait_reason)
+                    {
+                        return;
+                    }
+                    else
+                    {
+                        queued_wait_reason = job.reason;
+                    }
+                    jobs.push_back(std::move(job));
+                    jobs_changed.notify_one();
+                    return;
                 }
             }
             if (job.request) acknowledge(*job.request, "rejected", "admission_capacity");
@@ -257,7 +272,7 @@ namespace kh3ap::native_traps
     auto start(const std::filesystem::path& directory) -> void
     {
         if (worker.joinable()) return;
-        root = directory; ledger.clear(); seed.clear(); slot = 0; failure.clear(); last_reason.clear();
+        root = directory; ledger.clear(); seed.clear(); slot = 0; failure.clear(); queued_wait_reason.clear();
         stopping = false; finishing.store(-1); snapshot.store(std::make_shared<const View>());
         worker = std::thread(run);
     }

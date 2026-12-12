@@ -21,6 +21,7 @@ namespace kh3ap::character_swap
         };
         Phase phase{Phase::Idle};
         Clock::time_point expires{};
+        Clock::time_point next_water_check{};
         int return_player{-1};
 
         bool locked() const
@@ -31,6 +32,15 @@ namespace kh3ap::character_swap
         {
             return phase == Phase::Active && now >= expires;
         }
+        bool check_water(Clock::time_point now)
+        {
+            if (phase != Phase::Active || now < next_water_check)
+            {
+                return false;
+            }
+            next_water_check = now + std::chrono::milliseconds(100);
+            return true;
+        }
         void prepare(int player)
         {
             return_player = player;
@@ -39,6 +49,7 @@ namespace kh3ap::character_swap
         void activated(Clock::time_point now)
         {
             phase = Phase::Active;
+            next_water_check = now;
             expires = now + character_trap_prepare_timeout;
         }
         void clear()

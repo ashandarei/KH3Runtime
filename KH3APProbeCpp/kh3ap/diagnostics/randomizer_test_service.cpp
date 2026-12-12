@@ -11,6 +11,7 @@
 #include "kh3ap/features/colors/color_material_ops.h"
 #include "kh3ap/features/player/characters/character_swap.h"
 #include "kh3ap/features/music/events/sead_bgm.h"
+#include "kh3ap/features/music/music_object_registry.h"
 #include "kh3ap/bridge/transport/bridge_io_helpers.h"
 #include "kh3ap/bridge/transport/bridge_paths.h"
 #include "kh3ap/bridge/serialization/json_fields.h"
@@ -265,7 +266,7 @@ namespace kh3ap
             {
                 throw std::runtime_error("group_fixture_requires_playable_sora");
             }
-            const auto managers = sead_bgm::find_live_objects(L"SQEXSEADBGMManager");
+            const auto managers = music_objects::snapshot().managers;
             UObject* const manager = managers.empty() ? nullptr : managers.front();
             UObject* const boss = sead_bgm::controller_for_slot(manager, L"Boss");
             const auto state = sead_bgm::slot_state(boss);
@@ -489,7 +490,7 @@ namespace kh3ap
             }
             try
             {
-                if (requests.update(config.bridge_dir(), true))
+                if (requests.update_session(config.bridge_dir, true))
                 {
                     accept();
                 }

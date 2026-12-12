@@ -7,6 +7,7 @@
 #include "kh3ap/core/reflection/reflection_core.h"
 #include "kh3ap/features/grants/grant_safety.h"
 #include "kh3ap/features/grants/trap_catalog.h"
+#include "kh3ap/features/party/party_helpers.h"
 #include "kh3ap/features/kh02/runtime/kh02_world_context.h"
 #include "kh3ap/features/player/player_animation_support.h"
 #include "kh3ap/features/player/characters/character_profile.h"
@@ -357,7 +358,7 @@ namespace kh3ap::character_swap
                 }
                 else if (!session.pending && !swap_preparation_pending(king_mickey_id) &&
                          sora_variant(pawn) && ready(pawn) &&
-                         runtime_trap_application_state_status(pawn).ready)
+                         runtime_trap_application_state_status(pawn, king_mickey_trap_method).ready)
                 {
                     trap.phase = CharacterTrapState::Phase::Starting;
                     if (!RuntimeGardenReturnService::request_character_trap_swap(pawn))
@@ -383,7 +384,12 @@ namespace kh3ap::character_swap
                     trap.phase = CharacterTrapState::Phase::Preparing;
                 }
             }
-            if (trap.due(now))
+            // MiRx stays in Idle/Jump even below the surface. There is no Swim
+            // state edge to observe. Sample only during the ten-second effect
+            // and use the normal return transaction to restore Sora and the HUD.
+            if (trap.due(now) ||
+                (trap.check_water(now) && !session.pending && pawn && pawn == session.owned_hero.Get() &&
+                 owns_swap_pawn(pawn) && party_native::invoke_named_bool_getter(pawn, L"BP_IsInnerWater") == true))
             {
                 trap.phase = CharacterTrapState::Phase::Returning;
             }
@@ -517,7 +523,7 @@ namespace kh3ap::character_swap
     bool start_king_mickey_trap(UObject* pawn, int64_t receipt_index)
     {
         if (manual_swaps_blocked() || session.pending || !sora_variant(pawn) || !ready(pawn) || in_final_world() ||
-            !runtime_trap_application_state_status(pawn).ready)
+            !runtime_trap_application_state_status(pawn, king_mickey_trap_method).ready)
         {
             return false;
         }
@@ -539,6 +545,11 @@ namespace kh3ap::character_swap
         trap_world = make_uobject_weak(kh02_current_world());
         trap_prepare_deadline = Clock::now() + character_swap_prepare_timeout;
         return true;
+    }
+
+    bool king_mickey_trap_locked()
+    {
+        return trap.locked();
     }
 
     bool manual_swaps_blocked()

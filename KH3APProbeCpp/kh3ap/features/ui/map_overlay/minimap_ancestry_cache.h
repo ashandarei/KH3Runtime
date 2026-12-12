@@ -21,65 +21,54 @@ namespace kh3ap
         {
             *this = {};
         }
-        template <class Parent>
-        auto sync(Object* head, Object* root, Clock::time_point now, Parent&& parent) -> bool
+        template <class Parent, class Visit>
+        auto visit(Object* head, Object* root, Clock::time_point now, Parent&& parent,
+                   Visit&& visitor) -> bool
         {
-            bool valid = bound_ && head_.Get() == head && root_.Get() == root;
-            for (size_t i = 0; valid && i < count_; ++i)
+            // Resolve each weak identity once. No borrowed pointer survives this call.
+            std::array<Object*, maximum_ancestors> live;
+            bool reuse = count_ && is_uobject_valid_fast(head) && is_uobject_valid_fast(root) &&
+                         now < validate_ &&
+                         nodes_[0].Get() == head && root_.Get() == root;
+            live[0] = head;
+            for (size_t i = 1; reuse && i < count_; ++i)
             {
-                valid = is_uobject_valid_fast(nodes_[i].Get());
+                live[i] = nodes_[i].Get();
+                reuse = is_uobject_valid_fast(live[i]);
             }
-            if (valid && now < validate_)
+            if (!reuse)
             {
-                return false;
-            }
-            std::array<RC::Unreal::FWeakObjectPtr, maximum_ancestors> next{};
-            size_t count = 0;
-            auto* current = head;
-            while (current && count < next.size())
-            {
-                if (!is_uobject_valid_fast(current))
+                count_ = 0;
+                if (!head || !is_uobject_valid_fast(root))
                 {
-                    clear();
-                    return true;
+                    return false;
                 }
-                next[count] = make_uobject_weak(current);
-                if (next[count].Get() != current)
+                root_ = make_uobject_weak(root);
+                if (root_.Get() != root)
                 {
-                    clear();
-                    return true;
+                    return false;
                 }
-                ++count;
-                current = parent(current);
+                size_t count = 0;
+                for (auto* node = head; node; node = parent(node))
+                {
+                    if (count == nodes_.size() || !is_uobject_valid_fast(node))
+                    {
+                        return false;
+                    }
+                    nodes_[count] = make_uobject_weak(node);
+                    if (nodes_[count].Get() != node)
+                    {
+                        return false;
+                    }
+                    live[count++] = node;
+                }
+                count_ = count;
+                validate_ = now + topology_validation_interval;
             }
-            if (current || !head || !is_uobject_valid_fast(root))
+            const auto count = count_;
+            for (size_t i = 0; i < count; ++i)
             {
-                clear();
-                return true;
-            }
-            bool changed = !valid || count != count_;
-            for (size_t i = 0; !changed && i < count; ++i)
-            {
-                changed = nodes_[i].Get() != next[i].Get();
-            }
-            nodes_ = next;
-            count_ = count;
-            head_ = make_uobject_weak(head);
-            root_ = make_uobject_weak(root);
-            bound_ = head_.Get() == head && root_.Get() == root;
-            validate_ = now + topology_validation_interval;
-            return changed;
-        }
-        template <class Visit> auto visit(Visit&& visitor) const -> bool
-        {
-            if (!bound_)
-            {
-                return false;
-            }
-            for (size_t i = 0; i < count_; ++i)
-            {
-                auto* node = nodes_[i].Get();
-                if (!is_uobject_valid_fast(node) || !visitor(node))
+                if (!visitor(live[i]))
                 {
                     return false;
                 }
@@ -88,10 +77,9 @@ namespace kh3ap
         }
 
     private:
-        RC::Unreal::FWeakObjectPtr head_, root_;
+        RC::Unreal::FWeakObjectPtr root_;
         std::array<RC::Unreal::FWeakObjectPtr, maximum_ancestors> nodes_{};
         size_t count_{};
-        bool bound_{};
         Clock::time_point validate_{};
     };
 } // namespace kh3ap

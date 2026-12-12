@@ -1,7 +1,7 @@
 #include "kh3ap/features/player/characters/character_swap.h"
 #include "kh3ap/features/player/characters/character_swap_internal.h"
 #include "kh3ap/core/input/options_input_ownership.h"
-#include "kh3ap/core/input/runtime_controller_input.h"
+#include "kh3ap/core/input/controller_input.h"
 #include "kh3ap/features/kh02/runtime/kh02_world_context.h"
 #include "kh3ap/features/kh02/ui/kh02_inventory_menu.h"
 #include "kh3ap/features/player/characters/character_exploration.h"
@@ -9,6 +9,7 @@
 #include "kh3ap/features/player/characters/character_pawn_pool.h"
 #include "kh3ap/features/player/characters/character_swap_assets.h"
 #include "kh3ap/features/player/characters/character_swap_effects.h"
+#include "kh3ap/features/player/characters/character_swap_stats.h"
 #include "kh3ap/features/player/characters/character_swap_timing.h"
 #include "kh3ap/features/player/characters/character_unlocks.h"
 #include "kh3ap/features/player/combat/character_magic.h"
@@ -76,6 +77,7 @@ namespace kh3ap::character_swap
                 return false;
             }
             Kh02InventoryMenu::install_shared();
+            CharacterSwapStats::install_boost_sharing();
             character_union_cross::initialize();
             install_cinematic_return_hook();
             shared_support_prepared = true;
@@ -232,9 +234,8 @@ namespace kh3ap::character_swap
             []
             {
                 return std::wstring{
-                    L"AP unlocks: Aqua after 0.2, Roxas after Keyblade Graveyard with Oblivion and "
-                    L"Oathkeeper owned (any order), Kairi after Re "
-                    L"Mind, Riku after all 13 Data battles. "
+                    L"AP unlocks: Aqua after 0.2, Roxas after Keyblade Graveyard, "
+                    L"Kairi after Re Mind, Riku after all 13 Data battles. "
                     L"Changing selection returns to Sora first."};
             });
     }

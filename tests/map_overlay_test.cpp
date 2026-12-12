@@ -21,10 +21,10 @@ int main() {
     auto opened=openings.take();
     assert(opened.changed && opened.checks.empty() && openings.events()==0);
     MapOverlayChestSchedule completion_schedule;
-    completion_schedule.take({}); // Initial map snapshot.
+    completion_schedule.take(); // Initial map snapshot.
     if(opened.changed)completion_schedule.changed();
-    assert(completion_schedule.take({}).completion);
-    assert(!completion_schedule.take({}).completion);
+    assert(completion_schedule.take().completion);
+    assert(!completion_schedule.take().completion);
     assert(!openings.pending() && !openings.take().changed);
     openings.write(100);
     openings.write(100);
@@ -251,39 +251,23 @@ int main() {
     }
     using namespace std::chrono;
     MapOverlayChestSchedule schedule;
-    const auto start=MapOverlayChestSchedule::Clock::time_point{seconds(100)};
-    auto work=schedule.take(start);
-    assert(work.discover_other && work.completion);
-    work=schedule.take(start+milliseconds(500));
-    assert(!work.discover_other && !work.completion); // idle display never rereads completion
-    schedule.changed(); schedule.changed(); // coalesced chest-open notifications
-    work=schedule.take(start+milliseconds(600));
-    assert(!work.discover_other && work.completion); // events do not enumerate the world
-    work=schedule.take(start+milliseconds(1000));
-    assert(!work.discover_other && !work.completion);
-    work=schedule.take(start+milliseconds(1100));
-    assert(!work.discover_other && !work.completion); // no settling timer
-    schedule.changed(); // native completion can arrive later than the old 500ms deadline
-    work=schedule.take(start+milliseconds(1600));
-    assert(!work.discover_other && work.completion);
-    work=schedule.take(start+seconds(5));
-    assert(work.discover_other && !work.completion); // other collectibles cannot poll chests
-    schedule={}; // new map or reopen bootstraps immediately, even after a long pause
-    work=schedule.take(start+seconds(6));
-    assert(work.discover_other && work.completion);
-    schedule={};
-    int discoveries=0,completion_reads=0;
-    for (int tick=0;tick<120;++tick) {
-        work=schedule.take(start+milliseconds(500*tick));
-        discoveries+=work.discover_other;
-        completion_reads+=work.completion;
+    const auto start=steady_clock::time_point{seconds(100)};
+    auto work = schedule.take();
+    assert(work.bootstrap && work.completion);
+    for (int tick = 0; tick < 10000; ++tick)
+    {
+        work = schedule.take();
+        assert(!work.bootstrap && !work.completion);
     }
-    assert(discoveries==12 && completion_reads==1); // only the initial chest snapshot
     schedule.changed();
-    work=schedule.take(start+seconds(600)); // missed events / long hidden interval
-    assert(work.discover_other && work.completion);
-    work=schedule.take(start+seconds(3600));
-    assert(work.discover_other && !work.completion);
+    schedule.changed();
+    work = schedule.take();
+    assert(!work.bootstrap && work.completion);
+    work = schedule.take();
+    assert(!work.bootstrap && !work.completion);
+    schedule = {};
+    work = schedule.take();
+    assert(work.bootstrap && work.completion);
 
     // Loaded Arendelle metadata; negative world coordinates and non-square areas.
     const MapOverlayArea area{0.006667,-30000,30000};

@@ -3,7 +3,7 @@
 #include "kh3ap/features/player/player_ids.h"
 #include "kh3ap/features/kh02/story/kh02_story.h"
 #include "kh3ap/core/objects/uobject_validity.h"
-#include "kh3ap/core/input/runtime_player_control.h"
+#include "kh3ap/core/input/sora_control_readiness.h"
 #include "kh3ap/core/events/world_context_events.h"
 #include <array>
 #include <cassert>

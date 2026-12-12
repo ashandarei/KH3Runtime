@@ -1,6 +1,6 @@
 #include "kh3ap/features/player/context/current_player.h"
 #include "service_impl.h"
-#include "helpers.h"
+#include "kh3ap/features/world/ui_control/ui_probes.h"
 #include "kh3ap/core/reflection/reflection_core.h"
 #include "kh3ap/bridge/utilities.h"
 #include "kh3ap/bridge/transport/bridge_io_helpers.h"

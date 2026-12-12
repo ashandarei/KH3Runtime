@@ -194,29 +194,38 @@ namespace kh3ap
 
         auto actor_location(UObject* actor) -> std::optional<std::array<float, 3>>
         {
-            if (!is_uobject_valid_fast(actor))
-            {
-                return {};
-            }
             static OwnedFunctionCache location{L"K2_GetActorLocation"};
+            static FWeakObjectPtr bound_function;
+            static size_t return_offset{};
+            // resolve validates the actor and function even on cache hits.
             auto* fn = location.resolve(actor);
-            if (!is_uobject_valid_fast(fn) || fn->GetParmsSize() <= 0 ||
-                fn->GetParmsSize() > max_gfx_parameter_bytes)
+            if (!fn)
             {
                 return {};
             }
-            auto* result = find_function_param_by_name(fn, L"ReturnValue");
-            if (!result || result->GetClass().GetName() != L"StructProperty" ||
-                result->GetElementSize() != sizeof(Vector3) || result->GetOffset_Internal() < 0 ||
-                result->GetOffset_Internal() + sizeof(Vector3) > fn->GetParmsSize())
+            if (bound_function.Get() != fn)
             {
-                return {};
+                const auto size = fn->GetParmsSize();
+                if (size <= 0 || size > max_gfx_parameter_bytes)
+                {
+                    return {};
+                }
+                auto* result = find_function_param_by_name(fn, L"ReturnValue");
+                if (!result || result->GetClass().GetName() != L"StructProperty" ||
+                    result->GetElementSize() != sizeof(Vector3) || result->GetOffset_Internal() < 0 ||
+                    result->GetOffset_Internal() + sizeof(Vector3) > size)
+                {
+                    return {};
+                }
+                return_offset = static_cast<size_t>(result->GetOffset_Internal());
+                bound_function = make_uobject_weak(fn);
             }
+            // Keep this call's layout even if ProcessEvent re-enters the overlay.
+            const auto offset = return_offset;
             alignas(std::max_align_t) std::array<std::byte, max_gfx_parameter_bytes> params{};
             actor->ProcessEvent(fn, params.data());
-            std::array<float, 3> value{};
-            std::memcpy(value.data(), result->ContainerPtrToValuePtr<void>(params.data()),
-                        sizeof(value));
+            Vector3 value{};
+            std::memcpy(value.data(), params.data() + offset, sizeof(value));
             for (auto v : value)
             {
                 if (!std::isfinite(v))
@@ -230,6 +239,44 @@ namespace kh3ap
         auto root(UObject* ui) -> UObject*
         {
             return object(object(ui, L"m_ASProxyUIComponent"), L"m_ASObject");
+        }
+
+        auto minimap_parts(UObject* nav) -> MinimapParts
+        {
+            if (!is_uobject_valid_fast(nav))
+            {
+                return {};
+            }
+            auto* type = nav->GetClassPrivate();
+            if (!is_uobject_valid_fast(type))
+            {
+                return {};
+            }
+            // These five links share one owner. Bind their metadata together
+            // but always read the current values, including async replacements.
+            static constexpr std::array names{L"m_ASProxyUIComponent", L"m_LoadedAsyncTexture",
+                                              L"m_MapCanvas", L"m_MarkerPc", L"m_SwfMovie"};
+            static std::array<FProperty*, names.size()> fields{};
+            static FWeakObjectPtr bound_class;
+            if (bound_class.Get() != type)
+            {
+                bound_class = {};
+                for (size_t i = 0; i < names.size(); ++i)
+                {
+                    fields[i] = overlay_properties.resolve_object(nav, names[i]);
+                    if (!fields[i])
+                    {
+                        return {};
+                    }
+                }
+                bound_class = make_uobject_weak(type);
+            }
+            const auto read = [&](size_t index) -> UObject*
+            {
+                auto* value = *fields[index]->ContainerPtrToValuePtr<UObject*>(nav);
+                return is_uobject_valid_fast(value) ? value : nullptr;
+            };
+            return {object(read(0), L"m_ASObject"), read(1), read(2), read(3), read(4)};
         }
 
         auto live_parts(UObject* pawn) -> std::pair<UObject*, UObject*>
@@ -250,10 +297,24 @@ namespace kh3ap
             {
                 return {};
             }
-            auto* property = overlay_properties.resolve(manager, L"m_UIPartsAry");
-            if (!property || property->GetClass().GetName() != L"ArrayProperty")
+            // Only the reflected layout is stable. The array and its contents
+            // can change in place when the HUD is rebuilt.
+            static FWeakObjectPtr manager_class;
+            static FProperty* property{};
+            auto* type = manager->GetClassPrivate();
+            if (!is_uobject_valid_fast(type))
             {
                 return {};
+            }
+            if (manager_class.Get() != type)
+            {
+                auto* field = overlay_properties.resolve(manager, L"m_UIPartsAry");
+                if (!field || field->GetClass().GetName() != L"ArrayProperty")
+                {
+                    return {};
+                }
+                property = field;
+                manager_class = make_uobject_weak(type);
             }
             struct Array
             {

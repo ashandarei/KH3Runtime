@@ -26,7 +26,7 @@
 #include <DynamicOutput/DynamicOutput.hpp>
 #define NOMINMAX
 #include <Windows.h>
-#include "kh3ap/core/input/runtime_controller_input_profile.h"
+#include "kh3ap/core/input/controller_input_profile.h"
 #include <array>
 #include <algorithm>
 #include <cstring>

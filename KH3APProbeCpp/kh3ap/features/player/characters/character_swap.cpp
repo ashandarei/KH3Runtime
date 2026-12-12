@@ -3,8 +3,8 @@
 #include "kh3ap/core/objects/actor_owning_world.h"
 #include "kh3ap/core/objects/uobject_weak.h"
 #include "kh3ap/core/reflection/reflected_property_cache.h"
-#include "kh3ap/core/input/runtime_player_control.h"
-#include "kh3ap/core/input/runtime_controller_input.h"
+#include "kh3ap/core/input/sora_control_readiness.h"
+#include "kh3ap/core/input/controller_input.h"
 #include "kh3ap/hooks/blocking_ui/blocking_ui_state.h"
 #include "kh3ap/bridge/session/deathlink.h"
 #include "kh3ap/features/party/betrayal_trap.h"
@@ -961,7 +961,7 @@ namespace kh3ap::character_swap
         if (ascension_locked() || session.pending ||
             (!trap_target && pawn != current_hero() && !character_unlocks::available(target)) ||
             target != swap_target(pawn) ||
-            (starting_trap && !runtime_trap_application_state_status(pawn).ready))
+            (starting_trap && !runtime_trap_application_state_status(pawn, king_mickey_trap_method).ready))
         {
             return false;
         }

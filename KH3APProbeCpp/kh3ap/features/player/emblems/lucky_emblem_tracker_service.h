@@ -54,11 +54,10 @@ namespace kh3ap
         auto tick(std::chrono::steady_clock::time_point now) -> void;
         auto reset_map_lifecycle() -> void;
         auto notify_context_ready() -> void;
-        // Game-thread, on-demand snapshot for the visible map. Reads native
-        // completion afresh, independently of the additive bridge history.
-        // Reconcile the resident native emblem actors on the map's existing
-        // discovery gate. A detector may predate a lifecycle reset or become
-        // attached to a streamed boat without a new construction observation.
+        // Recover missed constructor observations on the next visible map.
+        auto request_marker_scan() -> void;
+        // Current native state from the tracker, independent of bridge history.
+        // Map entry also reconciles resident detectors such as boat attachments.
         auto unrecorded_markers(
                 RC::Unreal::UObject* world_context,
                 bool rediscover,std::vector<RuntimeLuckyEmblemMarker>& markers) -> void;

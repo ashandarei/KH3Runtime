@@ -6,8 +6,8 @@
 #include "kh3ap/core/reflection/reflection_core.h"
 #include "kh3ap/core/objects/uobject_weak.h"
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
-#include "kh3ap/core/input/runtime_controller_input.h"
-#include "kh3ap/core/input/runtime_player_control.h"
+#include "kh3ap/core/input/controller_input.h"
+#include "kh3ap/core/input/sora_control_readiness.h"
 #include "kh3ap/features/kh02/runtime/kh02_world_context.h"
 #include "kh3ap/core/reflection/reflected_function_call.h"
 #endif

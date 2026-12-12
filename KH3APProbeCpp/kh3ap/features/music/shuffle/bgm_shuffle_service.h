@@ -46,8 +46,8 @@ namespace kh3ap
         RuntimeBgmShuffleService(const RuntimeBgmShuffleService&) = delete;
         auto operator=(const RuntimeBgmShuffleService&) -> RuntimeBgmShuffleService& = delete;
 
-        // Game thread only.
-        auto tick() -> void;
+        // Game thread only. A consumed event can change the title or menu visibility.
+        auto tick() -> bool;
         // Cached on music events, including Vanilla and custom decode completion.
         [[nodiscard]] auto now_playing_title() const -> const std::wstring&;
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS

@@ -143,6 +143,10 @@ namespace kh3ap
             }
             const auto plan =
                 make_runtime_object_observation_drain_plan(discard, observation_count, dropped);
+            if (dropped && config.request_emblem_scan)
+            {
+                config.request_emblem_scan();
+            }
             if (plan.report_overflow)
             {
                 Output::send<LogLevel::Warning>(

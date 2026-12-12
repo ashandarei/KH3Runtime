@@ -25,6 +25,7 @@ namespace kh3ap
         bool include_space{};
         std::set<int> party_portals;
         bool kh02_enabled{};
+        int level_lock_world_count{};
         int64_t ap_slot{};
         int heart_piece_count{}, worlds_required{};
     private:
@@ -38,6 +39,7 @@ namespace kh3ap
             bool include_space{};
             std::set<int> party_portals;
             bool kh02_enabled{};
+            bool default_base_abilities{}, start_with_magic{};
         };
         std::optional<SlotSettings> slot_settings;
     };

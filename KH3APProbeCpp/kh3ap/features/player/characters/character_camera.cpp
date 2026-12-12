@@ -5,7 +5,7 @@
 #include "kh3ap/features/player/movement/character_traversal.h"
 #include "kh3ap/features/player/player_animation_support.h"
 #include "kh3ap/core/input/options_input_ownership.h"
-#include "kh3ap/core/input/runtime_controller_input.h"
+#include "kh3ap/core/input/controller_input.h"
 #include "kh3ap/core/reflection/reflection_core.h"
 #include "kh3ap/core/reflection/reflected_property_cache.h"
 #include "kh3ap/core/objects/uobject_weak.h"

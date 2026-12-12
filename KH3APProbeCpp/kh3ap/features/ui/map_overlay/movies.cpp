@@ -300,6 +300,10 @@ namespace kh3ap
         // Re-resolve temporary GFx wrappers through their weak native HUD owner.
         // A GetMember wrapper must not own restoration across frames or GC.
         auto* hud = suppressed_minimap_hud.Get();
+        if (!hud)
+        {
+            return;
+        }
         auto* right = gfx_object(config.gfx_paths, root(hud), L"hudRight");
         auto* clip = gfx_object(config.gfx_paths, right, L"naviMap");
         if (is_uobject_valid_fast(clip))

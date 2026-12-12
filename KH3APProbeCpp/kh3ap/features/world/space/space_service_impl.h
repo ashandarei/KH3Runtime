@@ -18,6 +18,9 @@
 #define NOMINMAX
 #endif
 #include <Windows.h>
+#if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
+#include "kh3ap/bridge/transport/request_file_watcher.h"
+#endif
 #include <array>
 #include <set>
 #include <iosfwd>
@@ -141,7 +144,8 @@ namespace kh3ap
         std::string published_status;
         uint64_t context_samples{}, presentation_attempts{}, status_publications{};
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
-        HANDLE command_changes{INVALID_HANDLE_VALUE};
+        RequestFileWatcher command_requests{{L"runtime_space_request.json"},
+                                            RequestFileWatcher::Wake::Signal};
 #endif
         bool access_refresh_pending{true};
         uint64_t consumed_input_generation{};
@@ -279,12 +283,6 @@ namespace kh3ap
         ~Impl()
         {
             unsubscribe_game_flags(encounter_flags);
-#if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
-            if (command_changes != INVALID_HANDLE_VALUE)
-            {
-                FindCloseChangeNotification(command_changes);
-            }
-#endif
             if (active == this)
             {
                 active = nullptr;

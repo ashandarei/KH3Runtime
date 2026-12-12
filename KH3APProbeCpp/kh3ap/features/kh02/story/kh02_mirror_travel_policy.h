@@ -46,10 +46,8 @@ namespace kh3ap::kh02_mirror_travel
                 source_area = area_id;
             }
         }
-        const auto* current_room = kh02_world_identity::mirror_room(source_world_path);
-        const bool is_hub = source_world_path == L"/Game/Maps/APKH02WorldWithin/APKH02WorldWithin.APKH02WorldWithin";
-        if (!source_area || (!is_hub && (!current_room || current_room->area != source_area)) ||
-            (is_hub && source_area != 3) || fade_kind > maximum_source_fade_kind || pending)
+        const auto host = kh02_world_identity::story_host(source_world_path);
+        if (!host.mirror() || host.area != source_area || fade_kind > maximum_source_fade_kind || pending)
         {
             throw std::runtime_error("kh02_mirror_jump_context");
         }

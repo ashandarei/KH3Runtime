@@ -1,5 +1,5 @@
 #pragma once
-#include "kh3ap/core/input/runtime_player_control.h"
+#include "kh3ap/core/input/sora_control_readiness.h"
 #include "kh3ap/core/objects/uobject_weak.h"
 
 #include <filesystem>
