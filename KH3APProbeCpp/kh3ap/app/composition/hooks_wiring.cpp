@@ -147,6 +147,13 @@ namespace kh3ap
                     m_bridge_dispatch.notify_treasure_changed();
                 }
             },
+            [this]()
+            {
+                if (m_service_graph_ready)
+                {
+                    m_lucky_emblem_tracker.request_marker_scan();
+                }
+            },
         }};
     }
 

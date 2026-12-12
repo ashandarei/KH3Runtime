@@ -15,9 +15,9 @@ Both activation states are observed so inactive unopened boxes retain markers.
 Queue overflow or off-thread arrivals request recovery scans. Closing/reopening
 the UI retains the roster and queued arrivals.
 
-`MapOverlayChestSchedule` separates event-dirty chest completion from the
-five-second visible-map discovery pass for emblems. There
-is no periodic chest discovery/completion fallback. A roster change or completion
+`MapOverlayChestSchedule` requests one resident emblem scan and a chest
+completion check on first presentation or texture change. Later chest events
+only invalidate completion. A roster change or completion
 notification refreshes unopened state; unknown state, fake boxes and foreign-world
 actors stay hidden. Position/projection work remains separate from discovery.
 
@@ -28,10 +28,13 @@ updates. Icon selection does not alter interaction gates or physical palettes.
 
 ## Other markers and update boundaries
 
-- Emblems reuse the existing tracker's weak loaded-component cache. The visible
-  five-second reconciliation recovers resident actor variants/detectors, including
-  boat attachments. Half-second snapshots query recorded state and positions;
-  owner-level `OwningWorld` must match the current pawn. No global UObject scan.
+- Emblems reuse the tracker's weak detector list and native recorded state.
+  Construction events add detectors. Context changes and queue overflow request
+  a catch-up scan on the next visible update. Photos, rewards and restores
+  refresh completion. Pending work or an unavailable photo observer falls back
+  to a live completion query without consuming the capture transition.
+  Half-second snapshots check the owner's `OwningWorld` and read live detector
+  positions, including moving boat attachments.
 - Ingredients bootstrap once per pawn, then use actor creation and deletion
   notifications. The visible map retries pending actors until ready or removed.
   Only roster changes rebuild the sorted list and group duplicate spots.

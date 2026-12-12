@@ -199,7 +199,7 @@ struct LuckyEmblemPersistence {
     }
 };
 int emblem_reads{};
-std::optional<bool> query_lucky_emblem_recorded(UObject* o,std::wstring_view){++emblem_reads;return o->available?std::optional{o->recorded}:std::nullopt;}
+std::optional<bool> query_lucky_emblem_recorded(UObject* o){++emblem_reads;return o->available?std::optional{o->recorded}:std::nullopt;}
 struct Emblem {
     struct Tracked {Weak component;int mark_id{};std::optional<bool> last_recorded;bool identity_failure_logged{},query_failure_logged{};};
     using TrackedComponent = Tracked;
@@ -214,6 +214,7 @@ struct Emblem {
         std::function<UObject*()> playable_pawn_resolver;
     } config{true, std::chrono::milliseconds(500), {}, [this]{return &native_pawn;}};
     LuckyEmblemPersistence persistence;
+    bool photo_observer_ready{}, marker_scan_pending{true};
     RuntimeEventWork work;bool photo_events_attempted{},persistence_failed{},photo_pending{},dirty{},write_ok=true;
     int64_t observed_epoch{-1};uint64_t observed_photo_generation{},observed_reward_revision{},sequence{};int writes{};
     std::optional<std::filesystem::path> resolve_bridge_dir(){return std::filesystem::path{"bridge"};}
@@ -512,6 +513,56 @@ int main(){
     ++reconciliation::generation;
     failed.tick(now + 202s);
     assert(!failed.persistence_failed && failed.persistence.reconciles == 4);
+
+    // Marker reads never advance the bridge capture history. A photo between
+    // updates must be visible immediately and still publish exactly once.
+    Emblem map_tracker;
+    UObject visible_detector;
+    map_tracker.components.push_back({&visible_detector});
+    map_tracker.tick(now);
+    auto map_recorded = [&] {
+        return map_tracker.marker_recorded(map_tracker.components.front(), &visible_detector,
+                                           map_tracker.marker_cache_current());
+    };
+    before = emblem_reads;
+    assert(map_tracker.marker_cache_current());
+    for (int i = 0; i < 10000; ++i)
+    {
+        assert(map_recorded() == false);
+    }
+    assert(emblem_reads == before);
+    visible_detector.recorded = true;
+    ++photo_generation;
+    assert(!map_tracker.marker_cache_current());
+    assert(map_recorded() == true && !map_tracker.latest_capture_id);
+    map_tracker.tick(now);
+    assert(map_tracker.latest_capture_id == visible_detector.id);
+    assert(map_tracker.marker_cache_current() && map_recorded() == true);
+    ++reconciliation::generation;
+    visible_detector.recorded = false;
+    assert(!map_tracker.marker_cache_current() && map_recorded() == false);
+    map_tracker.tick(now);
+    assert(map_tracker.marker_cache_current() && map_recorded() == false);
+    ++lucky_marks::reward_generation;
+    assert(!map_tracker.marker_cache_current());
+    map_tracker.tick(now);
+    map_tracker.work.request();
+    assert(!map_tracker.marker_cache_current());
+    map_tracker.marker_scan_pending = false;
+    map_tracker.reset_map_lifecycle();
+    assert(map_tracker.marker_scan_pending && map_tracker.components.empty());
+
+    Emblem no_observer;
+    no_observer.persistence.fail_observer = true;
+    no_observer.components.push_back({&visible_detector});
+    no_observer.tick(now);
+    assert(!no_observer.marker_cache_current());
+    visible_detector.recorded = true;
+    assert(no_observer.marker_recorded(no_observer.components.front(), &visible_detector,
+                                       no_observer.marker_cache_current()) == true);
+    visible_detector.available = false;
+    assert(!no_observer.marker_recorded(no_observer.components.front(), &visible_detector,
+                                        no_observer.marker_cache_current()).has_value());
 
     // A photo notification survives a temporarily unfinished detector and
     // reports the transition once that same detector can be read.

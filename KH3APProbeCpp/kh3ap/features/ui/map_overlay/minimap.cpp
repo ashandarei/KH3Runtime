@@ -482,7 +482,7 @@ namespace kh3ap
             {
                 chest_schedule = {};
             }
-            collect_markers(p, sora, minimap_area, iw, ih, 1, now, minimap_markers,
+            collect_markers(p, sora, minimap_area, iw, ih, 1, minimap_markers,
                             minimap_positions);
             next_minimap_markers = now + marker_refresh_interval;
         }
