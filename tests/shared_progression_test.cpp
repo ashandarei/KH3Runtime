@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include "kh3ap/features/enemies/experience_bank.h"
 #include "kh3ap/features/player/state/shared_sora_progression.h"
 
 namespace RC::Unreal
@@ -82,6 +83,9 @@ int main()
     auto& code=memory[reinterpret_cast<uintptr_t>(&accessor)];
     code.resize(sizeof(signature)); std::memcpy(code.data(),signature,sizeof(signature));
     for(size_t i=0;i<rows.size();++i) rows[i]=static_cast<int>(i)*100;
+    assert(kh3ap::sora_experience_ceiling(1) == 99);
+    assert(kh3ap::sora_experience_ceiling(8) == 799);
+    assert(kh3ap::sora_experience_ceiling(99) == kh3ap::experience_bank::maximum_experience);
     // No Sora pawn or alternate base stats exist in this fixture: only shared EXP.
     for(auto [exp,level]:std::array<std::pair<int,int>,6>{{{0,1},{399,4},{400,5},{499,5},{500,6},{9999999,99}}})
     {

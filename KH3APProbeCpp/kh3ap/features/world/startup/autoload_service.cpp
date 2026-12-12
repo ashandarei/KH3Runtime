@@ -1215,7 +1215,7 @@ namespace kh3ap
             }
             next_poll = now + autoload_update_interval;
             title_active = is_title;
-            if (!active && requests.update(config.bridge_dir(), true))
+            if (!active && requests.update_session(config.bridge_dir, true))
             {
                 accept();
             }

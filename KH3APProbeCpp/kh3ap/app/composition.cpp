@@ -55,7 +55,8 @@ namespace kh3ap
         {
             return;
         }
-        if (const auto root = try_get_bridge_dir())
+        const auto root = try_get_bridge_dir();
+        if (root)
         {
             kh3ap::pipe::start(*root);
         }
@@ -105,7 +106,7 @@ namespace kh3ap
         m_caribbean_chart.install_once();
         m_monstropolis_mapset.install_once();
         m_battlegate_activation.install_once();
-        m_periodic_bridge.install_event_hooks();
+        m_periodic_bridge.install_event_hooks(root);
         m_moogle_shop.initialize_runtime();
     }
 

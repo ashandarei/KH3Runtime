@@ -88,4 +88,3 @@ static_assert(!native_load_gate_failure_is_new(true, 8, 8, "provider_failed"));
 static_assert(!native_load_gate_failure_is_new(true, 8, 9, ""));
 static_assert(native_load_gate_failure_is_new(true, 8, 9, "provider_failed"));
 static_assert(native_load_gate_failure_is_new(true, 8, 10, "provider_failed"));
-int main() {}

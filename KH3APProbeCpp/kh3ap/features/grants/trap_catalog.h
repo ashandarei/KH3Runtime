@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string_view>
 #include "kh3ap/features/player/player_ids.h"
+#include "kh3ap/features/player/player_state_ids.h"
 
 namespace kh3ap
 {
@@ -38,6 +39,24 @@ namespace kh3ap
         return nullptr;
     }
 
+    // Direct bad-status grants also accept short tokens. Block the entire
+    // trap method during Mickey, regardless of how the token was spelled.
+    constexpr bool defer_trap_for_mickey(bool mickey_locked, std::wstring_view method)
+    {
+        if (!mickey_locked)
+        {
+            return false;
+        }
+        for (const auto& spec : runtime_trap_specs)
+        {
+            if (spec.method == method)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     constexpr bool supports_alternate_bad_status(std::wstring_view token, std::wstring_view method)
     {
         return method == L"direct_player_bad_status" && find_runtime_trap_spec(token, method);
@@ -49,6 +68,14 @@ namespace kh3ap
                player == player_id_value(PlayerId::Aqua) ||
                player == player_id_value(PlayerId::Kairi) ||
                player == player_id_value(PlayerId::Roxas);
+    }
+
+    // Mickey has no swim state or diving camera. ComboSwim can temporarily
+    // change movement mode, so check the action as well as the water volume.
+    constexpr bool blocks_mickey_swap(std::wstring_view method, uint8_t state)
+    {
+        return method == king_mickey_trap_method &&
+               (state == player_state_ids::swim || state == player_state_ids::combo_swim);
     }
 
     // Match the existing trap allowlist. In particular, Hopping/athletic steps

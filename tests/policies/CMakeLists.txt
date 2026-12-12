@@ -16,20 +16,12 @@ if(WIN32)
         target_compile_options(test_kh02_movie_shared PRIVATE -UNDEBUG)
     endif()
     add_test(NAME test_kh02_movie_shared COMMAND test_kh02_movie_shared)
-    add_executable(test_kh02_executable_verification kh02/test_kh02_executable_verification.cpp
+    add_executable(test_kh02_executable_verification EXCLUDE_FROM_ALL
+        kh02/test_kh02_executable_verification.cpp
         ../../shared/kh02/kh02_executable_verification.cpp)
     target_compile_features(test_kh02_executable_verification PRIVATE cxx_std_20)
     target_link_libraries(test_kh02_executable_verification PRIVATE bcrypt)
 endif()
-
-add_executable(test_kh3_bridge_wake test_bridge_wake.cpp)
-target_compile_features(test_kh3_bridge_wake PRIVATE cxx_std_20)
-if(MSVC)
-    target_compile_options(test_kh3_bridge_wake PRIVATE /UNDEBUG)
-else()
-    target_compile_options(test_kh3_bridge_wake PRIVATE -UNDEBUG)
-endif()
-add_test(NAME test_kh3_bridge_wake COMMAND test_kh3_bridge_wake)
 
 set(KH3AP_PROBE_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../../KH3APProbeCpp)
 include("${KH3AP_PROBE_ROOT}/../cmake/kh3-json-dependency.cmake")
@@ -53,7 +45,6 @@ set(_kh3_policy_tests
     alternate_interaction_policy
     ultima_weapon_shard_policy
     integer
-    fast_start_policy
     menu_face_button
     options_input_ownership)
 if(WIN32)
@@ -71,9 +62,6 @@ foreach(_kh3_policy_test IN LISTS _kh3_policy_tests)
     add_test(NAME test_kh3_${_kh3_policy_test} COMMAND test_kh3_${_kh3_policy_test})
 endforeach()
 
-add_executable(test_kh3_runtime_autoload_profile test_autoload_profile.cpp)
-target_compile_features(test_kh3_runtime_autoload_profile PRIVATE cxx_std_20)
-add_test(NAME test_kh3_runtime_autoload_profile COMMAND test_kh3_runtime_autoload_profile)
 add_library(kh3ap_probe_test_headers INTERFACE)
 target_include_directories(kh3ap_probe_test_headers INTERFACE
         ${KH3AP_PROBE_ROOT}
@@ -82,14 +70,18 @@ target_include_directories(kh3ap_probe_test_headers INTERFACE
 )
 
 # These targets are created before the directory-wide link declaration.
-foreach(_kh02_early_target IN ITEMS test_kh02_movie_frames test_kh02_movie_shared test_kh02_executable_verification)
-    if(TARGET ${_kh02_early_target})
-        target_link_libraries(${_kh02_early_target} PRIVATE kh3ap_probe_test_headers)
-    endif()
-endforeach()
-target_link_libraries(test_kh3_bridge_wake PRIVATE kh3ap_probe_test_headers)
-target_link_libraries(test_kh3_runtime_autoload_profile PRIVATE kh3ap_probe_test_headers)
+if(WIN32)
+    target_link_libraries(test_kh02_movie_shared PRIVATE kh3ap_probe_test_headers)
+    target_link_libraries(test_kh02_executable_verification PRIVATE kh3ap_probe_test_headers)
+endif()
 link_libraries(kh3ap_probe_test_headers)
+
+# Compile these static assertions on every default build without linking empty test programs.
+add_library(kh3_policy_static_checks OBJECT
+    test_autoload_profile.cpp
+    test_cinematic_visibility.cpp
+    test_fast_start_policy.cpp)
+target_compile_features(kh3_policy_static_checks PRIVATE cxx_std_20)
 
 add_executable(test_lucky_emblem_persistence test_lucky_emblem_persistence.cpp
     ${KH3AP_PROBE_ROOT}/kh3ap/bridge/serialization/json.cpp)
@@ -1187,11 +1179,6 @@ if(WIN32)
     target_link_libraries(test_kh3_runtime_mom_window_observer PRIVATE user32)
     add_test(NAME test_kh3_runtime_mom_window_observer COMMAND test_kh3_runtime_mom_window_observer)
 endif()
-
-add_executable(test_kh3_cinematic_visibility test_cinematic_visibility.cpp)
-target_compile_features(test_kh3_cinematic_visibility PRIVATE cxx_std_20)
-target_include_directories(test_kh3_cinematic_visibility PRIVATE ../../KH3APProbeCpp)
-add_test(NAME test_kh3_cinematic_visibility COMMAND test_kh3_cinematic_visibility)
 
 add_executable(test_kh3_runtime_toy_box_cactuar_bypass test_toy_box_cactuar_bypass.cpp)
 target_compile_features(test_kh3_runtime_toy_box_cactuar_bypass PRIVATE cxx_std_17)

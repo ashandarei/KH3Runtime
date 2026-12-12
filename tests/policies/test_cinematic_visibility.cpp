@@ -63,4 +63,3 @@ static_assert(!is_intro_reveal_entity(ice_labyrinth_third_intro_camera, fourth_e
 static_assert(!is_intro_reveal_entity(ice_labyrinth_fourth_intro_camera, third_enemy));
 static_assert(!is_intro_reveal_entity(ice_labyrinth_fourth_intro_camera,
     L"/Game/Levels/fz/fz_02/umap/fz_02_enemy_icicle_04.fz_02_enemy_icicle_04:PersistentLevel.e_ex114_Pawn_1"));
-int main() {}

@@ -174,13 +174,6 @@ namespace kh3ap
         {
         }
 
-        auto resolve_bridge_dir() const -> std::optional<std::filesystem::path>
-        {
-            return config.bridge_dir_resolver
-                    ? config.bridge_dir_resolver()
-                    : std::nullopt;
-        }
-
         auto resolve_context() const -> std::wstring
         {
             return config.runtime_context_resolver
@@ -195,7 +188,6 @@ namespace kh3ap
             {
                 RuntimeConditionalProfileScope<s_enable_runtime_hot_path_profiling> profile{
                         STR("on_update:keyblade_style_sanity")};
-                const auto bridge_dir = resolve_bridge_dir();
                 const std::wstring context_summary = resolve_context();
                 process_runtime_keyblade_style_sanity(
                         RuntimeKeybladeStyleSanityDeps{
@@ -235,7 +227,6 @@ namespace kh3ap
                 bool diagnostic_commands) -> void
         {
             RuntimeConditionalProfileScope<s_enable_runtime_hot_path_profiling> poll_profile{STR("on_update:runtime_file_poll")};
-            const auto bridge_dir = resolve_bridge_dir();
             const std::wstring context_summary = resolve_context();
             mark_phase(STR("runtime_file_poll_context"));
 
@@ -259,7 +250,7 @@ namespace kh3ap
                     process_pending_manual_runtime_item_grant(
                             make_manual_runtime_item_grant_deps(
                                     config.runtime_state,
-                                    resolve_bridge_dir(),
+                                    bridge_dir,
                                     s_manual_runtime_item_grant_filename,
                                     s_manual_runtime_item_grant_result_filename,
                                     s_bridge_protocol_name,
@@ -449,7 +440,6 @@ namespace kh3ap
         auto process_manual_probes() -> void
         {
             RuntimeConditionalProfileScope<s_enable_runtime_hot_path_profiling> profile{STR("on_update:manual_probe_poll")};
-            const auto bridge_dir = resolve_bridge_dir();
             std::optional<std::wstring> context;
             const auto pending_context = [&]() -> const std::wstring& {
                 if (!context) context = resolve_context();
@@ -547,7 +537,6 @@ namespace kh3ap
         {
             RuntimeConditionalProfileScope<s_enable_runtime_hot_path_profiling> profile{
                     STR("on_update:runtime_item_grant")};
-            const auto bridge_dir = resolve_bridge_dir();
             const auto normal_request_path = get_runtime_item_grant_path(
                     bridge_dir,
                     s_runtime_item_grant_filename);
@@ -583,15 +572,14 @@ namespace kh3ap
                 bool runtime_file_polling_ready,
                 const PhaseMarker& mark_phase) -> void
         {
-            // Chest presentation must run during map startup, before the
-            // general bridge file-poll startup delay and gameplay grant gates.
-            // The service owns its bounded polling and UObject readiness checks.
-            chest_persistence.process(config.runtime_state, resolve_bridge_dir(), now);
+            // Chest events can arrive before the gameplay grant gates open.
+            // Pass the session root by reference even on the idle path.
+            chest_persistence.process(config.runtime_state, bridge_dir, now);
             mark_phase(STR("runtime_chest_persistence"));
             if (save_point_discovery.has_pending_work())
             {
                 RuntimeConditionalProfileScope<s_enable_runtime_hot_path_profiling> profile{STR("on_update:save_point_discovery")};
-                save_point_discovery.process(make_save_point_deps(config.runtime_state, resolve_bridge_dir()), now);
+                save_point_discovery.process(make_save_point_deps(config.runtime_state, bridge_dir), now);
             }
             mark_phase(STR("runtime_save_point_discovery"));
             config.controller_abilities.process_pending_refresh(now);
@@ -631,16 +619,17 @@ namespace kh3ap
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
             {
                 diagnostic_commands=runtime_file_polling_ready && diagnostic_requests.update(
-                    resolve_bridge_dir(), now>=next_command_retry);
+                    bridge_dir, now>=next_command_retry);
             }
 #endif
             const bool lifecycle_refresh=runtime_file_polling_ready && lifecycle_refresh_requested.exchange(false);
             if (runtime_file_polling_ready && (pipe_updates || lifecycle_refresh || diagnostic_commands ||
                 ((command_pending || bool(reconciliation::view()->message)) && now>=next_command_retry))) {
-                const auto bridge_dir=resolve_bridge_dir();
-                const auto revision=bridge_dir?pipe::input_revision(*bridge_dir/channels::game_state_file):0;
-                const bool game_state_changed=lifecycle_refresh || bridge_dir!=last_bridge_dir || revision!=game_state_revision;
-                last_bridge_dir=bridge_dir;game_state_revision=revision;
+                const auto revision = bridge_dir ? pipe::input_revision(*bridge_dir / channels::game_state_file) : 0;
+                const bool game_state_changed = lifecycle_refresh || (!game_state_observed && bridge_dir) ||
+                                                revision != game_state_revision;
+                game_state_observed = true;
+                game_state_revision = revision;
                 command_pending=has_request(bridge_dir,channels::runtime_ap_message_file) || bool(reconciliation::view()->message) ||
                     has_request(bridge_dir,channels::runtime_gameflow_command_file) || has_request(bridge_dir,channels::runtime_warp_command_file) ||
                     config.remind_completion.has_pending_work();
@@ -653,11 +642,11 @@ namespace kh3ap
                 next_command_retry=now+s_runtime_file_poll_interval;
             }
             if (runtime_file_polling_ready && config.map_actor_lifecycle.has_pending_work() && now>=next_map_retry) {
-                config.map_actor_lifecycle.process(resolve_bridge_dir(),now,mark_phase);
+                config.map_actor_lifecycle.process(bridge_dir,now,mark_phase);
                 next_map_retry=now+s_runtime_file_poll_interval;
             }
             if (runtime_file_polling_ready && config.moogle_shop.has_pending_work() && now>=next_shop_retry) {
-                config.moogle_shop.refresh(resolve_bridge_dir());
+                config.moogle_shop.refresh(bridge_dir);
                 next_shop_retry=now+s_runtime_file_poll_interval;
             }
             mark_phase(STR("runtime_file_poll"));
@@ -694,7 +683,8 @@ namespace kh3ap
             STR("runtime_frame_wait_request.json"),
             s_manual_equipment_probe_filename,s_manual_keyblade_enhancement_probe_filename};
 #endif
-        std::optional<std::filesystem::path> last_bridge_dir;
+        std::optional<std::filesystem::path> bridge_dir;
+        bool game_state_observed{};
         uint64_t game_state_revision{};
         bool command_pending{};
         std::chrono::steady_clock::time_point next_command_retry{},next_map_retry{},next_shop_retry{},next_style_retry{};
@@ -723,8 +713,10 @@ namespace kh3ap
         impl_->process(now, runtime_file_polling_ready, mark_phase);
     }
 
-    auto RuntimePeriodicBridgeService::install_event_hooks() -> void
+    auto RuntimePeriodicBridgeService::install_event_hooks(
+            const std::optional<std::filesystem::path>& bridge_dir) -> void
     {
+        impl_->bridge_dir = bridge_dir;
         impl_->save_point_discovery.install_once();
     }
 

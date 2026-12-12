@@ -198,9 +198,9 @@ int main()
         assert(descriptions["items"]["3"]["kh3_runtime_token"].get_ref<const std::string&>().ends_with("::4"));
         assert(description_revision == published.at("runtime_reconciliation_state.json")["description_revision"].get<double>());
         const auto& slot = published.at("runtime_save_receipts.json")["slots"]["kh3sv2/data/KHIII_slot0.bin"];
-        assert(slot["replay_preview_ready"].get<bool>());
-        const auto& preview = slot["pending_replay_items"].get_ref<const Json::array_t&>();
-        assert(preview.size() == 2 && preview[0]["index"].get<double>() == 1 && preview[1]["index"].get<double>() == 3);
+        assert(slot["saved_receipts"]["through"] == 0);
+        assert(slot["saved_receipts"]["extra"] == Json::array_t{2});
+        assert(!slot.contains("replay_preview_ready") && !slot.contains("pending_replay_items"));
     }
     until([] { std::lock_guard lock{test_mutex}; return trap_request != nullptr; });
     std::shared_ptr<const RuntimeItemGrantBatchRequest> admitted;
@@ -944,6 +944,7 @@ int main()
     projection_room["object"] = "Sora_Projection_Retry";
     context_round(2);
     until([] { std::lock_guard lock{test_mutex}; return published.at("item_delivery.json")["native_delivery_ready"] == true; });
+    { std::lock_guard lock{test_mutex}; prior_saves = publication_counts["runtime_save_receipts.json"]; }
     auto renamed_catalog = batch_input;
     renamed_catalog["items"][0]["location_name"] = "Updated location";
     reconciliation::observe("runtime_receipt_catalog.json", encode(renamed_catalog));
@@ -952,7 +953,8 @@ int main()
     reconciliation::observe("runtime_receipt_catalog.json", encode(renamed_catalog));
     context_round(3);
     { std::lock_guard lock{test_mutex};
-        assert(published.at("item_delivery_ledger.json")["items"]["0"]["location_name"] == "Updated location"); }
+        assert(published.at("item_delivery_ledger.json")["items"]["0"]["location_name"] == "Updated location");
+        assert(publication_counts["runtime_save_receipts.json"] == prior_saves); }
     for (const auto& name : {"item_delivery_ledger.json", "item_delivery.json", "item_delivery_state.json",
             "item_consumer_plan.json", "runtime_item_apply_state.json", "runtime_item_grant_state.json",
             "item_delivery_ledger_summary.json"})
@@ -1112,7 +1114,9 @@ int main()
     complete_receipts(std::array<int64_t,1>{0},reconciliation::view()->epoch);
     reconciliation::inventory_snapshot(false,ticks);
     complete_receipts(std::array<int64_t,1>{2},reconciliation::view()->epoch);
+    reconciliation::record_sora_award(100, 400, true, reconciliation::epoch());
     reconciliation::inventory_snapshot(false,ticks+1);
+    reconciliation::record_sora_award(100, 900, true, reconciliation::epoch());
     complete_receipts(std::array<int64_t,1>{1},reconciliation::view()->epoch);
     complete_receipts(std::array<int64_t,1>{3},reconciliation::view()->epoch); // Aero Boost writes both banks
     complete_receipts(std::array<int64_t,2>{4,5},reconciliation::view()->epoch); // Potion persists; Fire replays
@@ -1120,6 +1124,7 @@ int main()
     until([] { return reconciliation::view()->active.contains(6); });
     until([] { return reconciliation::view()->active.contains(5); });
     until([] { return reconciliation::view()->active.contains(1); });
+    assert(reconciliation::sora_experience_total() == 1400);
     const auto before_restore_epoch=reconciliation::view()->epoch;
     const auto before_death_chests=reconciliation::view()->chests;
     assert(before_death_chests && before_death_chests->assignments.size()==2);
@@ -1182,6 +1187,11 @@ int main()
     projection_room["pawn_source"]="VanillaLevelWritePolyhook:level_owner";
     reconciliation::observe("runtime_context.json",encode(projection_room));
     until([] { return reconciliation::view()->ready; });
+    assert(reconciliation::view()->sora_earned_experience == 500);
+    assert(reconciliation::sora_experience_total() == 500);
+    reconciliation::record_sora_award(100, 900, true, before_restore_epoch);
+    assert(reconciliation::character_loadouts_for_load(reconciliation::epoch()));
+    assert(reconciliation::sora_experience_total() == 500);
     const auto mixed_only_missing=[] {
         const auto batch=reconciliation::view()->delivery;
         if (!batch) return false;
@@ -1222,27 +1232,21 @@ int main()
         return batch && std::count_if(batch->grants.begin(),batch->grants.end(),[](const auto& grant) { return grant.index==6; })==3; });
     reconciliation::stop();
     reconciliation::inventory_snapshot_observer(false);
-    // Roxas requires the KG finish and both Keyblade receipts. Every order,
-    // including a restart with two requirements met, must unlock exactly once.
-    std::array roxas_order{0, 1, 2};
-    int roxas_case = 0;
-    const std::string roxas_key = "CharacterUnlock:Roxas";
-    const std::string kg_finish = "VBonus:Vbonus_075";
-    do
+    // Finishing Keyblade Graveyard earns Roxas even with an empty inventory.
     {
-        const auto roxas_root = root / ("roxas-order-" + std::to_string(roxas_case++));
+        const std::string roxas_key = "CharacterUnlock:Roxas";
+        const std::string kg_finish = "VBonus:Vbonus_075";
+        const auto roxas_root = root / "roxas";
         std::filesystem::create_directory(roxas_root);
-        const Json required_blades = Json::array({1263022494, 1263022493});
         auto roxas_seed = chest_fixture::seed({
             Json{{"bridge_key", kg_finish}, {"source_table", "VBonus"}, {"source_id", "Vbonus_075"},
                  {"type", "vbonus"}, {"ap_location_id", 100}},
             Json{{"bridge_key", roxas_key}, {"source_table", "CharacterUnlock"}, {"source_id", "Roxas"},
                  {"type", "character_unlock"}, {"ap_location_id", 1263351297},
-                 {"trigger_bridge_key", kg_finish}, {"required_item_ids", required_blades},
+                 {"trigger_bridge_key", kg_finish},
                  {"bridge_delivery_required", true}}});
         roxas_seed["bridge"]["conditional_checks"] = Json::array({
-            Json{{"trigger_bridge_key", kg_finish}, {"ap_location_id", 1263351297},
-                 {"required_item_ids", required_blades}}});
+            Json{{"trigger_bridge_key", kg_finish}, {"ap_location_id", 1263351297}}});
         std::ofstream(roxas_root / "slot_data.json") << encode(roxas_seed);
         auto roxas_catalog = input;
         roxas_catalog["items"] = Json::array();
@@ -1250,48 +1254,29 @@ int main()
         reconciliation::start(roxas_root);
         reconciliation::observe("runtime_receipt_catalog.json", encode(roxas_catalog));
         until([] { return reconciliation::view()->expanded != nullptr; });
-        for (int step = 0; step < 3; ++step)
-        {
-            const auto requirement = roxas_order[step];
-            if (requirement == 0)
-            {
-                reconciliation::observe("runtime_vbonus_checks.json", encode(Json{
-                    {"schema", "kh3ap.vbonus_progress.v1"}, {"seed_name", "test"}, {"slot", 1},
-                    {"completed", Json::array({"Vbonus_075"})}}));
-                until([&] { return reconciliation::view()->completed_checks.contains(kg_finish); });
-            }
-            else
-            {
-                roxas_catalog["items"].push_back(Json{{"index", requirement - 1},
-                    {"item_id", requirement == 1 ? 1263022494 : 1263022493},
-                    {"from_player", 2}, {"location_id", -1}});
-                const auto before_catalog = reconciliation::view()->expanded;
-                reconciliation::observe("runtime_receipt_catalog.json", encode(roxas_catalog));
-                until([&] { return reconciliation::view()->expanded != before_catalog; });
-            }
-            assert(reconciliation::view()->completed_checks.contains(roxas_key) == (step == 2));
-            if (step == 1)
-            {
-                reconciliation::stop();
-                reconciliation::start(roxas_root);
-                reconciliation::observe("runtime_receipt_catalog.json", encode(roxas_catalog));
-                until([] { return reconciliation::view()->expanded != nullptr; });
-                assert(!reconciliation::view()->completed_checks.contains(roxas_key));
-            }
-        }
+        assert(!reconciliation::view()->completed_checks.contains(roxas_key));
+        reconciliation::observe("runtime_vbonus_checks.json", encode(Json{
+            {"schema", "kh3ap.vbonus_progress.v1"}, {"seed_name", "test"}, {"slot", 1},
+            {"completed", Json::array({"Vbonus_075"})}}));
+        until([&] { return reconciliation::view()->completed_checks.contains(roxas_key); });
+        assert(reconciliation::view()->completed_checks.contains(kg_finish));
+        reconciliation::stop();
+        reconciliation::start(roxas_root);
+        reconciliation::observe("runtime_receipt_catalog.json", encode(roxas_catalog));
+        until([&] { return reconciliation::view()->expanded && reconciliation::view()->completed_checks.contains(roxas_key); });
         // Completion earns a check; the real AP receipt still owns delivery.
         assert(!reconciliation::view()->delivery);
-        roxas_catalog["items"].push_back(Json{{"index", 2}, {"item_id", 1263022655},
+        roxas_catalog["items"].push_back(Json{{"index", 0}, {"item_id", 1263022655},
             {"from_player", 1}, {"location_id", 1263351297}});
         reconciliation::observe("runtime_receipt_catalog.json", encode(roxas_catalog));
-        reconciliation::file_open(L"synthetic/KHIII_slot0.bin", GENERIC_READ, 200 + roxas_case, ticks + 6);
+        reconciliation::file_open(L"synthetic/KHIII_slot0.bin", GENERIC_READ, 200, ticks + 6);
         until([] { const auto batch = reconciliation::view()->delivery;
             return batch && std::any_of(batch->grants.begin(), batch->grants.end(), [](const auto& grant) {
                 return grant.runtime_token == L"KH3AP_CHARACTER_UNLOCK::17";
             }); });
         assert(reconciliation::view()->error.empty());
         reconciliation::stop();
-    } while (std::next_permutation(roxas_order.begin(), roxas_order.end()));
+    }
     // Pak-backed recovery and foreign rewards work with no loose catalog.
     pak_seed_fixture = json::read_seed_document(loot_root / "slot_data.json");
     const auto pak_root = root / "pak-only";
@@ -1324,7 +1309,21 @@ int main()
     Json loadout_input{{"schema", "kh3ap.receipt_catalog.v4"}, {"process_id", GetCurrentProcessId()},
         {"seed_name", "test"}, {"slot", 1}, {"items", Json::array()}, {"server_checked_locations", Json::array()}};
     reconciliation::start(loadouts_root);
+    // Delayed catalog and multiple kills must preserve FIFO order, including
+    // the boundary between a queued save and the next award.
+    reconciliation::file_open(L"synthetic/KHIII_slot1.bin", GENERIC_READ, 894, 0);
+    reconciliation::record_sora_award(100, 200, true, reconciliation::epoch());
+    reconciliation::record_sora_award(100, 300, true, reconciliation::epoch());
+    reconciliation::file_open(L"synthetic/KHIII_slot2.bin", GENERIC_WRITE, 895, 0);
+    reconciliation::file_closed(895, true);
+    reconciliation::record_sora_award(100, 400, true, reconciliation::epoch());
     reconciliation::observe("runtime_receipt_catalog.json", encode(loadout_input));
+    assert(reconciliation::character_loadouts_for_load(reconciliation::epoch()));
+    assert(reconciliation::sora_experience_total() == 1000);
+    reconciliation::file_open(L"synthetic/KHIII_slot2.bin", GENERIC_READ, 896, 0);
+    reconciliation::record_sora_award(100, 100, true, reconciliation::epoch());
+    assert(reconciliation::character_loadouts_for_load(reconciliation::epoch()));
+    assert(reconciliation::sora_experience_total() == 700);
     reconciliation::file_open(L"synthetic/KHIII_slot0.bin", GENERIC_READ, 900, 0);
     assert(reconciliation::character_loadouts_for_load(reconciliation::epoch()));
     // Equipment is captured at payload construction, committed only after a
@@ -1363,7 +1362,9 @@ int main()
         try { character_loadouts::restore(live.data(), *equipment); }
         catch (const std::exception&) { destination_rejected = true; }
         assert(destination_rejected && live == mismatched);
+        reconciliation::record_sora_award(0, 2'000, true, reconciliation::epoch());
         reconciliation::capture_character_loadouts(first);
+        reconciliation::record_sora_award(0, 1'000, true, reconciliation::epoch());
         reconciliation::file_open(L"synthetic/KHIII_slot91.bin", GENERIC_WRITE, 910, 0);
         reconciliation::file_closed(910, true);
         (*equipment)[0][0xd8] = 0; // Unequipped is an authoritative empty slot.
@@ -1373,15 +1374,18 @@ int main()
         reconciliation::file_open(L"synthetic/KHIII_slot91.bin", GENERIC_READ, 911, 0);
         auto restored = reconciliation::character_loadouts_for_load(reconciliation::epoch());
         assert(restored && restored->saved_character_loadouts && *restored->saved_character_loadouts == *first);
+        assert(restored->sora_earned_experience == 2'000);
         // A failed overwrite must retain slot 91, and cannot leak its snapshot
         // into a later save that has no native construction boundary.
         reconciliation::capture_character_loadouts(equipment);
+        reconciliation::record_sora_award(0, 2'000, true, reconciliation::epoch());
         reconciliation::file_open(L"synthetic/KHIII_slot91.bin", GENERIC_WRITE, 912, 0);
         reconciliation::file_closed(912, false);
         reconciliation::file_open(L"synthetic/KHIII_slot93.bin", GENERIC_WRITE, 930, 0);
         reconciliation::file_closed(930, true);
         reconciliation::auto_save_begin(0);
         reconciliation::capture_character_loadouts(first);
+        reconciliation::record_sora_award(0, 1'000, true, reconciliation::epoch());
         reconciliation::file_open(L"synthetic/KHIII_slot0.bin", GENERIC_WRITE, 940, 0);
         reconciliation::file_closed(940, true);
         reconciliation::stop();
@@ -1389,9 +1393,11 @@ int main()
         reconciliation::file_open(L"synthetic/KHIII_slot91.bin", GENERIC_READ, 913, 0);
         restored = reconciliation::character_loadouts_for_load(reconciliation::epoch());
         assert(restored && restored->saved_character_loadouts && *restored->saved_character_loadouts == *first);
+        assert(restored->sora_earned_experience == 2'000);
         reconciliation::file_open(L"synthetic/KHIII_slot92.bin", GENERIC_READ, 921, 0);
         restored = reconciliation::character_loadouts_for_load(reconciliation::epoch());
         assert(restored && restored->saved_character_loadouts && (*restored->saved_character_loadouts)[0][0xd8] == 0);
+        assert(restored->sora_earned_experience == 3'000);
         reconciliation::file_open(L"synthetic/KHIII_slot93.bin", GENERIC_READ, 931, 0);
         restored = reconciliation::character_loadouts_for_load(reconciliation::epoch());
         assert(restored && !restored->saved_character_loadouts);
@@ -1406,6 +1412,7 @@ int main()
         reconciliation::file_open(L"synthetic/KHIII_slot0.bin", GENERIC_READ, 932, 0);
         const auto autosaved = reconciliation::character_loadouts_for_load(reconciliation::epoch());
         assert(autosaved && autosaved->saved_character_loadouts && *autosaved->saved_character_loadouts == *first);
+        assert(autosaved->sora_earned_experience == 4'000);
     }
     reconciliation::stop();
     std::filesystem::remove_all(root);

@@ -292,7 +292,7 @@ namespace kh3ap::settings
     inline constexpr uint64_t s_lucky_mark_item_id_to_reward_text_egs_offset = 0x18D91E0;
     inline constexpr int s_lucky_mark_native_ap_resolver_max_diagnostic_events = 1400;
     inline constexpr int s_lucky_mark_native_ap_resolver_converter_sample_events = 64;
-    inline constexpr std::wstring_view s_build_stamp = L"KH3AP 2.0.4 2026-12-09";
+    inline constexpr std::wstring_view s_build_stamp = L"KH3AP 2.1.0 2026-12-11";
     inline constexpr bool s_enable_starting_player_pawn_cache_hook = true;
     // The he_02 tutorial bytecode bypass now removes its Shoot Flow false call
     // directly. Keep the old recovery service dormant so it cannot grant Shoot
@@ -336,7 +336,6 @@ namespace kh3ap::settings
     inline constexpr auto s_runtime_he02_death_mirror_auto_spawn_stable_delay = std::chrono::seconds(3);
     inline constexpr auto s_runtime_he02_death_mirror_auto_spawn_retry_interval = std::chrono::seconds(3);
     inline constexpr auto s_runtime_he02_death_mirror_auto_spawn_verification_delay = std::chrono::seconds(20);
-    inline constexpr auto s_bridge_dir_cache_ttl = std::chrono::seconds(1);
     inline constexpr std::wstring_view s_bridge_protocol_name = L"kh3_ap_file_bridge";
     inline constexpr int s_bridge_protocol_version = 1;
     inline constexpr std::wstring_view s_bp_get_item_path = L"/Script/TresGame.TresGameBlueprintLibrary:BP_TresGetItem";

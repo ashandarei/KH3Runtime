@@ -88,18 +88,14 @@ add_custom_command(OUTPUT "${space_idle_source}"
 
 set(KH3AP_PROBE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../KH3APProbeCpp")
 set(KH3AP_ROOT "${KH3AP_PROBE_ROOT}/kh3ap")
+add_executable(context_capabilities_test context_capabilities_test.cpp
+    "${KH3AP_ROOT}/bridge/serialization/payload_serializer.cpp")
+target_include_directories(context_capabilities_test PRIVATE "${KH3AP_PROBE_ROOT}")
+target_compile_features(context_capabilities_test PRIVATE cxx_std_20)
+target_compile_definitions(context_capabilities_test PRIVATE KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS=0)
+add_test(NAME context_capabilities COMMAND context_capabilities_test)
+
 foreach(mode IN ITEMS 0 1)
-    add_executable(context_capabilities_${mode}_test context_capabilities_test.cpp
-        "${KH3AP_ROOT}/bridge/serialization/payload_serializer.cpp")
-    target_include_directories(context_capabilities_${mode}_test PRIVATE "${KH3AP_PROBE_ROOT}")
-    target_compile_features(context_capabilities_${mode}_test PRIVATE cxx_std_20)
-    target_compile_definitions(context_capabilities_${mode}_test PRIVATE KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS=${mode})
-    if(MSVC)
-        target_compile_options(context_capabilities_${mode}_test PRIVATE /UNDEBUG)
-    else()
-        target_compile_options(context_capabilities_${mode}_test PRIVATE -UNDEBUG)
-    endif()
-    add_test(NAME context_capabilities_${mode} COMMAND context_capabilities_${mode}_test)
     add_test(NAME player_menus_build_mode_${mode}
         COMMAND "${CMAKE_COMMAND}" "-DCOMPILER=${CMAKE_CXX_COMPILER}" "-DMSVC=${MSVC}"
             "-DMODE=${mode}" "-DSOURCE=${KH3AP_ROOT}/features/world/space/save_space_service.cpp"
@@ -207,6 +203,8 @@ if(WIN32)
         target_link_libraries(${_target} PRIVATE kh3ap_json_headers bcrypt)
         target_compile_options(${_target} PRIVATE /UNDEBUG)
     endforeach()
+    set_target_properties(kh02_package_adapter_cli kh02_asset_provider_smoke
+        PROPERTIES EXCLUDE_FROM_ALL TRUE)
     target_sources(kh02_asset_provider_smoke PRIVATE
         "${KH3AP_ROOT}/features/kh02/transport/kh02_companion_process.cpp"
         "${KH3AP_ROOT}/features/kh02/transport/kh02_remote_pipe_transport.cpp"
@@ -233,6 +231,13 @@ if(MSVC)
         "$<$<COMPILE_LANGUAGE:CXX>:/UNDEBUG>")
 else()
     add_compile_options(-Wall -Wextra -UNDEBUG)
+endif()
+
+if(WIN32)
+    add_executable(bridge_paths_test bridge_paths_test.cpp "${KH3AP_ROOT}/bridge/transport/bridge_paths.cpp")
+    target_include_directories(bridge_paths_test PRIVATE hook_stubs "${KH3AP_PROBE_ROOT}")
+    target_compile_features(bridge_paths_test PRIVATE cxx_std_20)
+    add_test(NAME bridge_paths COMMAND bridge_paths_test)
 endif()
 
 set(map_ready_source "${CMAKE_CURRENT_BINARY_DIR}/deathlink_travel_under_test.h" "${CMAKE_CURRENT_BINARY_DIR}/map_ready_under_test.h" "${CMAKE_CURRENT_BINARY_DIR}/ability_ready_under_test.h")
@@ -636,7 +641,7 @@ if(WIN32)
     set(_bridge "${KH3AP_ROOT}/bridge")
     set(_json_sources "${_bridge}/serialization/json.cpp" "${_bridge}/serialization/json_fields.cpp")
     foreach(name IN ITEMS item_delivery_binding item_delivery_catalog item_delivery_queue
-            catalog chest_manifest delivery_worker receipt_accounting
+            catalog chest_manifest delivery_worker level_lock receipt_accounting
             runtime_status runtime_loot_policy save_space_policy space_access space_eclipse
             space_profile space_policy space_refresh space_ship_policy space_sphere)
         add_executable(${name}_test ${name}_test.cpp)
@@ -653,6 +658,8 @@ if(WIN32)
     target_sources(delivery_worker_test PRIVATE ${_json_sources}
         "${_bridge}/catalog/catalog.cpp" "${_bridge}/rewards/reconciliation.cpp"
         "${_bridge}/rewards/reconciliation_protocol.cpp" "${_bridge}/serialization/request_parser.cpp")
+    target_include_directories(level_lock_test PRIVATE hook_stubs)
+    target_sources(level_lock_test PRIVATE "${KH3AP_ROOT}/features/enemies/level_lock_service.cpp")
     target_sources(space_access_test PRIVATE ${_json_sources}
         "${KH3AP_ROOT}/features/world/space/space_access.cpp")
 

@@ -46,6 +46,7 @@ namespace kh3ap
         void refresh_victory_bonuses();
         void refresh_alternate_stats();
         bool start_king_mickey_trap(RC::Unreal::UObject* pawn, int64_t receipt_index = -1);
+        bool king_mickey_trap_locked();
         bool manual_swaps_blocked();
         bool handoff_pending();
         bool enabled();

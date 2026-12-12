@@ -82,7 +82,7 @@ namespace kh3ap
                     return;
                 }
                 next_poll = now + enemy_clear_update_interval;
-                if (requests.update(config.bridge_dir(), true))
+                if (requests.update_session(config.bridge_dir, true))
                 {
                     accept();
                 }

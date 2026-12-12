@@ -327,7 +327,7 @@
     },
     {
       "id": "attack_begin",
-      "source": "KH3APProbeCpp/kh3ap/features/player/combat/character_ground_slam.cpp",
+      "runtime": false,
       "egs": {
         "rva": "0x6ea610",
         "bytes": "488bc448895810488978184c89702055"
@@ -339,7 +339,7 @@
     },
     {
       "id": "attack_end",
-      "source": "KH3APProbeCpp/kh3ap/features/player/combat/character_ground_slam.cpp",
+      "runtime": false,
       "egs": {
         "rva": "0x6ea7c0",
         "bytes": "48895c241048896c2418564883ec20498be8488bda488bf14885d2743f"
@@ -1563,7 +1563,7 @@
     },
     {
       "id": "mickey_hud_close",
-      "source": "KH3APProbeCpp/kh3ap/features/player/characters/character_swap.cpp",
+      "source": "KH3APProbeCpp/kh3ap/features/player/characters/character_swap_encounters.cpp",
       "egs": {
         "rva": "0x18e3a60",
         "bytes": "48895c2408574883ec20488b9960010000488bf94885db0f"
@@ -1576,7 +1576,7 @@
     },
     {
       "id": "mickey_hud_restore_mode",
-      "source": "KH3APProbeCpp/kh3ap/features/player/characters/character_swap.cpp",
+      "source": "KH3APProbeCpp/kh3ap/features/player/characters/character_swap_encounters.cpp",
       "egs": {
         "rva": "0x18e3b74",
         "bytes": "c787bc01000000000000"
@@ -1681,6 +1681,18 @@
       "steam": {
         "rva": "0x1702f70",
         "bytes": "488bc45541564157488d68a14881ecb000000048c745"
+      }
+    },
+    {
+      "id": "camp_use_item",
+      "source": "KH3APProbeCpp/kh3ap/features/player/characters/character_swap_stats.cpp",
+      "egs": {
+        "rva": "0x1138230",
+        "bytes": "48895c240848896c24104889742418574154415541564157"
+      },
+      "steam": {
+        "rva": "0xebe1e0",
+        "bytes": "48895c240848896c2410488974241848897c242041544156"
       }
     },
     {

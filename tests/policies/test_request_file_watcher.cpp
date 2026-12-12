@@ -53,6 +53,34 @@ int main()
                        std::to_string(GetTickCount64()));
     assert(!std::filesystem::exists(root));
     {
+        kh3ap::RequestFileWatcher watcher{L"request.json"};
+        int resolutions{};
+        const auto resolve = [&]()
+        {
+            ++resolutions;
+            return std::optional{root};
+        };
+        assert(!watcher.update_session(resolve));
+        assert(std::filesystem::create_directory(root));
+        assert(!watcher.update_session(resolve));
+        for (int frame = 0; frame < 10000; ++frame)
+        {
+            assert(!watcher.update_session(resolve, true));
+        }
+        write_file(root / "request.json", "wake");
+        const auto deadline = Clock::now() + 1s;
+        while (!watcher.update_session(resolve))
+        {
+            assert(Clock::now() < deadline);
+            std::this_thread::sleep_for(1ms);
+        }
+        assert(watcher.directory() == root);
+        assert(watcher.update_session(resolve, true));
+        assert(resolutions == 1);
+        assert(std::filesystem::remove(root / "request.json"));
+    }
+    assert(std::filesystem::remove(root));
+    {
         kh3ap::RequestFileWatcher watcher{L"request.json", L"second.json"};
         assert(!watcher.update(std::nullopt));
         // Selecting a directory before the client creates it must not leave
@@ -73,6 +101,8 @@ int main()
         assert(await_change(watcher, root));
         assert(!watcher.update(root, true));
 
+        write_file(root / L"status.json", "heartbeat");
+        assert_idle(watcher, root);
         write_file(root / L"second.json", "second request");
         assert(await_change(watcher, root));
         assert(watcher.update(root, true));

@@ -36,8 +36,8 @@ from those repairs. Ordinary AP replay retains the complete reward bundle.
 
 Reconciliation derives one delivery schedule per publication. Pending receipts
 still gate presentation while gameplay is blocked. Receipt projections compare
-all typed inputs before encoding; save previews include membership, eligibility,
-descriptions and errors. Acknowledgement history participates even when active
+all typed inputs before encoding. Save snapshots depend only on saved receipt
+membership and errors. Acknowledgement history participates even when active
 membership is unchanged. Preserve durable commits and save/retry event ordering.
 
 `item_grant_poll_helpers.cpp` owns request selection/arming and the early map gate.

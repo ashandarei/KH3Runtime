@@ -961,7 +961,7 @@ namespace kh3ap::character_swap
         if (ascension_locked() || session.pending ||
             (!trap_target && pawn != current_hero() && !character_unlocks::available(target)) ||
             target != swap_target(pawn) ||
-            (starting_trap && !runtime_trap_application_state_status(pawn).ready))
+            (starting_trap && !runtime_trap_application_state_status(pawn, king_mickey_trap_method).ready))
         {
             return false;
         }

@@ -5,6 +5,7 @@
 #include <polyhook2/Detour/x64Detour.hpp>
 #include "kh3ap/features/kh02/core/kh02_profile.h"
 #include "kh02_mickey_link.h"
+#include "kh02_wayfinder.h"
 #include "kh3ap/features/kh02/core/kh02_context_refresh.h"
 #include "kh3ap/features/kh02/core/kh02_data_table.h"
 #include "kh3ap/core/reflection/reflected_function_call.h"
@@ -90,6 +91,15 @@ namespace kh3ap
         Kh02Localization localization;
         std::unique_ptr<PLH::x64Detour> hook;
         std::unique_ptr<PLH::x64Detour> friend_hook;
+        std::unique_ptr<PLH::x64Detour> finish_hook;
+        uint64_t original_finish{};
+        FWeakObjectPtr wayfinder_pawn;
+        FWeakObjectPtr finish_state;
+        Clock::time_point finish_deadline{};
+        FWeakObjectPtr hud_controller;
+        FWeakObjectPtr hud_pawn;
+        Clock::time_point hud_deadline{};
+        uint64_t finishes{};
         uint64_t original{};
         uint64_t original_friend{};
         FWeakObjectPtr source_pawn;
@@ -104,6 +114,53 @@ namespace kh3ap
         uint64_t native_rejections{};
         std::string phase{"idle"};
         std::string label_text;
+
+        void on_link(UObject* pawn)
+        {
+            Kh02Story::record_mickey_link(pawn);
+            wayfinder_pawn = {};
+            try
+            {
+                if (finish_hook && player_kind(pawn) == aqua_player_id && kh02_wayfinder::prepare(pawn))
+                {
+                    wayfinder_pawn = make_uobject_weak(pawn);
+                }
+            }
+            catch (const std::exception& error)
+            {
+                phase = error.what();
+            }
+        }
+
+        static void start_finish(UObject* state)
+        {
+            auto* self = active;
+            auto* pawn = self->wayfinder_pawn.Get();
+            if (pawn && in_islands(pawn) && party_native::read_object_like_property(state, L"MyCharPawn") == pawn)
+            {
+                try
+                {
+                    if (kh02_wayfinder::start(state, pawn))
+                    {
+                        self->hud_pawn = self->wayfinder_pawn;
+                        self->wayfinder_pawn = {};
+                        self->finish_state = make_uobject_weak(state);
+                        self->finish_deadline = Clock::now() + std::chrono::seconds(6);
+                        self->hud_controller =
+                            make_uobject_weak(party_native::read_object_like_property(pawn, L"Controller"));
+                        self->hud_deadline = Clock::now() + std::chrono::seconds(15);
+                        ++self->finishes;
+                        self->phase = "wayfinder_finish";
+                        return;
+                    }
+                }
+                catch (const std::exception& error)
+                {
+                    self->phase = error.what();
+                }
+            }
+            reinterpret_cast<void (*)(UObject*)>(self->original_finish)(state);
+        }
 
         static bool friend_eligible(UObject* manager, int command, void* output)
         {
@@ -156,11 +213,11 @@ namespace kh3ap
             }
             const bool accepted = reinterpret_cast<Dispatch>(self->original)(queue_interface, command, info);
             accepted ? ++self->native_accepts : ++self->native_rejections;
+            self->phase = accepted ? "native_link_dispatched" : "native_link_rejected";
             if (accepted)
             {
-                Kh02Story::record_mickey_link(pawn);
+                self->on_link(pawn);
             }
-            self->phase = accepted ? "native_link_dispatched" : "native_link_rejected";
             return accepted;
         }
 
@@ -195,6 +252,19 @@ namespace kh3ap
                 hook.reset();
                 phase = "link_friend_hook_failed";
                 return false;
+            }
+            // Keep normal Light Chain available even if Finish is unsupported.
+            if (kh02_native::verify_sites({Site::style_finish_start, Site::style_bind_update, Site::wayfinder_update,
+                                           Site::wayfinder_party_action}))
+            {
+                finish_hook =
+                    std::make_unique<PLH::x64Detour>(base + kh02_native::rva(Site::style_finish_start),
+                                                     reinterpret_cast<uintptr_t>(&start_finish), &original_finish);
+                if (!finish_hook->hook())
+                {
+                    finish_hook.reset();
+                    phase = "wayfinder_hook_failed";
+                }
             }
             return true;
         }
@@ -310,6 +380,44 @@ namespace kh3ap
                 impl->refresh.complete(true, now);
             }
         }
+        // The native attack acquires its homing target after Start. Resolve
+        // it only for a pending Finish and stop on a state or world change.
+        if (impl->finish_deadline != Clock::time_point{})
+        {
+            auto* pawn = player();
+            if (now >= impl->finish_deadline || !is_uobject_valid_fast(pawn) || !in_islands(pawn) ||
+                kh02_wayfinder::clear_hold(impl->finish_state.Get(), pawn))
+            {
+                impl->finish_deadline = {};
+                impl->finish_state = {};
+            }
+        }
+        // The style can outlive the hold and native state dispatch. Only
+        // watch the owning controller while this specific Finish is pending.
+        if (impl->hud_deadline != Clock::time_point{})
+        {
+            auto* controller = impl->hud_controller.Get();
+            bool done = true;
+            try
+            {
+                if (now < impl->hud_deadline && is_uobject_valid_fast(controller) &&
+                    actor_owning_world(controller) == kh02_current_story_world() &&
+                    party_native::read_object_like_property(controller, L"Pawn") == impl->hud_pawn.Get())
+                {
+                    done = kh02_wayfinder::finish_hud_done(controller);
+                }
+            }
+            catch (const std::exception& error)
+            {
+                impl->phase = error.what();
+            }
+            if (done)
+            {
+                impl->hud_deadline = {};
+                impl->hud_controller = {};
+                impl->hud_pawn = {};
+            }
+        }
         if (!impl->pending)
         {
             return;
@@ -351,11 +459,11 @@ namespace kh3ap
         const bool accepted =
             reinterpret_cast<Dispatch>(impl->original)(queue_interface, light_chain_command, impl->command_info.Get());
         accepted ? ++impl->native_accepts : ++impl->native_rejections;
+        impl->phase = accepted ? "native_link_dispatched_as_aqua" : "native_link_rejected_after_handoff";
         if (accepted)
         {
-            Kh02Story::record_mickey_link(pawn);
+            impl->on_link(pawn);
         }
-        impl->phase = accepted ? "native_link_dispatched_as_aqua" : "native_link_rejected_after_handoff";
         impl->pending = false;
     }
 
@@ -366,6 +474,9 @@ namespace kh3ap
                               {"pending", impl->pending},
                               {"label_ready", impl->label_ready},
                               {"label_text", impl->label_text},
+                              {"finish_supported", impl->finish_hook != nullptr},
+                              {"finish_prepared", impl->wayfinder_pawn.Get() != nullptr},
+                              {"finishes", impl->finishes},
                               {"selections", impl->selections},
                               {"native_accepts", impl->native_accepts},
                               {"native_rejections", impl->native_rejections}}
@@ -394,7 +505,7 @@ namespace kh3ap
             // Mickey's generic Aqua offer path always substitutes Wayfinder.
             auto* controller = party_native::read_object_like_property(pawn, L"Controller");
             ReflectedFunctionCall offer(controller, L"NotifySetActionCommand", "kh02_link_offer",
-                                    reflected_parameter_limit_bytes);
+                                        reflected_parameter_limit_bytes);
             offer.integer(L"inCommand", light_chain_command);
             offer.number(L"inTimer", diagnostic_offer_seconds);
             offer.object(L"pUICommandInfo", nullptr);

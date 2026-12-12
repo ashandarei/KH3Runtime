@@ -489,7 +489,7 @@ namespace kh3ap
             }
             try
             {
-                if (requests.update(config.bridge_dir(), true))
+                if (requests.update_session(config.bridge_dir, true))
                 {
                     accept();
                 }

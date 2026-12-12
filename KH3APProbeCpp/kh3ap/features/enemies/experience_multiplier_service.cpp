@@ -4,8 +4,11 @@
 #include "kh3ap/features/enemies/experience_multiplier_service.h"
 
 #include "kh3ap/features/enemies/experience_multiplier_math.h"
+#include "kh3ap/features/enemies/level_lock_service.h"
+#include "kh3ap/bridge/serialization/json_fields.h"
 #include "kh3ap/core/events/character_level_events.h"
 #include "kh3ap/core/settings/goa_settings_service.h"
+#include "kh3ap/core/settings/pak_seed_settings.h"
 
 #ifdef S
 #pragma push_macro("S")
@@ -33,6 +36,7 @@
 #include <cstring>
 #include <format>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -50,6 +54,12 @@ namespace kh3ap
         constexpr auto egs_award_cap_unwind_begin_rva = 0x7d90ad;
         constexpr auto vanilla_experience_award_cap = 999;
         constexpr auto expanded_experience_award_cap = 9999999;
+        constexpr auto steam_experience_modifier_rva = 0x632cb0;
+        constexpr auto egs_experience_modifier_rva = 0x7d9000;
+        constexpr std::array<uint8_t, 16> experience_modifier_prologue{
+            0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x6c,
+            0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x57,
+        };
 
         // This function is the common Sora EXP award path. EDX contains the
         // vanilla base award, R8D selects the progression lane, and the
@@ -250,6 +260,14 @@ namespace kh3ap
     {
         using ExperienceAwardFn = void (*)(void* save_owner, int32_t base_experience,
                                            int32_t progression_lane, void* presentation_context);
+        using ExperienceModifierFn = int (*)(int, RC::Unreal::UObject*, int);
+
+        // Consumed by exactly one modifier call, including nested awards.
+        struct ModifierContext
+        {
+            level_lock::Award* award;
+            int release;
+        };
 
         explicit Impl(RuntimeExperienceMultiplierConfig config) : config_(std::move(config))
         {
@@ -396,6 +414,12 @@ namespace kh3ap
 
         auto uninstall_native_award_hook() -> void
         {
+            if (modifier_detour_)
+            {
+                modifier_detour_->unHook();
+                modifier_detour_.reset();
+                original_modifier_.store(0, std::memory_order_release);
+            }
             if (award_cap_address_)
             {
                 const bool steam = storefront_ == STR("steam");
@@ -422,6 +446,61 @@ namespace kh3ap
             trampoline_ = 0;
             target_ = 0;
             hook_installed_ = false;
+        }
+
+        static auto experience_modifier_detour(int base, RC::Unreal::UObject* pawn, int difficulty) noexcept -> int
+        {
+            const auto original = reinterpret_cast<ExperienceModifierFn>(
+                original_modifier_.load(std::memory_order_acquire));
+            const auto [award, release] = std::exchange(modifier_context_, {});
+            if (release > 0)
+            {
+                return release;
+            }
+            const int earned = original ? original(base, pawn, difficulty) : 0;
+            if (!award || earned <= 0)
+            {
+                return earned;
+            }
+            award->earned = earned;
+            return award->allowed();
+        }
+
+        auto install_experience_modifier() -> bool
+        {
+            if (!hook_installed_)
+            {
+                return false;
+            }
+            const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+            const auto rva = storefront_ == STR("steam") ? steam_experience_modifier_rva : egs_experience_modifier_rva;
+            modifier_address_ = base + rva;
+            DWORD64 image_base{};
+            const auto function = RtlLookupFunctionEntry(modifier_address_, &image_base, nullptr);
+            if (!function || image_base != base || function->BeginAddress != rva ||
+                std::memcmp(reinterpret_cast<const void*>(modifier_address_), experience_modifier_prologue.data(),
+                    experience_modifier_prologue.size()) != 0)
+            {
+                return false;
+            }
+            modifier_detour_ = std::make_unique<PLH::x64Detour>(modifier_address_,
+                reinterpret_cast<uint64_t>(&Impl::experience_modifier_detour), &modifier_trampoline_);
+            if (!modifier_detour_->hook() || !modifier_trampoline_)
+            {
+                modifier_detour_.reset();
+                return false;
+            }
+            original_modifier_.store(modifier_trampoline_, std::memory_order_release);
+            return true;
+        }
+
+        static void pay_banked_experience(RC::Unreal::UObject* save_owner, int amount)
+        {
+            // The bank already includes the multiplier and game modifiers.
+            const auto previous = std::exchange(modifier_context_, ModifierContext{nullptr, amount});
+            reinterpret_cast<ExperienceAwardFn>(original_award_.load(std::memory_order_acquire))(
+                save_owner, 1, 0, nullptr);
+            modifier_context_ = previous;
         }
 
         static auto experience_award_detour(void* save_owner, int32_t base_experience,
@@ -459,8 +538,19 @@ namespace kh3ap
                 shared_experience_revision.fetch_add(1, std::memory_order_release);
                 return;
             }
+            std::optional<level_lock::Award> bank;
+            if (owner && owner->level_lock_ && forwarded_experience > 0 && progression_lane == 0)
+            {
+                bank = owner->level_lock_->begin_award(static_cast<RC::Unreal::UObject*>(save_owner));
+            }
+            const auto previous = std::exchange(modifier_context_, ModifierContext{bank ? &*bank : nullptr, 0});
             reinterpret_cast<ExperienceAwardFn>(original_address)(
                 save_owner, forwarded_experience, progression_lane, presentation_context);
+            modifier_context_ = previous;
+            if (bank)
+            {
+                level_lock::Service::record_award(*bank);
+            }
             if (progression_lane == 0 && forwarded_experience > 0)
             {
                 shared_experience_revision.fetch_add(1, std::memory_order_release);
@@ -476,6 +566,18 @@ namespace kh3ap
             installed_ = true;
             sync_multiplier_from_settings();
             const bool hook_installed = install_native_award_hook();
+            if (installed_seed_slot_data().int64_field("level_lock") == 1)
+            {
+                if (install_experience_modifier())
+                {
+                    level_lock_.emplace();
+                    Output::send<LogLevel::Normal>(STR("[KH3APProbeCpp] Sora Level Lock active=true\n"));
+                }
+                else
+                {
+                    Output::send<LogLevel::Error>(STR("[KH3APProbeCpp] Sora Level Lock unavailable: EXP hook failed\n"));
+                }
+            }
             const RuntimeExperienceMultiplierStatus current = status();
             Output::send<LogLevel::Normal>(STR("[KH3APProbeCpp] Runtime EXP multiplier initialized "
                                                "selected={} seed_default={} applied={} "
@@ -486,8 +588,12 @@ namespace kh3ap
                                            hook_installed, config_.build_stamp);
         }
 
-        auto tick() -> void
+        auto tick(uint64_t state_event) -> void
         {
+            if (level_lock_)
+            {
+                level_lock_->tick(state_event, config_.sora, pay_banked_experience);
+            }
             const uint64_t observed = observed_award_count_.load(std::memory_order_acquire);
             if (observed == reported_award_count_)
             {
@@ -559,6 +665,12 @@ namespace kh3ap
 
         inline static std::atomic<Impl*> hook_owner_{nullptr};
         inline static std::atomic_uintptr_t original_award_{0};
+        inline static std::atomic_uintptr_t original_modifier_{0};
+        inline static thread_local ModifierContext modifier_context_{};
+        uint64_t modifier_trampoline_{};
+        uintptr_t modifier_address_{};
+        std::unique_ptr<PLH::x64Detour> modifier_detour_;
+        std::optional<level_lock::Service> level_lock_;
     };
 
     RuntimeExperienceMultiplierService::RuntimeExperienceMultiplierService(
@@ -568,6 +680,20 @@ namespace kh3ap
     }
 
     RuntimeExperienceMultiplierService::~RuntimeExperienceMultiplierService() = default;
+
+    auto RuntimeExperienceMultiplierService::owns_experience_modifier(uintptr_t address) -> bool
+    {
+        const auto* owner = Impl::hook_owner_.load(std::memory_order_acquire);
+        return owner && owner->level_lock_ && owner->modifier_address_ == address;
+    }
+
+    auto RuntimeExperienceMultiplierService::limit_shared_sora_award(void* save_owner, int earned) -> int
+    {
+        auto* owner = Impl::hook_owner_.load(std::memory_order_acquire);
+        return owner && owner->level_lock_
+            ? owner->level_lock_->limit_shared_award(static_cast<RC::Unreal::UObject*>(save_owner), earned)
+            : earned;
+    }
     RuntimeExperienceMultiplierService::RuntimeExperienceMultiplierService(
         RuntimeExperienceMultiplierService&&) noexcept = default;
     auto
@@ -579,9 +705,9 @@ namespace kh3ap
         impl_->install_once();
     }
 
-    auto RuntimeExperienceMultiplierService::tick() -> void
+    auto RuntimeExperienceMultiplierService::tick(uint64_t state_event) -> void
     {
-        impl_->tick();
+        impl_->tick(state_event);
     }
 
     auto RuntimeExperienceMultiplierService::status() const -> RuntimeExperienceMultiplierStatus

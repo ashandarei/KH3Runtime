@@ -27,7 +27,6 @@ namespace kh3ap::composition_detail
         static kh3ap::BridgePathResolver resolver{
             std::wstring{s_default_output_path},
             std::wstring{s_probe_config_path},
-            s_bridge_dir_cache_ttl,
             s_debug_logging,
         };
         return resolver;

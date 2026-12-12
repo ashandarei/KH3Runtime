@@ -2,6 +2,7 @@
 #include "kh02_mirror_travel_policy.h"
 #include <Unreal/FWeakObjectPtr.hpp>
 #include <optional>
+#include <nlohmann/json_fwd.hpp>
 
 namespace kh3ap
 {
@@ -17,6 +18,7 @@ namespace kh3ap
         auto starts_boss_rush() const -> bool;
         void cancel();
         auto dispatch(RC::Unreal::UObject* current_world, const Kh02StoryFlags& source_flags) -> bool;
+        void restore_arrival_position(RC::Unreal::UObject* pawn, nlohmann::json& proof);
         std::wstring arrival_tag;
         std::wstring arrival_package;
 

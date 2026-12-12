@@ -1,7 +1,6 @@
 #pragma once
-#include "kh3ap/bridge/rewards/receipts.h"
 #include "kh3ap/bridge/serialization/json.h"
-#include <map>
+#include <cstdint>
 #include <set>
 #include <string>
 #include <utility>
@@ -18,27 +17,6 @@ namespace kh3ap::client_presentation
     }
     inline auto text(const Json& value) -> std::string
     { return value.is_string() ? value.get_ref<const std::string&>() : std::string{}; }
-
-    inline auto replay_items(const reconciliation::Receipts& saved,
-            const std::set<int64_t>& eligible, const Json::object_t& descriptions) -> Json
-    {
-        Json::array_t pending;
-        for (const auto index : eligible)
-        {
-            if (saved.contains(index)) continue;
-            // A recovered journal can be ahead of the server's last save.
-            // Keep those receipts, but wait for their metadata before previewing them.
-            const auto description = descriptions.find(std::to_string(index));
-            if (description == descriptions.end()) continue;
-            const auto& item = description->second;
-            // Starting inventory and server commands are not AP replay previews.
-            if (field(item, "location_id").is_number() && item["location_id"].get<double>() == -2) continue;
-            if (field(item, "from_player").is_number() && item["from_player"].get<double>() == 0 &&
-                text(field(item, "location_name")) == "Server") continue;
-            pending.emplace_back(Json{{"index", index}, {"item_name", item["item_name"]}});
-        }
-        return pending;
-    }
 
     // Native descriptions already contain resolved item names and grant kinds.
     // Preserve every batch's messages in the event transport, rather than having

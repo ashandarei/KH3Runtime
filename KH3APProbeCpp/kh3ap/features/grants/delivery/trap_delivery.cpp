@@ -1,4 +1,5 @@
 #include "kh3ap/features/grants/trap_catalog.h"
+#include "kh3ap/features/player/characters/character_swap.h"
 #include "kh3ap/app/config.h"
 #include "kh3ap/bridge/transport/bridge_channels.h"
 #include "kh3ap/bridge/rewards/trap_queue.h"
@@ -49,6 +50,13 @@ namespace kh3ap
         const auto state = native_traps::view();
         if (!state->head || !state->ready) return;
         if (deathlink::view()->fenced) { native_traps::waiting("deathlink_transition_pending"); return; }
+        // Mickey's receipt commits on activation. Hold the next trap until
+        // possession returns, even if the ten-second effect has expired.
+        if (character_swap::king_mickey_trap_locked())
+        {
+            native_traps::waiting("king_mickey_trap_active");
+            return;
+        }
         const auto identity = current_identity();
         if (identity.seed != state->seed || identity.slot != state->slot)
         { native_traps::waiting("runtime_seed_mismatch"); return; }

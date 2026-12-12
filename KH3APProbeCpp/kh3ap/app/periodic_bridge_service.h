@@ -36,7 +36,6 @@ namespace kh3ap
         RuntimeApMessageGateState& ap_message_gate_state;
         RuntimeItemGrantService& item_grants;
         RuntimeControllerAbilityService& controller_abilities;
-        std::function<std::optional<std::filesystem::path>()> bridge_dir_resolver{};
         std::function<std::wstring()> runtime_context_resolver{};
         ManualAbilityStateProbeEmitter ability_array_probe{};
         ManualAbilityStateProbeEmitter targeted_sora_state_probe{};
@@ -69,7 +68,7 @@ namespace kh3ap
         auto request_keyblade_style_refresh() -> void;
         auto request_lifecycle_refresh() -> void;
         auto notify_treasure_changed() -> void;
-        auto install_event_hooks() -> void;
+        auto install_event_hooks(const std::optional<std::filesystem::path>& bridge_dir) -> void;
 
     private:
         struct Impl;

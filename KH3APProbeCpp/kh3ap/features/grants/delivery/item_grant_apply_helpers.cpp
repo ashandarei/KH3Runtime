@@ -238,6 +238,10 @@ namespace kh3ap
             -> RuntimeGrantSafetyStatus
         {
             const RuntimeHotPathProfileScope profile{STR("runtime_item_grant:final_safety")};
+            if (defer_trap_for_mickey(character_swap::king_mickey_trap_locked(), request.grant_method))
+            {
+                return {false, L"king_mickey_trap_active", {}};
+            }
             if (game_over_reward)
             {
                 const auto view = reconciliation::view();
@@ -301,7 +305,7 @@ namespace kh3ap
             {
                 return general_status;
             }
-            return runtime_trap_application_state_status(world_context_object);
+            return runtime_trap_application_state_status(world_context_object, request.grant_method);
         }
 
         bool apply_manual_munny(const RuntimeItemGrantRequest& request,

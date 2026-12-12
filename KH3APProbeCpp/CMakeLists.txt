@@ -32,6 +32,11 @@ add_library(${TARGET} SHARED
     kh3ap/app/composition/rewards_bindings.cpp
     kh3ap/features/world/space/save_space_service.cpp
     kh3ap/features/world/portals/portal_service.cpp
+    kh3ap/features/world/portals/portal_reflection.cpp
+    kh3ap/features/world/portals/portal_gate_inventory.cpp
+    kh3ap/features/world/portals/final_door.cpp
+    kh3ap/features/world/portals/portal_presentation.cpp
+    kh3ap/features/world/portals/portal_portraits.cpp
     kh3ap/features/world/space/space_embark_help.cpp
     kh3ap/core/text_format.cpp
     kh3ap/core/objects/asset_load_helpers.cpp
@@ -137,6 +142,7 @@ add_library(${TARGET} SHARED
     kh3ap/features/enemies/titan_partner_guard.cpp
     kh3ap/features/enemies/fun_heartless_service.cpp
     kh3ap/features/enemies/experience_multiplier_service.cpp
+    kh3ap/features/enemies/level_lock_service.cpp
     kh3ap/features/ui/goa_settings_menu.cpp
     kh3ap/features/ui/goa_randomization_menu.cpp
     kh3ap/features/ui/goa_music_menu.cpp
@@ -540,6 +546,7 @@ kh3ap_attach_movie_resources(${TARGET} "${CMAKE_CURRENT_SOURCE_DIR}")
 # and service construction. Normal AP services remain in the unconditional list.
 if(KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS)
     target_sources(${TARGET} PRIVATE
+        kh3ap/features/world/portals/portal_diagnostics.cpp
         kh3ap/features/player/combat/swap/diagnostics.cpp
         kh3ap/diagnostics/grants/manual_keyblade_enhancement_probe_helpers.cpp
         kh3ap/diagnostics/profiling/event_read_benchmark.cpp

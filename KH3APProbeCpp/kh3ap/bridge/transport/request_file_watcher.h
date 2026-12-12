@@ -32,6 +32,7 @@ namespace kh3ap
         std::optional<std::filesystem::path> directory_;
         std::vector<Entry> entries_;
         bool pending_{};
+        bool session_bound_{};
 
         void close_notification() noexcept
         {
@@ -75,6 +76,25 @@ namespace kh3ap
         ~RequestFileWatcher()
         {
             close_notification();
+        }
+
+        // The transport binds its root once. Reuse the directory while the
+        // notification handle reconnects, even if the client replaces it.
+        template <typename Resolver>
+        bool update_session(const Resolver& resolve, bool retry_pending = false)
+        {
+            if (!session_bound_)
+            {
+                const auto root = resolve();
+                session_bound_ = true;
+                return update(root, retry_pending);
+            }
+            return update(directory_, retry_pending);
+        }
+
+        const std::optional<std::filesystem::path>& directory() const
+        {
+            return directory_;
         }
 
         auto update(const std::optional<std::filesystem::path>& root, bool retry_pending = false)

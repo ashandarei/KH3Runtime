@@ -58,21 +58,6 @@ int main()
     rejects([&] { restored.restore(corrupt); });
     rejects([&] { integer(Json(1.5)); });
     rejects([&] { integer(Json(1e30)); });
-    Json::object_t preview_descriptions;
-    for (int i = 0; i < 6; ++i) preview_descriptions.emplace(std::to_string(i), Json{
-        {"index", i}, {"item_name", "Item " + std::to_string(i)}, {"location_id", i}, {"from_player", 2}});
-    preview_descriptions["4"]["location_id"] = -2;
-    preview_descriptions["5"]["from_player"] = 0; preview_descriptions["5"]["location_name"] = "Server";
-    kh3ap::reconciliation::Receipts sparse{0, {2}};
-    const auto preview = kh3ap::client_presentation::replay_items(sparse, {0, 1, 2, 3, 4, 5}, preview_descriptions);
-    assert(preview.get_ref<const Json::array_t&>().size() == 2);
-    assert(preview[0]["index"].get<double>() == 1 && preview[1]["index"].get<double>() == 3);
-    const auto recovered_preview = kh3ap::client_presentation::replay_items(sparse, {0, 1, 2, 3, 4, 5, 6}, preview_descriptions);
-    assert(recovered_preview.get_ref<const Json::array_t&>() == preview.get_ref<const Json::array_t&>());
-    preview_descriptions.emplace("6", Json{{"index", 6}, {"item_name", "Recovered item"}, {"location_id", 6}, {"from_player", 2}});
-    const auto complete_preview = kh3ap::client_presentation::replay_items(sparse, {0, 1, 2, 3, 4, 5, 6}, preview_descriptions);
-    assert(complete_preview.get_ref<const Json::array_t&>().size() == 3);
-    assert(complete_preview[2]["index"].get<double>() == 6);
     Json keyblade{{"index", 7}, {"item_name", "Crystal Snow"}, {"location_name", "Arendelle"},
         {"action", Json{{"kind", "grant_keyblade"}}}, {"kh3_secondary_rewards", Json::array_t{"Bonus: MP +3", "Magic: Cure"}}};
     const auto notices = kh3ap::client_presentation::applied_notifications({keyblade, keyblade}, {7});
