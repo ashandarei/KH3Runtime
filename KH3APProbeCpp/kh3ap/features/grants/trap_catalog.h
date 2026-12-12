@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string_view>
 #include "kh3ap/features/player/player_ids.h"
+#include "kh3ap/features/player/player_state_ids.h"
 
 namespace kh3ap
 {
@@ -67,6 +68,14 @@ namespace kh3ap
                player == player_id_value(PlayerId::Aqua) ||
                player == player_id_value(PlayerId::Kairi) ||
                player == player_id_value(PlayerId::Roxas);
+    }
+
+    // Mickey has no swim state or diving camera. ComboSwim can temporarily
+    // change movement mode, so check the action as well as the water volume.
+    constexpr bool blocks_mickey_swap(std::wstring_view method, uint8_t state)
+    {
+        return method == king_mickey_trap_method &&
+               (state == player_state_ids::swim || state == player_state_ids::combo_swim);
     }
 
     // Match the existing trap allowlist. In particular, Hopping/athletic steps

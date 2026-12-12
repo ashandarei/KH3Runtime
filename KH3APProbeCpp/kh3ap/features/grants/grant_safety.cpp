@@ -2,6 +2,7 @@
 #include "kh3ap/bridge/transport/bridge_channels.h"
 #include "kh3ap/features/grants/grant_safety.h"
 #include "kh3ap/features/grants/trap_catalog.h"
+#include "kh3ap/features/party/party_helpers.h"
 #include "kh3ap/features/player/characters/character_swap.h"
 
 #include <UnrealDef.hpp>
@@ -486,7 +487,8 @@ namespace kh3ap
         };
     }
 
-    static auto trap_current_state_status(RC::Unreal::UObject* pawn, RC::Unreal::UObject* component)
+    static auto trap_current_state_status(RC::Unreal::UObject* pawn, RC::Unreal::UObject* component,
+                                          std::wstring_view method = {})
             -> RuntimeGrantSafetyStatus
     {
         auto* current = try_read_runtime_sora_state_object_property(component, L"m_pCurrentState");
@@ -496,7 +498,7 @@ namespace kh3ap
             return {false, L"trap_live_state_unavailable", {}};
         }
         const auto state = read_u8_runtime_sora_state_property(current, L"MyStateID");
-        const bool allowed = state && runtime_trap_state_allowed(*state);
+        const bool allowed = state && runtime_trap_state_allowed(*state) && !blocks_mickey_swap(method, *state);
         return {allowed, allowed ? L"ready" : L"trap_live_state_not_allowed", {}};
     }
 
@@ -505,10 +507,11 @@ namespace kh3ap
         return trap_current_state_status(pawn, try_read_runtime_sora_state_object_property(pawn, L"MyStateComp"));
     }
 
-    auto runtime_trap_application_state_status(RC::Unreal::UObject* pawn) -> RuntimeGrantSafetyStatus
+    auto runtime_trap_application_state_status(RC::Unreal::UObject* pawn, std::wstring_view method)
+        -> RuntimeGrantSafetyStatus
     {
         auto* component = try_read_runtime_sora_state_object_property(pawn, L"MyStateComp");
-        auto status = trap_current_state_status(pawn, component);
+        auto status = trap_current_state_status(pawn, component, method);
         if (!status.ready)
         {
             return status;
@@ -523,11 +526,24 @@ namespace kh3ap
         }
         for (auto* queued : *queue)
         {
-            if (is_uobject_valid_fast(queued) &&
-                read_u8_runtime_sora_state_property(queued, L"MyStateID") == player_state_ids::athletic_flow)
+            if (!is_uobject_valid_fast(queued))
+            {
+                continue;
+            }
+            const auto state = read_u8_runtime_sora_state_property(queued, L"MyStateID");
+            if (state == player_state_ids::athletic_flow)
             {
                 return {false, L"trap_athletic_flow_queued", {}};
             }
+            if (state && blocks_mickey_swap(method, *state))
+            {
+                return {false, L"trap_swim_queued", {}};
+            }
+        }
+        if (method == king_mickey_trap_method &&
+            party_native::invoke_named_bool_getter(pawn, L"BP_IsInnerWater") != false)
+        {
+            return {false, L"king_mickey_trap_requires_dry_land", {}};
         }
         return status;
     }
