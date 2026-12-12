@@ -636,7 +636,7 @@ if(WIN32)
     set(_bridge "${KH3AP_ROOT}/bridge")
     set(_json_sources "${_bridge}/serialization/json.cpp" "${_bridge}/serialization/json_fields.cpp")
     foreach(name IN ITEMS item_delivery_binding item_delivery_catalog item_delivery_queue
-            catalog chest_manifest delivery_worker receipt_accounting
+            catalog chest_manifest delivery_worker level_lock receipt_accounting
             runtime_status runtime_loot_policy save_space_policy space_access space_eclipse
             space_profile space_policy space_refresh space_ship_policy space_sphere)
         add_executable(${name}_test ${name}_test.cpp)
@@ -653,6 +653,8 @@ if(WIN32)
     target_sources(delivery_worker_test PRIVATE ${_json_sources}
         "${_bridge}/catalog/catalog.cpp" "${_bridge}/rewards/reconciliation.cpp"
         "${_bridge}/rewards/reconciliation_protocol.cpp" "${_bridge}/serialization/request_parser.cpp")
+    target_include_directories(level_lock_test PRIVATE hook_stubs)
+    target_sources(level_lock_test PRIVATE "${KH3AP_ROOT}/features/enemies/level_lock_service.cpp")
     target_sources(space_access_test PRIVATE ${_json_sources}
         "${KH3AP_ROOT}/features/world/space/space_access.cpp")
 

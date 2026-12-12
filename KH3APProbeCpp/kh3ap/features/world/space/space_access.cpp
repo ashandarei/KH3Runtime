@@ -2,7 +2,7 @@
 #include "kh3ap/bridge/transport/bridge_channels.h"
 #include "kh3ap/features/world/space/space_access.h"
 #include "kh3ap/features/world/portals/portal_unlocks.h"
-#include "kh3ap/features/enemies/experience_bank.h"
+#include "kh3ap/features/enemies/level_lock_policy.h"
 #include "kh3ap/bridge/utilities.h"
 #include "kh3ap/bridge/serialization/json_fields.h"
 #include "kh3ap/bridge/transport/pipe_transport.h"
@@ -105,21 +105,9 @@ namespace kh3ap
         }
         if (!party_portals.empty())
             allowed.insert(L"ss");
-        level_lock_world_count = 0;
-        const bool caribbean_route = slot_settings->default_base_abilities ||
-            has(L"Ability: Air Slide") || has(L"Ability: Dodge Roll") || has(L"Ability: Glide") ||
-            (has(L"Magic: Blizzard") && (slot_settings->start_with_magic || has(L"Unlock: Magic")));
-        for (const auto* code : experience_bank::farming_worlds)
-        {
-            if (std::wstring_view{code} == L"ca" && !caribbean_route)
-            {
-                continue;
-            }
-            if (allowed.contains(code))
-            {
-                ++level_lock_world_count;
-            }
-        }
+        level_lock_world_count = level_lock::farming_world_count(
+            [this](const wchar_t* code) { return allowed.contains(code); }, has,
+            slot_settings->default_base_abilities, slot_settings->start_with_magic);
         access_ready = true;
         input_times = times;
         input_revisions = revisions;

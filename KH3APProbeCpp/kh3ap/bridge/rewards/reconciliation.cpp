@@ -13,7 +13,7 @@
 #include "kh3ap/features/player/combat/kairi_style_unlock.h"
 #include "kh3ap/features/kh02/rewards/kh02_reward_notice.h"
 #include "kh3ap/features/kh02/progress/kh02_progress_policy.h"
-#include "kh3ap/features/enemies/experience_bank.h"
+#include "kh3ap/bridge/rewards/experience_checkpoints.h"
 #include "kh3ap/features/kh02/progress/kh02_check_policy.h"
 #include "kh3ap/bridge/rewards/receipt_accounting.h"
 #include "kh3ap/core/performance_build.h"
@@ -170,9 +170,7 @@ namespace kh3ap::reconciliation
             bool initialized{}, loaded{}, dead{};
             int64_t generation{}, processed_epoch{1};
             std::map<int64_t, Receipts> slots;
-            std::map<int64_t, int> sora_experience_slots;
-            int sora_earned_experience{}, retry_sora_experience{}, disk_sora_experience{};
-            std::optional<int> prepared_sora_experience;
+            ExperienceCheckpoints experience;
             kh02_progress::Bank kh02;
             std::map<int64_t, character_loadouts::SnapshotPtr> loadout_slots;
             character_loadouts::SnapshotPtr prepared_loadouts;
@@ -366,8 +364,7 @@ namespace kh3ap::reconciliation
                     records.emplace_back(
                         Json{{"save_slot", slot},
                              {"saved_receipts", receipt_json(r)},
-                             {"sora_earned_experience",
-                              sora_experience_slots.contains(slot) ? sora_experience_slots.at(slot) : 0},
+                             {"sora_earned_experience", experience.saved(slot)},
                              {"character_loadouts", character_loadouts::to_json(
                                  loadout_slots.contains(slot) ? loadout_slots.at(slot) : nullptr)},
                              {"kh02_progress",
@@ -833,7 +830,7 @@ namespace kh3ap::reconciliation
                                             processed_epoch == current_epoch.load();
                 next->kh02_progress_revision = kh02.revision;
                 next->loaded_save_slot = loaded_slot;
-                next->sora_earned_experience = sora_earned_experience;
+                next->sora_earned_experience = experience.total();
                 if (loaded && loadout_slots.contains(loaded_slot))
                 {
                     next->saved_character_loadouts = loadout_slots.at(loaded_slot);
@@ -1531,12 +1528,7 @@ namespace kh3ap::reconciliation
                     slots.emplace(slot, receipts(field(row, "saved_receipts")));
                     if (const auto& total = field(row, "sora_earned_experience"); !total.is_null())
                     {
-                        const auto experience = number(total);
-                        if (experience < 0 || experience > experience_bank::maximum_experience)
-                        {
-                            throw std::runtime_error("invalid_sora_experience_checkpoint");
-                        }
-                        sora_experience_slots.emplace(slot, static_cast<int>(experience));
+                        experience.recover(slot, number(total));
                     }
                     loadout_slots.emplace(slot, character_loadouts::from_json(field(row, "character_loadouts")));
                     const auto& progress = field(row, "kh02_progress");
@@ -1833,7 +1825,7 @@ namespace kh3ap::reconciliation
                 // the game thread. Never sample a later published View.
                 std::erase_if(inventory_magic, [&](auto index) { return active.contains(index); });
                 inventory_backup = active;
-                retry_sora_experience = sora_earned_experience;
+                experience.capture_retry();
                 inventory_valid = true;
                 std::erase_if(inventory_partial,
                               [&](auto index)
@@ -1864,7 +1856,7 @@ namespace kh3ap::reconciliation
                 dead = true;
                 inventory_restored = true;
                 retry_preserved = inventory_partial;
-                sora_earned_experience = retry_sora_experience;
+                experience.restore_retry();
                 rollback(inventory_backup, "native_inventory_restore", utc(job.time));
                 return EventDisposition::Finalize;
             }
@@ -1875,7 +1867,7 @@ namespace kh3ap::reconciliation
                 // payload boundary. Only an observed save operation consumes it;
                 // asynchronous serialization/I/O has no receipt expiry time.
                 pending_autosave = Save{0, active, utc(job.time), loaded && !dead, kh02.active};
-                pending_autosave->sora_earned_experience = sora_earned_experience;
+                pending_autosave->sora_earned_experience = experience.total();
                 mutated = false;
                 return EventDisposition::Finalize;
             }
@@ -1883,13 +1875,10 @@ namespace kh3ap::reconciliation
             auto handle_save_load(const Job& job) -> EventDisposition
             {
                 prepared_loadouts.reset();
-                prepared_sora_experience.reset();
                 runtime_status.clear();
                 processed_epoch = job.epoch;
                 loaded_slot = job.slot;
-                sora_earned_experience = sora_experience_slots.contains(job.slot) ? sora_experience_slots.at(job.slot) : 0;
-                disk_sora_experience = sora_earned_experience;
-                retry_sora_experience = 0;
+                experience.load(job.slot);
                 loaded = true;
                 dead = false;
                 retry_valid = false;
@@ -1925,7 +1914,7 @@ namespace kh3ap::reconciliation
                     throw std::runtime_error("save_transaction_capacity");
                 }
                 Save entry{job.slot, active, utc(job.time), loaded && !dead, kh02.active};
-                entry.sora_earned_experience = sora_earned_experience;
+                entry.sora_earned_experience = experience.total();
                 if (job.slot == 0)
                 {
                     entry.correlated = false;
@@ -1941,10 +1930,7 @@ namespace kh3ap::reconciliation
                 // request. An already-open save owns its independent snapshot.
                 pending_autosave.reset();
                 entry.loadouts = std::exchange(prepared_loadouts, {});
-                if (const auto experience = std::exchange(prepared_sora_experience, std::nullopt))
-                {
-                    entry.sora_earned_experience = *experience;
-                }
+                entry.sora_earned_experience = experience.consume_prepared(entry.sora_earned_experience);
                 if (job.success)
                 {
                     saves.emplace(job.event, std::move(entry));
@@ -1967,21 +1953,18 @@ namespace kh3ap::reconciliation
                     return EventDisposition::Done;
                 }
                 const auto previous_slots = slots;
-                const auto previous_experience_slots = sora_experience_slots;
                 const auto previous_kh02_slots = kh02.slots;
                 const auto previous_loadout_slots = loadout_slots;
                 slots[saved.slot] = saved.snapshot;
-                sora_experience_slots[saved.slot] = saved.sora_earned_experience;
                 kh02.slots[saved.slot] = saved.kh02_progress;
                 loadout_slots[saved.slot] = saved.loadouts;
                 try
                 {
-                    commit();
+                    experience.save(saved.slot, saved.sora_earned_experience, [this] { commit(); });
                 }
                 catch (...)
                 {
                     slots = previous_slots;
-                    sora_experience_slots = previous_experience_slots;
                     kh02.slots = previous_kh02_slots;
                     loadout_slots = previous_loadout_slots;
                     throw;
@@ -1989,7 +1972,6 @@ namespace kh3ap::reconciliation
                 if (saved.slot == 0)
                 {
                     disk_checkpoint = saved.snapshot;
-                    disk_sora_experience = saved.sora_earned_experience;
                     current =
                         checkpoint(saved.snapshot, 0, "save_file_open_polyhook_autosave", saved.at);
                 }
@@ -2005,7 +1987,6 @@ namespace kh3ap::reconciliation
             auto handle_new_game(const Job& job) -> EventDisposition
             {
                 prepared_loadouts.reset();
-                prepared_sora_experience.reset();
                 runtime_status.clear();
                 pending_autosave.reset();
                 saves.clear();
@@ -2017,9 +1998,7 @@ namespace kh3ap::reconciliation
                 dead = false;
                 retry_valid = false;
                 loaded_slot = 0;
-                sora_earned_experience = 0;
-                retry_sora_experience = 0;
-                disk_sora_experience = 0;
+                experience.new_game();
                 inventory_restored = false;
                 inventory_valid = false;
                 inventory_partial.clear();
@@ -2125,13 +2104,19 @@ namespace kh3ap::reconciliation
                     // Prepare & Retry can reuse Sora, and its first context
                     // may arrive only after the encounter transitions onward.
                     // Bind recovery to the death's room, not that destination.
+                    const bool use_retry = retry_valid && death_map == retry_map;
                     const auto r = flag(field(deathlink, "confirmed"))
                                        ? receipts(field(deathlink, "saved_receipts"))
-                                   : retry_valid && death_map == retry_map ? retry_checkpoint
-                                                                           : disk_checkpoint;
+                                       : use_retry ? retry_checkpoint : disk_checkpoint;
                     rollback(r, "death_continue_retry", opened_at);
-                    sora_earned_experience = retry_valid && death_map == retry_map
-                        ? retry_sora_experience : disk_sora_experience;
+                    if (use_retry)
+                    {
+                        experience.restore_retry();
+                    }
+                    else
+                    {
+                        experience.restore_disk();
+                    }
                 }
                 else if (!inventory_tracking && loaded && room_entry &&
                          (!retry_valid || map != retry_map || object != retry_pawn))
@@ -2140,7 +2125,7 @@ namespace kh3ap::reconciliation
                     // this boundary; duplicate map-ready events must not
                     // advance it past items granted inside the encounter.
                     retry_checkpoint = active;
-                    retry_sora_experience = sora_earned_experience;
+                    experience.capture_retry();
                     retry_map = map;
                     retry_pawn = object;
                     retry_valid = true;
@@ -2493,8 +2478,7 @@ namespace kh3ap::reconciliation
                     const bool saving_current_session = job.epoch == processed_epoch && loaded && !dead;
                     prepared_loadouts = saving_current_session ? job.loadouts : nullptr;
                     // Both records follow the native payload construction, which precedes file I/O.
-                    prepared_sora_experience = saving_current_session ? std::optional{sora_earned_experience}
-                                                                         : std::nullopt;
+                    experience.prepare(saving_current_session);
                     return EventDisposition::Done;
                 }
                 else if (job.kind == "sora_earned_experience")
@@ -2503,9 +2487,8 @@ namespace kh3ap::reconciliation
                     {
                         // Deltas queued during load must extend the restored total,
                         // even if the game thread has not seen that checkpoint yet.
-                        sora_earned_experience = experience_bank::record_award(
-                            sora_earned_experience, job.native_experience, job.earned_experience);
-                        bank_total.store(sora_earned_experience);
+                        experience.award(job.native_experience, job.earned_experience);
+                        bank_total.store(experience.total());
                         if (job.experience_withheld)
                         {
                             ++bank_revision;

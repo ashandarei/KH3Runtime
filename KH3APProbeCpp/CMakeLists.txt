@@ -137,6 +137,7 @@ add_library(${TARGET} SHARED
     kh3ap/features/enemies/titan_partner_guard.cpp
     kh3ap/features/enemies/fun_heartless_service.cpp
     kh3ap/features/enemies/experience_multiplier_service.cpp
+    kh3ap/features/enemies/level_lock_service.cpp
     kh3ap/features/ui/goa_settings_menu.cpp
     kh3ap/features/ui/goa_randomization_menu.cpp
     kh3ap/features/ui/goa_music_menu.cpp

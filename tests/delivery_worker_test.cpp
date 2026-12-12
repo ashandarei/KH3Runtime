@@ -2,7 +2,6 @@
 #include "kh3ap/features/kh02/progress/kh02_check_policy.h"
 #include "kh3ap/features/kh02/progress/kh02_progress_codec.h"
 #include "kh3ap/features/kh02/progress/kh02_gameflow_policy.h"
-#include "kh3ap/features/enemies/experience_bank.h"
 #include "kh3ap/bridge/rewards/trap_queue.h"
 #include "kh3ap/bridge/transport/pipe_transport.h"
 #include "kh3ap/bridge/serialization/request_parser.h"
@@ -97,44 +96,6 @@ namespace kh3ap::native_traps
 }
 int main()
 {
-    static_assert(experience_bank::level_cap(0) == 1);
-    static_assert(experience_bank::level_cap(1) == 8);
-    static_assert(experience_bank::level_cap(5) == 36);
-    static_assert(experience_bank::level_cap(6) == 99);
-    constexpr auto earned = experience_bank::record_award(2000, 1400, 500);
-    static_assert(earned == 2500);
-    static_assert(experience_bank::spendable(earned, 1400, 2000) == 600);
-    static_assert(experience_bank::spendable(earned, 2000, 2500) == 500);
-    static_assert(experience_bank::spendable(earned, 2500, 9000) == 0);
-    static_assert(experience_bank::record_award(9999998, 0, 500) == experience_bank::maximum_experience);
-    static_assert(experience_bank::spendable(9500, 799, 1499) == 700);
-    static_assert(experience_bank::spendable(9500, 1499, 9999999) == 8001);
-    {
-        using Schedule = experience_bank::PayoutSchedule;
-        Schedule schedule;
-        auto now = Schedule::Clock::time_point{};
-        assert(schedule.due(now, 1, 1, 1, 1, 1, 0));
-        schedule.settle(true);
-        // Further awards, movement and possession changes cannot lift the cap.
-        assert(!schedule.due(now, 1, 1, 2, 2, 2, 0));
-        assert(schedule.due(now, 1, 2, 2, 2, 2, 0));
-        assert(!schedule.due(now, 1, 2, 2, 2, 2, 0));
-        for (int i = 1; i < Schedule::attempt_limit; ++i)
-        {
-            now += std::chrono::milliseconds{250};
-            assert(schedule.due(now, 1, 2, 2, 2, 2, 0));
-        }
-        now += std::chrono::hours{1};
-        assert(!schedule.due(now, 1, 2, 2, 2, 2, 0));
-        schedule.waiting_for_control = true;
-        assert(schedule.due(now, 1, 2, 2, 2, 2, 1)); // cinematic ended
-        assert(schedule.due(now, 1, 2, 2, 2, 3, 1)); // new pawn
-        schedule.settle();
-        assert(!schedule.due(now, 1, 2, 2, 3, 3, 0));
-        assert(schedule.due(now, 1, 2, 3, 3, 3, 0));
-        schedule.settle(true);
-        assert(schedule.due(now, 2, 2, 3, 3, 3, 0));
-    }
     json::bind_runtime_seed_source(test_seed_source);
     // Recovery edits the private bank and preserves unrelated chapter progress.
     const auto chapter = kh02_gameflow::update(nullptr, "gameflow_dw", 110);
