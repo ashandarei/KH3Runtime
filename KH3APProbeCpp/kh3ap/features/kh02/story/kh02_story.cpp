@@ -1,7 +1,8 @@
 #include "kh3ap/core/objects/actor_owning_world.h"
 #include "kh02_postboss_handoff.h"
 #include <DynamicOutput/DynamicOutput.hpp>
-#include "kh3ap/features/kh02/progress/kh02_aqua_progression.h"
+#include "kh02_story_progress.h"
+#include "kh02_story_recovery.h"
 #include "kh3ap/features/player/movement/alternate_wall_run.h"
 #include "kh3ap/features/kh02/combat/kh02_phantom_equipment.h"
 #include "kh02_session_retirement.h"
@@ -19,7 +20,6 @@
 #include "kh02_castle_gameplay_session.h"
 #include "kh02_mirror_gameplay_session.h"
 #include "kh3ap/features/kh02/cutscenes/kh02_opening_scene.h"
-#include "kh3ap/features/kh02/progress/kh02_progress_session.h"
 #include "kh3ap/features/kh02/ui/kh02_information_decoder.h"
 #include "kh02_arrival_readiness.h"
 #include "kh3ap/features/kh02/cutscenes/kh02_opening_followup.h"
@@ -55,7 +55,6 @@
 #include "kh3ap/features/kh02/world/kh02_island_materials.h"
 #include "kh3ap/features/kh02/core/kh02_localization.h"
 #include "kh3ap/features/kh02/world/kh02_shooting_star.h"
-#include "kh3ap/features/kh02/treasure/kh02_chest_observer.h"
 #include "kh3ap/features/kh02/treasure/kh02_postclear_treasure.h"
 #include "kh3ap/features/kh02/world/kh02_boss_rush_mirror.h"
 #include "kh3ap/features/kh02/movies/kh02_movie_probe.h"
@@ -72,12 +71,10 @@
 #include "kh3ap/features/kh02/challenges/kh02_challenge_ids.h"
 #include "kh02_story.h"
 #include "kh3ap/features/kh02/transport/kh02_asset_companion.h"
-#include "kh02_islands_resume_policy.h"
 #include "kh3ap/features/kh02/compatibility/kh02_compatibility_operands.h"
 #include "kh3ap/features/kh02/movies/kh02_optional_audio.h"
 #include "kh3ap/features/kh02/cutscenes/kh02_cutscene_session.h"
 #include "kh02_map_session.h"
-#include "kh02_story_flags.h"
 #include "kh3ap/features/kh02/ui/kh02_hud.h"
 #include "kh3ap/features/kh02/ui/kh02_inventory_menu.h"
 #include "kh3ap/features/kh02/rewards/kh02_ability_capacity.h"
@@ -92,8 +89,6 @@
 #include "kh3ap/features/kh02/challenges/kh02_challenge_defs.h"
 #include "kh3ap/features/kh02/challenges/kh02_challenge_enum.h"
 #include "kh3ap/features/kh02/challenges/kh02_challenge_log.h"
-#include "kh3ap/features/kh02/wardrobe/kh02_dressing_room.h"
-#include "kh3ap/features/kh02/challenges/kh02_challenge_tracker.h"
 #include "kh3ap/features/kh02/challenges/kh02_challenge_policy.h"
 #include "kh02_loading_policy.h"
 #include "kh3ap/features/treasure/chest_persistence_service.h"
@@ -105,7 +100,6 @@
 #include "kh3ap/core/objects/uobject_weak.h"
 #include "kh3ap/bridge/utilities.h"
 #include "kh3ap/bridge/rewards/reconciliation.h"
-#include "kh3ap/core/events/character_level_events.h"
 #include "kh3ap/features/kh02/progress/kh02_progress_policy.h"
 #include "kh3ap/core/input/runtime_controller_input.h"
 #include "kh3ap/core/input/runtime_player_control.h"
@@ -225,38 +219,17 @@ namespace kh3ap
             : auto_skip_cutscenes(std::move(skip_setting)), enemy_stats(std::move(settings))
         {
             compat_instance = this;
-            dressing_room.on_change(
+            chapter.flags.on_changed(
                 [this]
                 {
-                    const auto equipped = dressing_room.progress_selection().equipped;
-                    challenge_tracker.wardrobe(
-                        std::all_of(equipped.begin(), equipped.end(), [](const auto& item) { return item != 0; }));
-                    if (std::any_of(equipped.begin(), equipped.end(), [](const auto& item) { return item != 0; }))
-                    {
-                        within_challenges[kh02_challenge_id::equip_accessorie_once] =
-                            kh02_challenge_state::complete; // Equip a Wardrobe Piece.
-                        within_challenge_counts[kh02_challenge_id::equip_accessorie_once] = 1;
-                    }
-                    publish_mirror_progress();
-                });
-            source_flags.on_changed(
-                [this]
-                {
-                    castle_tower_retry_watch =
-                        source_flags.value(L"gameflow_DW") == kh02_checkpoint::castle_tower_start &&
-                        source_flags.value(L"gameflow_DW_GEAR_GETCOUNT") == kh02_gear_counter::all_collected;
+                    castle_tower_retry_watch = chapter.tower_retry_ready();
                     story_targets.request_sync();
-                    publish_mirror_progress();
+                    chapter.session.publish();
                 });
         }
 
         Kh02EntrySession entry;
-        int64_t last_progress_epoch{};
-        uint64_t last_shared_experience_revision{};
-        std::chrono::steady_clock::time_point aqua_asset_deadline{};
-        bool aqua_assets_pending{};
         bool castle_tower_retry_watch{};
-        Kh02AquaProgression aqua_progression;
         Kh02GameplayBinding gameplay;
         Kh02CastleGameplaySession castle;
         Kh02MirrorGameplaySession mirror;
@@ -278,24 +251,20 @@ namespace kh3ap
             }
         }
 
-        void begin_arrival(UObject* w)
+        void begin_arrival(UObject* world)
         {
             enemy_stats.set_active(true);
             // Direct mirror/ending entry also loads source skeletal meshes.
             // DW033's Darkside disappearance samples their CPU triangle indices;
             // preserve those buffers before the source streams initialize them.
-            map_session.observe_world(w);
-            mesh_buffers.retain(w);
-            configure_music(w);
-            const auto name = w->GetPathName();
-            const auto* room = mirror_room(name);
-            if (name != L"/Game/Maps/APKH02CastleTown/APKH02CastleTown.APKH02CastleTown" &&
-                name != L"/Game/Maps/APKH02WorldWithin/APKH02WorldWithin.APKH02WorldWithin" &&
-                (!room || room->area > 9 || room->area == 7))
+            map_session.observe_world(world);
+            mesh_buffers.retain(world);
+            const auto host = kh02_world_identity::story_host(world->GetPathName());
+            music.configure(world, host.area, entry.first_castle_intro);
+            if (host.uses_arrival_cover())
             {
-                return;
+                map_session.begin_arrival(world);
             }
-            map_session.begin_arrival(w);
         }
 
         static bool loading_closed()
@@ -316,15 +285,15 @@ namespace kh3ap
                     castle,
                     entry,
                     challenge_log,
-                    dressing_room,
+                    chapter.wardrobe,
                     intro_presentation,
                     timed_inputs,
                     enemy_stats,
-                    challenge_tracker,
+                    chapter.tracker,
                     hud,
                     story_targets,
                     island_materials,
-                    chest_observer,
+                    chapter.chests,
                     native_movie,
                     gameplay,
                     entry_world,
@@ -356,53 +325,18 @@ namespace kh3ap
              [this](UObject* pawn)
              {
                  Kh02InventoryMenu::install_shared();
-                 auto* world = actor_owning_world(pawn);
-                 const auto* room = mirror_room(world->GetPathName());
-                 if (room && (room->area == 8 || room->area == 9) && mirror_travel.arrival_package == room->package)
-                 {
-                     const auto tag = std::move(mirror_travel.arrival_tag);
-                     mirror_travel.arrival_tag.clear();
-                     mirror_travel.arrival_package.clear();
-                     if (tag.starts_with(L"dw_08_Lv_Save_") || tag == kh02_forest_rail_start_tag ||
-                         tag == L"dw_09_Lv_Save_01")
-                     {
-                         // Native room return can retain its previous arena
-                         // position even when travel selected a save-point tag.
-                         // Resolve this explicit request once its source actors
-                         // are loaded, before restoring Aqua or releasing cover.
-                         ReflectedCall before(pawn, L"K2_GetActorLocation");
-                         before.run();
-                         ReflectedCall warp(pawn, L"WarpToTaggedPlayerStart");
-                         warp.name(L"InTag", tag.c_str());
-                         warp.boolean(L"bResetCamera", true);
-                         warp.boolean(L"bStateClear", true);
-                         warp.run();
-                         if (!warp.boolean_result())
-                         {
-                             throw std::runtime_error("kh02_resume_save_point_missing");
-                         }
-                         ReflectedCall after(pawn, L"K2_GetActorLocation");
-                         after.run();
-                         map_session.proof()["resume_spawn"] = {{"tag", to_utf8(tag)},
-                                                                {"before", before.result_vector()},
-                                                                {"after", after.result_vector()}};
-                     }
-                 }
+                 mirror_travel.restore_arrival_position(pawn, map_session.proof());
                  if (!RuntimeGardenReturnService::finish_kh02_arrival(pawn))
                  {
                      return false;
                  }
-                 dressing_room.tick(pawn, challenges_active());
-                 if (!dressing_room.ready())
-                 {
-                     return false;
-                 }
-                 return true;
+                 chapter.wardrobe.tick(pawn, challenges_active());
+                 return chapter.wardrobe.ready();
              },
              [this](UObject* world) { return entry.first_castle_intro && entry_world.Get() == world; },
              [this](UObject* world) { return entry.initialized && gameplay.world.Get() == world; },
-             [this](UObject* context, UObject* w) -> Json
-             { return kh02_sample_arrival_readiness(context, w, intro_presentation); },
+             [this](UObject* context, UObject* world) -> Json
+             { return kh02_sample_arrival_readiness(context, world, intro_presentation); },
              [this] { music.prepare_battle(); }, [this] { music.retire_opening(); },
              [this] { retirement().run(Kh02RetirementReason::SourceReplacement); },
              [this](UObject* world)
@@ -418,21 +352,11 @@ namespace kh3ap
         Kh02MirrorTravel mirror_travel;
         Kh02TimedInputs timed_inputs;
 
-        std::map<int, bool> challenge_events;
-
-        Kh02StoryFlags source_flags;
-        std::map<int, int> within_challenges;
-        std::map<int, int> within_challenge_counts;
         Kh02ChallengeLog challenge_log;
         Kh02PostclearTreasure postclear_treasure;
         Kh02BossRushMirror boss_rush_mirror;
-        Kh02DressingRoom dressing_room;
+        Kh02StoryProgress chapter;
         Kh02AbilityCapacity ability_capacity;
-        Kh02ChallengeTracker challenge_tracker{within_challenges, within_challenge_counts};
-        Kh02ProgressSession progress_session{source_flags,      dressing_room,           challenge_tracker,
-                                             within_challenges, within_challenge_counts, challenge_events};
-        bool within_resume_entry{};
-        Kh02ChestObserver chest_observer;
         std::atomic<DWORD> event_thread{};
 
         static void source_chest_opened(UObject* chest) noexcept
@@ -442,19 +366,7 @@ namespace kh3ap
             {
                 return;
             }
-            self->chest_observer.notify(chest);
-        }
-
-        void publish_mirror_progress()
-        {
-            progress_session.publish();
-        }
-
-        void bind_mirror_progress(UObject* world, int checkpoint)
-        {
-            const auto decision = progress_session.bind(world, checkpoint, castle.backtrack);
-            castle.backtrack = decision.backtrack;
-            within_resume_entry = decision.resume;
+            self->chapter.chests.notify(chest);
         }
 
         Kh02InformationQueue information;
@@ -620,16 +532,16 @@ namespace kh3ap
                 }
                 castle.backtrack = castle.backtrack_pending;
                 castle.backtrack_pending = false;
-                bind_mirror_progress(world, kh02_checkpoint::gear_scene_dw011);
+                chapter.bind(world, kh02_checkpoint::gear_scene_dw011, castle.backtrack);
                 // Binding starts a fresh Castle visit at the playable DW011 checkpoint.
                 // Only rewind to DW009 when the opening will actually be shown.
                 const bool skip_opening = !castle.backtrack && auto_skip_cutscenes();
                 entry.first_castle_intro = !castle.backtrack && !skip_opening;
                 if (entry.first_castle_intro)
                 {
-                    auto flags = source_flags.values();
+                    auto flags = chapter.flags.values();
                     flags["gameflow_DW"] = kh02_checkpoint::gear_scene_dw009;
-                    source_flags.restore_mirror(flags);
+                    chapter.flags.restore_mirror(flags);
                 }
                 opening_followup.reset();
                 begin_arrival(world);
@@ -637,9 +549,7 @@ namespace kh3ap
                 // Portal/Area Select re-entry must resume an unfinished tower
                 // battle just like a native save restore. The ordinary field
                 // dispatcher restores scenery but does not recreate this fight.
-                const bool retry = source_flags.value(L"gameflow_DW") == kh02_checkpoint::castle_tower_start &&
-                                   source_flags.value(L"gameflow_DW_GEAR_GETCOUNT") == kh02_gear_counter::all_collected;
-                castle.retry = retry;
+                castle.retry = chapter.tower_retry_ready();
                 if (native_restore)
                 {
                     castle.proof = {{"native_save_restore", true}};
@@ -652,7 +562,7 @@ namespace kh3ap
                 cutscenes.cancel();
                 help_callbacks.clear();
                 entry_world = make_uobject_weak(world);
-                castle.begin(world, entry, gameplay, source_flags.value(L"gameflow_DW"));
+                castle.begin(world, entry, gameplay, chapter.flags.value(L"gameflow_DW"));
             }
             catch (const std::exception& e)
             {
@@ -668,10 +578,10 @@ namespace kh3ap
             {
                 try
                 {
-                    auto* w = actor_owning_world(object);
-                    begin_arrival(w);
-                    bind_mirror_progress(w, kh02_checkpoint::mirror_scene_dw015);
-                    mirror.begin_hub(w, mirror_services());
+                    auto* world = actor_owning_world(object);
+                    begin_arrival(world);
+                    chapter.bind(world, kh02_checkpoint::mirror_scene_dw015, castle.backtrack);
+                    mirror.begin_hub(world, mirror_services());
                 }
                 catch (const std::exception& e)
                 {
@@ -680,45 +590,22 @@ namespace kh3ap
                 return;
             }
             auto* candidate_world = actor_owning_world(object);
-            if (auto* r =
+            if (auto* room =
                     is_uobject_valid_fast(candidate_world) ? mirror_room(candidate_world->GetPathName()) : nullptr;
-                r && object->GetClassPrivate()->GetName() == std::wstring(r->name) + L"_C")
+                room && object->GetClassPrivate()->GetName() == std::wstring(room->name) + L"_C")
             {
                 try
                 {
-                    auto* w = actor_owning_world(object);
-                    bind_mirror_progress(w, kh02_checkpoint::mirror_scene_dw016);
+                    chapter.bind(candidate_world, kh02_checkpoint::mirror_scene_dw016, castle.backtrack);
                     const bool forest_rail_replay =
-                        r->area == kh02_forest_area && mirror_travel.arrival_tag == kh02_forest_rail_start_tag;
-                    if (forest_rail_replay)
+                        room->area == kh02_forest_area && mirror_travel.arrival_tag == kh02_forest_rail_start_tag;
+                    chapter.prepare_room(room->area, forest_rail_replay);
+                    begin_arrival(candidate_world);
+                    if (room->area >= 4 && room->area <= 6)
                     {
-                        source_flags.start_forest_rail_replay();
+                        chapter.flags.select_mirror_room_entry(room->area);
                     }
-                    const int source_checkpoint = source_flags.value(L"gameflow_DW");
-                    const int area_checkpoint = kh02_area_entry_checkpoint(r->area, source_checkpoint);
-                    if (!forest_rail_replay && area_checkpoint != source_checkpoint)
-                    {
-                        auto flags = source_flags.values();
-                        flags["gameflow_DW"] = area_checkpoint;
-                        source_flags.restore_mirror(flags);
-                    }
-                    if (w->GetPathName() == L"/Game/Maps/APKH02Mirrors/APKH02DestinyIslands.APKH02DestinyIslands")
-                    {
-                        const int checkpoint = source_flags.value(L"gameflow_DW");
-                        const int entry_checkpoint = kh02_islands_entry_checkpoint(checkpoint);
-                        if (entry_checkpoint != checkpoint)
-                        {
-                            auto flags = source_flags.values();
-                            flags["gameflow_DW"] = entry_checkpoint;
-                            source_flags.restore_mirror(flags);
-                        }
-                    }
-                    begin_arrival(w);
-                    if (r->area >= 4 && r->area <= 6)
-                    {
-                        source_flags.select_mirror_room_entry(r->area);
-                    }
-                    mirror.begin_room(w, object, mirror_services());
+                    mirror.begin_room(candidate_world, object, mirror_services());
                 }
                 catch (const std::exception& e)
                 {
@@ -844,7 +731,7 @@ namespace kh3ap
             const bool hud_ready = hud.prepare(pawn);
             const bool stats_ready = enemy_stats.prepare(pawn);
             const bool ability_capacity_ready = ability_capacity.prepare(pawn, entry_assets);
-            const bool aqua_level_ready = aqua_progression.prepare(pawn, entry_assets);
+            const bool aqua_level_ready = chapter.aqua.prepare(pawn, entry_assets);
             if (!castle.proof["setup_timings_us"].contains("localization_us"))
             {
                 // Keep text ready before travel while independent asset requests are in flight.
@@ -873,22 +760,6 @@ namespace kh3ap
         NativeFunctionAliases native_aliases;
         Kh02StoryMusic music{actor_owning_world};
 
-        void configure_music(UObject* world)
-        {
-            const auto name = world->GetPathName();
-            const auto* room = mirror_room(name);
-            int area = room ? room->area : 0;
-            if (name == L"/Game/Maps/APKH02CastleTown/APKH02CastleTown.APKH02CastleTown")
-            {
-                area = 2;
-            }
-            if (name == L"/Game/Maps/APKH02WorldWithin/APKH02WorldWithin.APKH02WorldWithin")
-            {
-                area = 3;
-            }
-            music.configure(world, area, entry.first_castle_intro);
-        }
-
         void play_source_music(UObject* caller, UObject* sound, float seek, float fade)
         {
             music.play_source(caller, sound, seek, fade,
@@ -907,11 +778,7 @@ namespace kh3ap
         std::string compat_warning;
         // Cosmetic forwarding failures remain diagnostic warnings. Invalid VM
         // operands/identities retire through the centralized recovery boundary.
-        std::string compat_failure;
-        FWeakObjectPtr compat_failure_world;
-        FWeakObjectPtr recovery_world;
-        std::string recovery_error;
-        bool recovery_exit_dispatched{};
+        Kh02StoryRecovery recovery;
         uint64_t compat_calls{};
         uint64_t notices_skipped{};
         Json movie_calls = Json::array();
@@ -954,7 +821,7 @@ namespace kh3ap
             }
             frame->Code += 2;
             *static_cast<uint8_t*>(result) =
-                self->within_challenges[kh02_challenge_id::get_all_star_sign] == kh02_challenge_state::complete;
+                self->chapter.states[kh02_challenge_id::get_all_star_sign] == kh02_challenge_state::complete;
         }
 
         // Numeric IDs remain at the generated alias boundary; all interpretation
@@ -971,8 +838,7 @@ namespace kh3ap
                 if (self)
                 {
                     self->compat_error = "kh02_compat_caller";
-                    self->compat_failure = self->compat_error;
-                    self->compat_failure_world = make_uobject_weak(kh02_current_story_world());
+                    self->recovery.fail_compatibility(self->compat_error);
                 }
                 return;
             }
@@ -985,7 +851,7 @@ namespace kh3ap
                 {
                     throw std::runtime_error("kh02_compat_caller");
                 }
-                if (self->recovery_world.Get() && self->recovery_world.Get() == kh02_current_story_world())
+                if (self->recovery.current_world_retired())
                 {
                     throw std::runtime_error("kh02_compat_session_retired");
                 }
@@ -998,8 +864,7 @@ namespace kh3ap
                 if (self)
                 {
                     self->compat_error = "adapter" + std::to_string(Id) + ":" + error.what();
-                    self->compat_failure = self->compat_error;
-                    self->compat_failure_world = make_uobject_weak(kh02_current_story_world());
+                    self->recovery.fail_compatibility(self->compat_error);
                 }
                 if (script.Num() >= 3 && end[-3] == kh02compat::opcode::return_expression &&
                     end[-2] == kh02compat::opcode::nothing && end[-1] == kh02compat::opcode::end_script)
@@ -1065,53 +930,6 @@ namespace kh3ap
                    is_uobject_valid_fast(gameplay.world.Get()) && actor_owning_world(pawn) == gameplay.world.Get();
         }
 
-        void track_challenges(UObject* pawn)
-        {
-            const auto now = std::chrono::steady_clock::now();
-            const auto epoch = reconciliation::epoch();
-            if (epoch != last_progress_epoch)
-            {
-                aqua_asset_deadline = {};
-            }
-            last_progress_epoch = epoch;
-            last_shared_experience_revision = shared_experience_revision.load(std::memory_order_acquire);
-            // Castle Town uses an experimental DW host that the ordinary AP grant
-            // gate excludes. Its entry routine already captured the possessed Sora
-            // through GetPlayerPawn; keep using that weak, world-bound actor here.
-            if (!is_uobject_valid_fast(pawn) || actor_owning_world(pawn) != gameplay.world.Get())
-            {
-                pawn = gameplay.pawn.Get();
-            }
-            auto saved = reconciliation::view();
-            const bool ready = challenges_active() && saved && saved->kh02_progress_ready &&
-                               progress_session.matches(saved->seed, saved->slot, saved->kh02_progress_revision);
-            if (ready && aqua_asset_deadline == std::chrono::steady_clock::time_point{})
-            {
-                aqua_asset_deadline = now + std::chrono::seconds(15);
-            }
-            const bool aqua_ready = ready && aqua_progression.prepare(pawn, entry_assets);
-            aqua_assets_pending = ready && !aqua_ready && now < aqua_asset_deadline;
-            if (aqua_ready)
-            {
-                aqua_progression.bind(pawn, progress_session.revision(), source_flags);
-                aqua_progression.refresh_sora(pawn);
-            }
-            else if (!ready)
-            {
-                aqua_progression.bind(nullptr, UINT64_MAX, source_flags);
-            }
-            challenge_tracker.bind(ready ? pawn : nullptr, ready ? gameplay.world.Get() : nullptr,
-                                   progress_session.revision());
-            if (ready && challenge_tracker.pending() && challenge_tracker.tick())
-            {
-                publish_mirror_progress();
-            }
-            if (ready && chest_observer.pending())
-            {
-                chest_observer.reconcile(gameplay.world.Get(), source_flags);
-            }
-        }
-
         Kh02MeshBufferLease mesh_buffers;
 
         Json native_before = Json::object();
@@ -1125,9 +943,9 @@ namespace kh3ap
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
         auto diagnostics_common() -> Kh02StoryDiagnosticsCommon
         {
-            return {source_flags,  hud,           enemy_stats, challenge_tracker, chest_observer, progress_session,
-                    dressing_room, challenge_log, map_session, story_targets,     music,          cutscenes,
-                    movie_bridge,  mesh_buffers};
+            return {chapter.flags,    hud,           enemy_stats, chapter.tracker, chapter.chests, chapter.session,
+                    chapter.wardrobe, challenge_log, map_session, story_targets,   music,          cutscenes,
+                    movie_bridge,     mesh_buffers};
         }
 
         Json flow_snapshot(UObject* pawn)
@@ -1145,9 +963,9 @@ namespace kh3ap
                             {"help_windows_skipped", help_windows_skipped},
                             {"help_continuations", help_callbacks.completed()},
                             {"notices_skipped", notices_skipped}},
-                       native_before, encounter_proof, movie_calls, within_challenge_counts, within_challenges,
-                       challenges_active(), postboss.state.observed, postboss.state.maximum_position,
-                       postboss.state.requested, native_movie_fixture});
+                       native_before, encounter_proof, movie_calls, chapter.counts, chapter.states, challenges_active(),
+                       postboss.state.observed, postboss.state.maximum_position, postboss.state.requested,
+                       native_movie_fixture});
             result["postclear_treasure"] = postclear_treasure.snapshot();
             result["boss_rush_mirror"] = boss_rush_mirror.snapshot();
             return result;
@@ -1171,7 +989,7 @@ namespace kh3ap
                                                darkside_pillars.watch(object);
                                            },
                                            [this](UObject* object)
-                                           { chest_observer.mapset_finished(actor_owning_world(object)); },
+                                           { chapter.chests.mapset_finished(actor_owning_world(object)); },
                                            [this](UObject* object) { boss_rush_mirror.watch(object); }}};
 
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
@@ -1209,18 +1027,13 @@ namespace kh3ap
                     postboss.matinee_binding(),
                     encounter_proof,
                     compat_error,
-                    within_resume_entry,
+                    chapter.resume_entry,
                     mirror_travel.arrival_tag};
-        }
-
-        void tick_within(UObject* pawn, UObject* world)
-        {
-            mirror.tick(pawn, world, mirror_services());
         }
 
         bool finish_entry_levels()
         {
-            return castle.finish({entry, gameplay, source_flags, event_aqua, map_session, encounter_proof});
+            return castle.finish({entry, gameplay, chapter.flags, event_aqua, map_session, encounter_proof});
         }
 
         void invalidate_progress_binding()
@@ -1229,15 +1042,9 @@ namespace kh3ap
             darkside_pillars.reset();
             map_session.cancel();
             map_session.invalidate_source_script();
-            challenge_tracker.bind(nullptr, nullptr, UINT64_MAX);
-            within_challenges.clear();
-            within_challenge_counts.clear();
-            challenge_events.clear();
-            chest_observer.clear_world();
+            chapter.clear_challenges();
             boss_rush_mirror.clear_world();
-            source_flags.reset();
-            progress_session.invalidate();
-            within_resume_entry = false;
+            chapter.invalidate();
             castle.backtrack = false;
             gameplay.world = {};
             mirror.world = {};
@@ -1251,33 +1058,15 @@ namespace kh3ap
             castle.backtrack_pending = false;
         }
 
-        auto recovery_blocks_current_world() -> bool
-        {
-            if (recovery_error.empty())
-            {
-                return false;
-            }
-            auto* world = kh02_current_world();
-            if (!is_uobject_valid_fast(world) || world == recovery_world.Get())
-            {
-                return true;
-            }
-            // A new native world owns a fresh session. An invalid old world is
-            // never reused as authority for either recovery or normal gameplay.
-            recovery_world = {};
-            recovery_error.clear();
-            recovery_exit_dispatched = false;
-            return false;
-        }
-
-        auto reset_progress(UObject* pawn, UObject* w, bool inspect = false) -> std::string
+        auto reset_progress(UObject* pawn, UObject* world, bool inspect = false) -> std::string
         {
             if (!inspect)
             {
                 return Kh02ProgressService::reset(pawn, [this] { invalidate_progress_binding(); });
             }
-            if (!is_uobject_valid_fast(w) || (w->GetPathName() != L"/Game/Maps/GardenOfAssemblage/umap/GoA_01.GoA_01" &&
-                                              w->GetPathName() != L"/Game/Maps/GardenOfAssemblage/umap/GoA_02.GoA_02"))
+            if (!is_uobject_valid_fast(world) ||
+                (world->GetPathName() != L"/Game/Maps/GardenOfAssemblage/umap/GoA_01.GoA_01" &&
+                 world->GetPathName() != L"/Game/Maps/GardenOfAssemblage/umap/GoA_02.GoA_02"))
             {
                 throw std::runtime_error("Return to the Garden before inspecting the 0.2 playtest");
             }
@@ -1289,9 +1078,9 @@ namespace kh3ap
             return Json{{"progress", kh02_progress::to_json(saved->kh02_progress)},
                         {"revision", saved->kh02_progress_revision},
                         {"checks", saved->completed_checks},
-                        {"challenges", within_challenges.size()},
-                        {"counts", within_challenge_counts.size()},
-                        {"events", challenge_events.size()}}
+                        {"challenges", chapter.states.size()},
+                        {"counts", chapter.counts.size()},
+                        {"events", chapter.events.size()}}
                 .dump();
         }
 
@@ -1324,13 +1113,9 @@ namespace kh3ap
                 return true;
             }
             return castle_tower_retry_watch || postboss.observation_pending() || postboss.state.requested ||
-                   mirror_travel.has_pending() ||
-                   cutscenes.collapse_pending() || story_targets.has_pending() || help_callbacks.has_pending() ||
-                   information.pending() || timed_inputs.action_active() || native_movie.observing() ||
-                   castle.shooting_star.has_pending() || hud.pending() || aqua_assets_pending ||
-                   challenge_tracker.pending() || chest_observer.pending() ||
-                   last_progress_epoch != reconciliation::epoch() ||
-                   last_shared_experience_revision != shared_experience_revision.load(std::memory_order_acquire);
+                   mirror_travel.has_pending() || cutscenes.collapse_pending() || story_targets.has_pending() ||
+                   help_callbacks.has_pending() || information.pending() || timed_inputs.action_active() ||
+                   native_movie.observing() || castle.shooting_star.has_pending() || hud.pending() || chapter.pending();
         }
 
         void tick(UObject* pawn, bool playable)
@@ -1350,7 +1135,7 @@ namespace kh3ap
                 // can resume. The fallback owner below is not world authority.
                 map_session.observe_world(verified_world);
             }
-            track_challenges(pawn);
+            chapter.tick(pawn, gameplay, challenges_active(), entry_assets);
             if (challenges_active())
             {
                 alternate_wall_run::align_kh02_aqua_ledge_grab(gameplay.pawn.Get());
@@ -1359,7 +1144,7 @@ namespace kh3ap
                 postclear_treasure.tick(gameplay.pawn.Get());
                 if (!map_session.active())
                 {
-                    boss_rush_mirror.tick(gameplay.world.Get(), source_flags.value(L"gameflow_REBELLIS_CLEAR") != 0);
+                    boss_rush_mirror.tick(gameplay.world.Get(), chapter.flags.value(L"gameflow_REBELLIS_CLEAR") != 0);
                 }
             }
             // Arrival must finish streaming the authored PlayerStarts before the HUD
@@ -1373,88 +1158,80 @@ namespace kh3ap
             native_movie.observe(gameplay.world.Get());
             timed_inputs.tick_action();
             auto* context = is_uobject_valid_fast(pawn) ? pawn : opening_scene.source_owner();
-            auto* w = is_uobject_valid_fast(context) ? static_cast<AActor*>(context)->GetWorld() : nullptr;
-            if (!is_uobject_valid_fast(w))
+            auto* world = is_uobject_valid_fast(context) ? static_cast<AActor*>(context)->GetWorld() : nullptr;
+            if (!is_uobject_valid_fast(world))
             {
                 return;
             }
-            story_targets.tick(w);
-            tick_information(pawn, w);
-            island_materials.prepare(context, w);
-            if (entry.initialized && gameplay.world.Get() == w)
+            story_targets.tick(world);
+            tick_information(pawn, world);
+            island_materials.prepare(context, world);
+            const auto host = kh02_world_identity::story_host(world->GetPathName());
+            if (entry.initialized && gameplay.world.Get() == world &&
+                host.records_visit(entry.first_castle_intro, entry.done() && entry.failure().empty()))
             {
-                int area = 0;
-                const auto name = w->GetPathName();
-                if (name == L"/Game/Maps/APKH02CastleTown/APKH02CastleTown.APKH02CastleTown")
-                {
-                    area = 2;
-                }
-                else if (name == L"/Game/Maps/APKH02WorldWithin/APKH02WorldWithin.APKH02WorldWithin")
-                {
-                    area = 3;
-                }
-                else if (const auto* r = mirror_room(name); r && r->area <= 10)
-                {
-                    area = r->area;
-                }
-                if (area && (area != 2 || !entry.first_castle_intro || (entry.done() && entry.failure().empty())))
-                {
-                    source_flags.record_visit(area);
-                }
+                chapter.flags.record_visit(host.area);
             }
-            if (mirror_travel.dispatch(w, source_flags))
+            if (mirror_travel.dispatch(world, chapter.flags))
             {
                 return;
             }
-            if (mirror_room(w->GetPathName()))
+            if (host.mirror())
             {
-                tick_within(pawn, w);
+                mirror.tick(pawn, world, mirror_services());
                 return;
             }
-            if (w->GetPathName() == L"/Game/Maps/APKH02WorldWithin/APKH02WorldWithin.APKH02WorldWithin")
+            update_castle_binding(pawn, world, host);
+            opening_scene.observe(world);
+            cutscenes.tick_collapse(pawn, gameplay.world.Get(), event_aqua.actor());
+            postboss.observe();
+            if (postboss.dispatch(world, gameplay.world.Get(), encounter_proof))
             {
-                tick_within(pawn, w);
                 return;
             }
+            tick_entry(context, world, host, playable);
+        }
+
+        void update_castle_binding(UObject* pawn, UObject* world, kh02_world_identity::StoryHost host)
+        {
             // KH3 Retry replaces the streamed scripts inside this same host World.
             // Rebind the new instances and run the source's actual retry entry;
             // retaining a valid host alone does not mean its encounter survived.
-            if (entry.initialized && gameplay.world.Get() == w && !is_uobject_valid_fast(gameplay.script.Get()))
-            {
-                if (source_flags.value(L"gameflow_DW") == kh02_checkpoint::castle_tower_start &&
-                    source_flags.value(L"gameflow_DW_GEAR_GETCOUNT") == kh02_gear_counter::all_collected)
-                {
-                    map_session.invalidate_source_script();
-                    castle.retry = true;
-                    entry.initialized = false;
-                    entry.begin_boss_retry(std::chrono::steady_clock::now());
-                    castle.gimmick_script = {};
-                    postboss.clear_for_retry();
-                    castle.proof["retry_scripts_replaced"] = true;
-                }
-            }
-            if (entry.initialized && gameplay.world.Get() == w && is_uobject_valid_fast(pawn))
-            {
-                gameplay.pawn = make_uobject_weak(pawn);
-                if (w->GetPathName() == L"/Game/Maps/APKH02CastleTown/APKH02CastleTown.APKH02CastleTown")
-                {
-                    castle.shooting_star.tick(pawn, within_challenges[kh02_challenge_id::look_shooting_star] ==
-                                                        kh02_challenge_state::complete);
-                }
-            }
-            opening_scene.observe(w);
-            cutscenes.tick_collapse(pawn, gameplay.world.Get(), event_aqua.actor());
-            postboss.observe();
-            if (postboss.dispatch(w, gameplay.world.Get(), encounter_proof))
+            if (!entry.initialized || gameplay.world.Get() != world)
             {
                 return;
             }
-            if (entry_world.Get() != w)
+            if (!is_uobject_valid_fast(gameplay.script.Get()) && chapter.tower_retry_ready())
+            {
+                map_session.invalidate_source_script();
+                castle.retry = true;
+                entry.initialized = false;
+                entry.begin_boss_retry(std::chrono::steady_clock::now());
+                castle.gimmick_script = {};
+                postboss.clear_for_retry();
+                castle.proof["retry_scripts_replaced"] = true;
+                return;
+            }
+            if (is_uobject_valid_fast(pawn))
+            {
+                gameplay.pawn = make_uobject_weak(pawn);
+                if (host.castle())
+                {
+                    const bool completed =
+                        chapter.states[kh02_challenge_id::look_shooting_star] == kh02_challenge_state::complete;
+                    castle.shooting_star.tick(pawn, completed);
+                }
+            }
+        }
+
+        void tick_entry(UObject* context, UObject* world, kh02_world_identity::StoryHost host, bool playable)
+        {
+            if (entry_world.Get() != world)
             {
                 intro_presentation.set_hud_hidden(false);
-                entry_world = make_uobject_weak(w);
+                entry_world = make_uobject_weak(world);
                 entry.reset_for_world(std::chrono::steady_clock::now());
-                if (w->GetPathName() != L"/Game/Maps/APKH02CastleTown/APKH02CastleTown.APKH02CastleTown")
+                if (!host.castle())
                 {
                     return;
                 }
@@ -1486,7 +1263,8 @@ namespace kh3ap
             {
                 const Kh02EntrySession::Environment environment{
                     entry.gameplay ? runtime_sora_control_ready(context) : playable,
-                    map_session.active() && map_session.world() == w, map_session.phase() == Kh02ArrivalPhase::Opening,
+                    map_session.active() && map_session.world() == world,
+                    map_session.phase() == Kh02ArrivalPhase::Opening,
                     map_session.active() && map_session.phase() != Kh02ArrivalPhase::Opening};
                 entry.tick(environment,
                            {[this] { finish_entry_levels(); },
@@ -1546,9 +1324,9 @@ namespace kh3ap
         {
             return {};
         }
-        if (impl->recovery_world.Get() == world && !impl->recovery_error.empty())
+        if (const auto& error = impl->recovery.failure(world); !error.empty())
         {
-            return impl->recovery_error;
+            return error;
         }
         if (impl->entry_world.Get() == world && !impl->entry.failure().empty())
         {
@@ -1558,9 +1336,9 @@ namespace kh3ap
         {
             return impl->mirror.error;
         }
-        if (impl->compat_failure_world.Get() == world && !impl->compat_failure.empty())
+        if (const auto& error = impl->recovery.compatibility_failure(world); !error.empty())
         {
-            return impl->compat_failure;
+            return error;
         }
         if (impl->map_session.world() == world && !impl->map_session.failure().empty())
         {
@@ -1582,63 +1360,20 @@ namespace kh3ap
 
     void Kh02Story::retire_failed_session(std::string_view reason)
     {
-        auto* world = kh02_current_story_world();
-        if (!is_uobject_valid_fast(world) || (impl->recovery_world.Get() == world && !impl->recovery_error.empty()))
+        if (impl->recovery.retire(reason))
         {
-            return;
+            impl->retirement().run(Kh02RetirementReason::Failure);
         }
-        impl->recovery_world = make_uobject_weak(world);
-        impl->recovery_error = reason.empty() ? "kh02_session_failed" : std::string(reason);
-        impl->recovery_exit_dispatched = false;
-        impl->retirement().run(Kh02RetirementReason::Failure);
     }
 
     auto Kh02Story::exit_failed_session(UObject* pawn) -> bool
     {
-        auto* hero = kh02_story_player(pawn);
-        auto* world = kh02_current_story_world();
-        if (!is_uobject_valid_fast(world) || !is_uobject_valid_fast(hero) || actor_owning_world(hero) != world ||
-            impl->recovery_world.Get() != world || impl->recovery_error.empty() || impl->recovery_exit_dispatched)
-        {
-            return false;
-        }
-        auto* controller = try_read_reflected_object_property_value(hero, L"Controller");
-        if (!is_uobject_valid_fast(controller) ||
-            try_read_reflected_object_property_value(controller, L"Pawn") != hero || !Impl::loading_closed())
-        {
-            return false;
-        }
-        ReflectedCall paused(require_loaded_object(L"/Script/Engine.Default__GameplayStatics"), L"IsGamePaused");
-        paused.object(L"WorldContextObject", hero);
-        paused.run();
-        if (paused.boolean_result())
-        {
-            return false;
-        }
-        ReflectedCall travel(require_loaded_object(L"/Script/TresGame.Default__TresGameBlueprintLibrary"),
-                             L"TresMapJump");
-        travel.name(L"MapName", L"/Game/Maps/GardenOfAssemblage/umap/GoA_01");
-        travel.name(L"TargetTag", L"NormalSpawn");
-        travel.integer(L"InFadeKind", 0);
-        travel.run();
-        impl->recovery_exit_dispatched = true;
-        return true;
+        return impl->recovery.exit(pawn);
     }
 
     auto Kh02Story::recovery_garden_ready(UObject* pawn) const -> bool
     {
-        auto* hero = kh02_story_player(pawn);
-        auto* world = kh02_current_world();
-        if (!is_uobject_valid_fast(world) || !is_uobject_valid_fast(hero) || actor_owning_world(hero) != world ||
-            world->GetPathName() != L"/Game/Maps/GardenOfAssemblage/umap/GoA_01.GoA_01" || !Impl::loading_closed() ||
-            !runtime_sora_control_ready(hero))
-        {
-            return false;
-        }
-        ReflectedCall paused(require_loaded_object(L"/Script/Engine.Default__GameplayStatics"), L"IsGamePaused");
-        paused.object(L"WorldContextObject", hero);
-        paused.run();
-        return !paused.boolean_result();
+        return Kh02StoryRecovery::garden_ready(pawn);
     }
 
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
@@ -1670,14 +1405,14 @@ namespace kh3ap
     {
         if (auto* self = Impl::compat_instance)
         {
-            self->aqua_progression.refresh_sora(pawn);
+            self->chapter.aqua.refresh_sora(pawn);
         }
     }
 
     auto Kh02Story::aqua_experience(UObject* pawn) -> std::optional<int>
     {
         auto* self = Impl::compat_instance;
-        return self && map_overlay_hero() == pawn ? self->aqua_progression.experience(pawn) : std::nullopt;
+        return self && map_overlay_hero() == pawn ? self->chapter.aqua.experience(pawn) : std::nullopt;
     }
 
     auto Kh02Story::award_shared_experience(void* save_owner, int amount, int lane) noexcept -> bool
@@ -1697,16 +1432,7 @@ namespace kh3ap
         const bool aqua = pawn->GetClassPrivate()->GetName() == L"p_ex002_Pawn_C";
         try
         {
-            const auto saved = reconciliation::view();
-            if (!saved || !saved->kh02_progress_ready ||
-                !self->progress_session.matches(saved->seed, saved->slot, saved->kh02_progress_revision))
-            {
-                throw std::runtime_error("kh02_aqua_experience_save_binding");
-            }
-            self->aqua_progression.bind(pawn, self->progress_session.revision(), self->source_flags);
-            const auto levels =
-                self->enemy_stats.experience_levels(pawn, self->aqua_progression.sora_level(save_owner));
-            self->aqua_progression.award(pawn, save_owner, amount, levels.first, levels.second, self->source_flags);
+            self->chapter.award_experience(pawn, save_owner, amount, self->enemy_stats);
         }
         catch (const std::exception& error)
         {
@@ -1799,19 +1525,18 @@ namespace kh3ap
 
     void Kh02Story::tick(UObject* pawn, bool playable)
     {
-        if (impl->recovery_blocks_current_world())
+        if (impl->recovery.blocks_story())
         {
             return;
         }
         auto* hero = kh02_story_player(pawn);
         impl->tick(hero, playable);
-        impl->dressing_room.tick(hero, impl->challenges_active());
+        impl->chapter.wardrobe.tick(hero, impl->challenges_active());
     }
 
     auto Kh02Story::needs_story_tick(UObject* world) const -> bool
     {
-        return (impl->compat_failure_world.Get() == world && !impl->compat_failure.empty()) ||
-               impl->needs_story_tick(world);
+        return !impl->recovery.compatibility_failure(world).empty() || impl->needs_story_tick(world);
     }
 
     auto Kh02Story::preparation_pending() const -> bool
@@ -1846,7 +1571,7 @@ namespace kh3ap
         // Invalidate callbacks before releasing independent resources. Keep
         // progress and native aliases: live engine imports still reference them.
         const auto cleanup_error = impl->retirement().run(Kh02RetirementReason::WorldDeparture, destination);
-        impl->recovery_blocks_current_world();
+        impl->recovery.blocks_story();
         if (!cleanup_error.empty())
         {
             throw std::runtime_error(cleanup_error);
@@ -1855,8 +1580,7 @@ namespace kh3ap
 
     auto Kh02Story::needs_frame() const -> bool
     {
-        if (!impl->recovery_error.empty() &&
-            (!is_uobject_valid_fast(kh02_current_world()) || impl->recovery_world.Get() == kh02_current_world()))
+        if (impl->recovery.blocks_frame())
         {
             return false;
         }
@@ -1868,7 +1592,7 @@ namespace kh3ap
 #endif
         return impl->map_session.active() || impl->timed_inputs.walk_active() || impl->cutscenes.needs_frame() ||
                impl->movie_bridge.needs_tick() || impl->challenge_log.needs_tick() ||
-               impl->dressing_room.needs_tick() || impl->darkside_projectiles.needs_frame() ||
+               impl->chapter.wardrobe.needs_tick() || impl->darkside_projectiles.needs_frame() ||
                impl->darkside_pillars.needs_frame();
     }
 
@@ -1888,7 +1612,7 @@ namespace kh3ap
             // hold can resume its graph between the slower story polls.
             impl->map_session.observe_world(actor_owning_world(hero));
         }
-        impl->dressing_room.tick(hero, impl->challenges_active());
+        impl->chapter.wardrobe.tick(hero, impl->challenges_active());
         impl->map_session.tick(hero);
         if (!failure().empty())
         {
@@ -1900,7 +1624,7 @@ namespace kh3ap
         {
             const bool castle_scene_started =
                 impl->timed_inputs.walk_stops_at_castle_scene() &&
-                impl->source_flags.value(L"gameflow_DW") >= kh02_checkpoint::gear_scene_dw012;
+                impl->chapter.flags.value(L"gameflow_DW") >= kh02_checkpoint::gear_scene_dw012;
             impl->timed_inputs.tick_walk(hero, castle_scene_started);
         }
         impl->movie_bridge.tick(hero);
@@ -1931,20 +1655,14 @@ namespace kh3ap
     auto Kh02Story::native_save_ready(UObject* pawn) -> bool
     {
         auto* self = Impl::compat_instance;
-        auto* w = actor_owning_world(pawn);
-        if (!self || !is_uobject_valid_fast(pawn) || !is_uobject_valid_fast(w) || self->gameplay.world.Get() != w ||
-            !self->entry.initialized)
+        auto* world = actor_owning_world(pawn);
+        if (!self || !is_uobject_valid_fast(pawn) || !is_uobject_valid_fast(world) ||
+            self->gameplay.world.Get() != world || !self->entry.initialized)
         {
             return false;
         }
-        const auto name = w->GetPathName();
-        if (name == L"/Game/Maps/APKH02CastleTown/APKH02CastleTown.APKH02CastleTown" ||
-            name == L"/Game/Maps/APKH02WorldWithin/APKH02WorldWithin.APKH02WorldWithin")
-        {
-            return true;
-        }
-        const auto* room = mirror_room(name);
-        return room && room->area < 50 && self->mirror.initialized && self->mirror.error.empty();
+        const auto host = kh02_world_identity::story_host(world->GetPathName());
+        return host.allows_save(self->mirror.initialized, !self->mirror.error.empty());
     }
 
     auto Kh02Story::challenges_open() -> bool
@@ -1964,7 +1682,7 @@ namespace kh3ap
         {
             return false;
         }
-        auto rows = kh02_challenge_rows(self->within_challenges, self->within_challenge_counts);
+        auto rows = kh02_challenge_rows(self->chapter.states, self->chapter.counts);
         return self->challenge_log.open(camp, std::move(rows));
     }
 
@@ -1972,7 +1690,7 @@ namespace kh3ap
     {
         if (Impl::compat_instance)
         {
-            Impl::compat_instance->dressing_room.release(restore_materials);
+            Impl::compat_instance->chapter.wardrobe.release(restore_materials);
         }
     }
 
@@ -1984,10 +1702,11 @@ namespace kh3ap
             return false;
         }
         return self->challenge_log.open_costumes(
-            camp, [self](int category) { return self->dressing_room.list(category); }, [self](int category, int index)
-            { self->dressing_room.choose(category, index); }, [self]() { return self->dressing_room.selection(); },
-            [self](const std::string& selection) { self->dressing_room.set_selection(selection); },
-            [self](bool visible, float angle) { self->dressing_room.preview(visible, angle); });
+            camp, [self](int category) { return self->chapter.wardrobe.list(category); },
+            [self](int category, int index) { self->chapter.wardrobe.choose(category, index); },
+            [self]() { return self->chapter.wardrobe.selection(); },
+            [self](const std::string& selection) { self->chapter.wardrobe.set_selection(selection); },
+            [self](bool visible, float angle) { self->chapter.wardrobe.preview(visible, angle); });
     }
 
     auto Kh02Story::open_area_select(UObject* menu, std::function<void(int)> selected) -> bool
@@ -1998,7 +1717,7 @@ namespace kh3ap
             return false;
         }
         return kh02_open_area_selection(
-            self->challenge_log, menu, [self](const std::wstring& name) { return self->source_flags.value(name); },
+            self->challenge_log, menu, [self](const std::wstring& name) { return self->chapter.flags.value(name); },
             std::move(selected));
     }
 
@@ -2011,14 +1730,9 @@ namespace kh3ap
         }
         try
         {
-            const auto saved = reconciliation::view();
-            if (self->challenges_active() && is_uobject_valid_fast(pawn) && kh02_story_player(pawn) == pawn &&
-                actor_owning_world(pawn) == self->gameplay.world.Get() && saved && saved->kh02_progress_ready &&
-                self->progress_session.matches(saved->seed, saved->slot, saved->kh02_progress_revision) &&
-                kh02_tracking::add(self->within_challenges, self->within_challenge_counts,
-                                   kh02_challenge_id::coop_action))
+            if (self->challenges_active())
             {
-                self->publish_mirror_progress();
+                self->chapter.record_mickey_link(pawn, self->gameplay);
             }
         }
         catch (const std::exception& error)
@@ -2037,7 +1751,7 @@ namespace kh3ap
         {
             return false;
         }
-        const auto visited = [self](const std::wstring& name) { return self->source_flags.value(name); };
+        const auto visited = [self](const std::wstring& name) { return self->chapter.flags.value(name); };
         const auto* forest_save = kh02_forest_save_point(area, visited);
         const auto* destination = kh02_visited_area_destination(forest_save ? kh02_forest_area : area, visited);
         if (!destination)
@@ -2049,10 +1763,9 @@ namespace kh3ap
             return false;
         }
         self->castle.backtrack_pending = area == 2;
-        const auto* arrival_tag = forest_save
-                                      ? forest_save->tag
-                                      : kh02_area_resume_tag(area, self->source_flags.value(L"gameflow_DW"),
-                                                             destination->tag);
+        const auto* arrival_tag =
+            forest_save ? forest_save->tag
+                        : kh02_area_resume_tag(area, self->chapter.flags.value(L"gameflow_DW"), destination->tag);
         self->mirror_travel.arrival_tag = arrival_tag;
         self->mirror_travel.arrival_package = destination->package;
         const std::wstring package = destination->package;

@@ -188,50 +188,47 @@ void execute_challenges()
     }
     if (adapter == Adapter::EnableChallenge || adapter == Adapter::DisableChallenge)
     {
-        story->challenge_events[integer_argument] = adapter == Adapter::EnableChallenge;
-        story->challenge_tracker.bind(story->gameplay.pawn.Get(), story->gameplay.world.Get(), story->progress_session.revision());
-        story->challenge_tracker.event(integer_argument, adapter == Adapter::EnableChallenge,
+        story->chapter.challenge_event(story->gameplay, integer_argument, adapter == Adapter::EnableChallenge,
                                        frame->Node->GetPathName());
     }
     if (adapter == Adapter::TryChallenge)
     {
-        const bool completed = story->challenge_tracker.team_finish(integer_argument);
+        const bool completed = story->chapter.tracker.team_finish(integer_argument);
         if (return_value)
         {
             *static_cast<uint8_t*>(return_value) = completed;
         }
-        story->publish_mirror_progress();
+        story->chapter.session.publish();
     }
     if (adapter == Adapter::ChallengeStatus)
     {
         if (return_value)
         {
-            *static_cast<uint8_t*>(return_value) = static_cast<uint8_t>(story->within_challenges[integer_argument]);
+            *static_cast<uint8_t*>(return_value) = static_cast<uint8_t>(story->chapter.states[integer_argument]);
         }
     }
     if (adapter == Adapter::CompleteChallenge || adapter == Adapter::StartChallenge)
     {
         const int next_state =
             adapter == Adapter::CompleteChallenge ? ChallengeContract::complete : ChallengeContract::active;
-        const bool state_changed = story->within_challenges[integer_argument] < next_state;
-        story->within_challenges[integer_argument] =
-            std::max(story->within_challenges[integer_argument], next_state);
+        const bool state_changed = story->chapter.states[integer_argument] < next_state;
+        story->chapter.states[integer_argument] = std::max(story->chapter.states[integer_argument], next_state);
         if (return_value)
         {
             *static_cast<uint8_t*>(return_value) =
-                state_changed && story->within_challenges[integer_argument] == next_state;
+                state_changed && story->chapter.states[integer_argument] == next_state;
         }
     }
     if (adapter == Adapter::CollectChallengeItem)
     {
-        auto& count = story->within_challenge_counts[integer_argument];
+        auto& count = story->chapter.counts[integer_argument];
         count = std::min(ChallengeContract::maximum_counter, count + maximum_argument);
         // Original TresChallenge row 029 requires seven white gems.
         if (integer_argument == ChallengeContract::white_gems && count >= ChallengeContract::white_gem_goal ||
             integer_argument == ChallengeContract::castle_secret ||
             integer_argument == ChallengeContract::mirror_secret)
         {
-            story->within_challenges[integer_argument] = ChallengeContract::complete;
+            story->chapter.states[integer_argument] = ChallengeContract::complete;
         }
         if (return_value)
         {
@@ -242,16 +239,16 @@ void execute_challenges()
         adapter == Adapter::CollectChallengeItem || adapter == Adapter::EnableChallenge ||
         adapter == Adapter::DisableChallenge)
     {
-        story->publish_mirror_progress();
+        story->chapter.session.publish();
     }
     if (adapter == Adapter::LampHit)
     {
         ++story->lamp_challenge_count;
-        auto& count = story->within_challenge_counts[ChallengeContract::lamp];
+        auto& count = story->chapter.counts[ChallengeContract::lamp];
         count = std::min(count + 1, ChallengeContract::lamp_goal);
-        story->within_challenges[ChallengeContract::lamp] =
+        story->chapter.states[ChallengeContract::lamp] =
             count >= ChallengeContract::lamp_goal ? ChallengeContract::complete : ChallengeContract::active;
-        story->publish_mirror_progress();
+        story->chapter.session.publish();
         if (return_value)
         {
             std::memset(return_value, 0, ChallengeContract::vector_result_bytes);
@@ -259,8 +256,8 @@ void execute_challenges()
     }
     if (adapter == Adapter::ThornHit)
     {
-        kh02_tracking::add(story->within_challenges, story->within_challenge_counts, ChallengeContract::thorns);
-        story->publish_mirror_progress();
+        kh02_tracking::add(story->chapter.states, story->chapter.counts, ChallengeContract::thorns);
+        story->chapter.session.publish();
         if (return_value)
         {
             std::memset(return_value, 0, ChallengeContract::vector_result_bytes);

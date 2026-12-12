@@ -1,4 +1,6 @@
 #include "kh3ap/features/kh02/challenges/kh02_damage_event_metadata.h"
+#include "kh3ap/features/kh02/story/kh02_gear_damage.h"
+#include "kh3ap/features/kh02/combat/kh02_wayfinder.h"
 #include <cassert>
 #include <climits>
 #include <iostream>
@@ -7,6 +9,39 @@ int main()
 {
     using kh3ap::kh02_classify_damage_event;
     using kh3ap::Kh02DamageEventMetadata;
+
+    // Wayfinder has its own Finish command and boss-specific damage row.
+    using kh3ap::kh02_wayfinder::is_finish;
+    static_assert(is_finish(168));
+    static_assert(!is_finish(167)); // Spellweaver
+    static_assert(!is_finish(154)); // Wayfinder style change
+    static_assert(!is_finish(197)); // Light Chain opening
+    using kh3ap::kh02_wayfinder::stale_gauge;
+    static_assert(stale_gauge(0, 154));
+    static_assert(!stale_gauge(154, 154));
+    static_assert(!stale_gauge(153, 154));
+    static_assert(!stale_gauge(0, 153));
+    static_assert(!stale_gauge(0, 0));
+    using kh3ap::kh02_wayfinder::pending_hold;
+    static_assert(pending_hold(3, 10.0f));
+    static_assert(pending_hold(3, 6.9f));
+    static_assert(!pending_hold(2, 6.9f));
+    static_assert(!pending_hold(4, 6.9f));
+    static_assert(!pending_hold(3, 0.0f));
+    static_assert(!pending_hold(3, -1.0f));
+    static_assert(!pending_hold(3, 11.0f));
+    const auto wayfinder = kh02_classify_damage_event({168, 7, 0, L"SCA2_FIN_BOSS"}, true);
+    assert(!wayfinder.spellweaver);
+
+    using kh3ap::kh02_gear_damage::combo_end;
+    static_assert(!combo_end(L"SCA2_FIN_BOSS", 168, 7, true));
+    static_assert(combo_end(L"SCAQ_FINISH", 0, 7, true));
+    static_assert(!combo_end(L"SCAQ_FINISH", 167, 7, true));
+    static_assert(!combo_end(L"SCAQ_FINISH", 0, 7, false));
+    static_assert(!combo_end(L"SCAQ_FINISH", 0, 0, true));
+    static_assert(!combo_end(L"SCAQ_ATTACK3", 27, 0, false));
+    static_assert(!combo_end(L"SCAQ_CHANGE", 153, 7, false));
+    static_assert(!combo_end(L"SCAQ_FIN_01", 0, 7, true));
 
     // Each supported element accepts only its own four native spell commands.
     for (int element = 1; element <= 3; ++element)

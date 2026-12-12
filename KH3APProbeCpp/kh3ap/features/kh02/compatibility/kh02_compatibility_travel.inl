@@ -26,11 +26,11 @@ void parse_travel()
         const int fade_kind = *cursor++;
         auto* source_world = actor_owning_world(frame->Object);
         if (story->mirror_travel.stage(source_world, frame->Node->GetPathName(), destination, destination_tag,
-                                       fade_kind, story->source_flags.value(L"gameflow_REBELLIS_CLEAR")))
+                                       fade_kind, story->chapter.flags.value(L"gameflow_REBELLIS_CLEAR")))
         {
             // This is the original special battle's successful return site.
-            kh02_tracking::complete(story->within_challenges, kh02_challenge_id::special_battle_area);
-            story->publish_mirror_progress();
+            kh02_tracking::complete(story->chapter.states, kh02_challenge_id::special_battle_area);
+            story->chapter.session.publish();
         }
     }
     if (adapter == Adapter::ApplyMapSet)
@@ -138,7 +138,7 @@ void execute_travel()
     {
         if (story->mirror_travel.starts_boss_rush())
         {
-            story->source_flags.start_boss_rush_attempt();
+            story->chapter.flags.start_boss_rush_attempt();
         }
         story->mirror_travel.commit();
     }
@@ -156,7 +156,7 @@ void execute_travel()
         }
         if (mapset_command == L"dw02_DevilTower")
         {
-            kh02_prepare_castle_boss_streams(story->gameplay.world.Get(), story->source_flags, story->encounter_proof);
+            kh02_prepare_castle_boss_streams(story->gameplay.world.Get(), story->chapter.flags, story->encounter_proof);
         }
         ReflectedCall apply(require_loaded_object(L"/Script/TresGame.Default__TresGameBlueprintLibrary"),
                             L"TresApplyMapSet");
@@ -182,8 +182,8 @@ void execute_travel()
     }
     if (adapter == Adapter::StoryTravel)
     {
-        story->postboss.state.request_exit(story->source_flags.value(L"gameflow_DW"),
-                                           story->source_flags.value(L"gameflow_DW_GEAR_GETCOUNT"));
+        story->postboss.state.request_exit(story->chapter.flags.value(L"gameflow_DW"),
+                                           story->chapter.flags.value(L"gameflow_DW_GEAR_GETCOUNT"));
         story->encounter_proof["source_exit_requested"] = true;
         // Defer travel until this source VM stack and its natural
         // cutscene/skip cleanup have returned to the game thread.
