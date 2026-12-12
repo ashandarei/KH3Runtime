@@ -106,6 +106,35 @@ int main()
     static_assert(experience_bank::spendable(earned, 1400, 2000) == 600);
     static_assert(experience_bank::spendable(earned, 2000, 2500) == 500);
     static_assert(experience_bank::spendable(earned, 2500, 9000) == 0);
+    static_assert(experience_bank::record_award(9999998, 0, 500) == experience_bank::maximum_experience);
+    static_assert(experience_bank::spendable(9500, 799, 1499) == 700);
+    static_assert(experience_bank::spendable(9500, 1499, 9999999) == 8001);
+    {
+        using Schedule = experience_bank::PayoutSchedule;
+        Schedule schedule;
+        auto now = Schedule::Clock::time_point{};
+        assert(schedule.due(now, 1, 1, 1, 1, 1, 0));
+        schedule.settle(true);
+        // Further awards, movement and possession changes cannot lift the cap.
+        assert(!schedule.due(now, 1, 1, 2, 2, 2, 0));
+        assert(schedule.due(now, 1, 2, 2, 2, 2, 0));
+        assert(!schedule.due(now, 1, 2, 2, 2, 2, 0));
+        for (int i = 1; i < Schedule::attempt_limit; ++i)
+        {
+            now += std::chrono::milliseconds{250};
+            assert(schedule.due(now, 1, 2, 2, 2, 2, 0));
+        }
+        now += std::chrono::hours{1};
+        assert(!schedule.due(now, 1, 2, 2, 2, 2, 0));
+        schedule.waiting_for_control = true;
+        assert(schedule.due(now, 1, 2, 2, 2, 2, 1)); // cinematic ended
+        assert(schedule.due(now, 1, 2, 2, 2, 3, 1)); // new pawn
+        schedule.settle();
+        assert(!schedule.due(now, 1, 2, 2, 3, 3, 0));
+        assert(schedule.due(now, 1, 2, 3, 3, 3, 0));
+        schedule.settle(true);
+        assert(schedule.due(now, 2, 2, 3, 3, 3, 0));
+    }
     json::bind_runtime_seed_source(test_seed_source);
     // Recovery edits the private bank and preserves unrelated chapter progress.
     const auto chapter = kh02_gameflow::update(nullptr, "gameflow_dw", 110);
@@ -1124,7 +1153,9 @@ int main()
     complete_receipts(std::array<int64_t,1>{0},reconciliation::view()->epoch);
     reconciliation::inventory_snapshot(false,ticks);
     complete_receipts(std::array<int64_t,1>{2},reconciliation::view()->epoch);
+    reconciliation::record_sora_award(100, 400, true, reconciliation::epoch());
     reconciliation::inventory_snapshot(false,ticks+1);
+    reconciliation::record_sora_award(100, 900, true, reconciliation::epoch());
     complete_receipts(std::array<int64_t,1>{1},reconciliation::view()->epoch);
     complete_receipts(std::array<int64_t,1>{3},reconciliation::view()->epoch); // Aero Boost writes both banks
     complete_receipts(std::array<int64_t,2>{4,5},reconciliation::view()->epoch); // Potion persists; Fire replays
@@ -1132,6 +1163,7 @@ int main()
     until([] { return reconciliation::view()->active.contains(6); });
     until([] { return reconciliation::view()->active.contains(5); });
     until([] { return reconciliation::view()->active.contains(1); });
+    assert(reconciliation::sora_experience_total() == 1400);
     const auto before_restore_epoch=reconciliation::view()->epoch;
     const auto before_death_chests=reconciliation::view()->chests;
     assert(before_death_chests && before_death_chests->assignments.size()==2);
@@ -1194,6 +1226,11 @@ int main()
     projection_room["pawn_source"]="VanillaLevelWritePolyhook:level_owner";
     reconciliation::observe("runtime_context.json",encode(projection_room));
     until([] { return reconciliation::view()->ready; });
+    assert(reconciliation::view()->sora_earned_experience == 500);
+    assert(reconciliation::sora_experience_total() == 500);
+    reconciliation::record_sora_award(100, 900, true, before_restore_epoch);
+    assert(reconciliation::character_loadouts_for_load(reconciliation::epoch()));
+    assert(reconciliation::sora_experience_total() == 500);
     const auto mixed_only_missing=[] {
         const auto batch=reconciliation::view()->delivery;
         if (!batch) return false;
@@ -1336,7 +1373,21 @@ int main()
     Json loadout_input{{"schema", "kh3ap.receipt_catalog.v4"}, {"process_id", GetCurrentProcessId()},
         {"seed_name", "test"}, {"slot", 1}, {"items", Json::array()}, {"server_checked_locations", Json::array()}};
     reconciliation::start(loadouts_root);
+    // Delayed catalog and multiple kills must preserve FIFO order, including
+    // the boundary between a queued save and the next award.
+    reconciliation::file_open(L"synthetic/KHIII_slot1.bin", GENERIC_READ, 894, 0);
+    reconciliation::record_sora_award(100, 200, true, reconciliation::epoch());
+    reconciliation::record_sora_award(100, 300, true, reconciliation::epoch());
+    reconciliation::file_open(L"synthetic/KHIII_slot2.bin", GENERIC_WRITE, 895, 0);
+    reconciliation::file_closed(895, true);
+    reconciliation::record_sora_award(100, 400, true, reconciliation::epoch());
     reconciliation::observe("runtime_receipt_catalog.json", encode(loadout_input));
+    assert(reconciliation::character_loadouts_for_load(reconciliation::epoch()));
+    assert(reconciliation::sora_experience_total() == 1000);
+    reconciliation::file_open(L"synthetic/KHIII_slot2.bin", GENERIC_READ, 896, 0);
+    reconciliation::record_sora_award(100, 100, true, reconciliation::epoch());
+    assert(reconciliation::character_loadouts_for_load(reconciliation::epoch()));
+    assert(reconciliation::sora_experience_total() == 700);
     reconciliation::file_open(L"synthetic/KHIII_slot0.bin", GENERIC_READ, 900, 0);
     assert(reconciliation::character_loadouts_for_load(reconciliation::epoch()));
     // Equipment is captured at payload construction, committed only after a
@@ -1375,9 +1426,9 @@ int main()
         try { character_loadouts::restore(live.data(), *equipment); }
         catch (const std::exception&) { destination_rejected = true; }
         assert(destination_rejected && live == mismatched);
-        reconciliation::record_sora_earned_experience(2'000, reconciliation::epoch());
+        reconciliation::record_sora_award(0, 2'000, true, reconciliation::epoch());
         reconciliation::capture_character_loadouts(first);
-        reconciliation::record_sora_earned_experience(3'000, reconciliation::epoch());
+        reconciliation::record_sora_award(0, 1'000, true, reconciliation::epoch());
         reconciliation::file_open(L"synthetic/KHIII_slot91.bin", GENERIC_WRITE, 910, 0);
         reconciliation::file_closed(910, true);
         (*equipment)[0][0xd8] = 0; // Unequipped is an authoritative empty slot.
@@ -1391,14 +1442,14 @@ int main()
         // A failed overwrite must retain slot 91, and cannot leak its snapshot
         // into a later save that has no native construction boundary.
         reconciliation::capture_character_loadouts(equipment);
-        reconciliation::record_sora_earned_experience(4'000, reconciliation::epoch());
+        reconciliation::record_sora_award(0, 2'000, true, reconciliation::epoch());
         reconciliation::file_open(L"synthetic/KHIII_slot91.bin", GENERIC_WRITE, 912, 0);
         reconciliation::file_closed(912, false);
         reconciliation::file_open(L"synthetic/KHIII_slot93.bin", GENERIC_WRITE, 930, 0);
         reconciliation::file_closed(930, true);
         reconciliation::auto_save_begin(0);
         reconciliation::capture_character_loadouts(first);
-        reconciliation::record_sora_earned_experience(5'000, reconciliation::epoch());
+        reconciliation::record_sora_award(0, 1'000, true, reconciliation::epoch());
         reconciliation::file_open(L"synthetic/KHIII_slot0.bin", GENERIC_WRITE, 940, 0);
         reconciliation::file_closed(940, true);
         reconciliation::stop();

@@ -649,6 +649,7 @@ namespace kh3ap
         uint64_t step{};
         uint64_t consumed_input_generation{};
         bool access_refresh_pending{true}, presentation_pending{true};
+        uint64_t level_lock_revision{};
         std::chrono::steady_clock::time_point next_animation{};
         bool warned{};
         gate_opener::State gates;
@@ -1742,6 +1743,7 @@ namespace kh3ap
             }
             access_refresh_pending = false;
             final_pending = true;
+            const auto before_world_count = access.level_lock_world_count;
             const auto before_allowed = access.allowed;
             const auto before_seed = access.seed;
             const bool before_ready = access.access_ready;
@@ -1754,6 +1756,12 @@ namespace kh3ap
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
             ++access_refreshes;
 #endif
+            // A Caribbean route item can change the cap without changing doors.
+            if (before_ready != access.access_ready || before_seed != access.seed ||
+                before_world_count != access.level_lock_world_count)
+            {
+                ++level_lock_revision;
+            }
             if (before_allowed != access.allowed || before_seed != access.seed ||
                 before_ready != access.access_ready || before_party != access.party_portals ||
                 before_kh02 != access.kh02_enabled)
@@ -2173,6 +2181,10 @@ namespace kh3ap
     void RuntimePortalService::tick(std::chrono::steady_clock::time_point now)
     {
         impl_->tick(now);
+    }
+    auto RuntimePortalService::level_lock_access_revision() -> uint64_t
+    {
+        return Impl::instance ? Impl::instance->level_lock_revision : 0;
     }
     auto RuntimePortalService::level_lock_world_count(const reconciliation::View& seed) -> std::optional<int>
     {

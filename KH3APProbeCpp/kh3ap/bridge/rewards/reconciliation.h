@@ -57,7 +57,9 @@ namespace kh3ap::reconciliation
     auto observe(std::string_view channel, std::string_view json) -> void;
     auto auto_save_begin(uint64_t filetime) -> void;
     auto capture_character_loadouts(character_loadouts::SnapshotPtr snapshot) -> void;
-    auto record_sora_earned_experience(int total, int64_t expected_epoch) -> void;
+    auto record_sora_award(int native_experience, int earned, bool withheld, int64_t expected_epoch) -> void;
+    auto sora_experience_revision() -> uint64_t;
+    auto sora_experience_total() -> int;
     // One bounded FIFO barrier at native load, never an idle/frame poll.
     auto character_loadouts_for_load(int64_t expected_epoch) -> std::shared_ptr<const View>;
     auto kh02_progress_update(kh02_progress::Snapshot progress,uint64_t restore_revision,

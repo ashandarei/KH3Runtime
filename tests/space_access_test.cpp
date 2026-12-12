@@ -100,6 +100,37 @@ int main()
     access.refresh(configure);
     assert(access.access_ready && slot_reads == slot_read_count);
 
+    // Level Lock follows logical farming access. Gate Openers bypass door
+    // ownership, but do not supply the normal portal receipt or route.
+    const auto check_farms = [&](std::initializer_list<std::string> names, int expected) {
+        std::string rows;
+        int index = 0;
+        for (const auto& name : names)
+        {
+            if (index) rows += ",";
+            rows += R"({"index":)" + std::to_string(index++) + R"(,"item_name":")" + name + R"("})";
+        }
+        snapshots[root / "ap_items.json"] = "{" + protocol + R"("items":[)" + rows + "]}";
+        snapshots[root / "ap_status.json"] = "{" + protocol + R"("seed_name":"seed","received_item_count":)" +
+                                             std::to_string(index) + "}";
+        ++revisions[root / "ap_items.json"];
+        ++revisions[root / "ap_status.json"];
+        access.refresh(configure);
+        assert(access.access_ready && access.level_lock_world_count == expected);
+    };
+    check_farms({"Gate Opener", "Shooting Star", "Hero's Origin", "Oblivion"}, 0);
+    check_farms({"Favorite Deputy", "Wheel of Fate"}, 1);
+    check_farms({"Wheel of Fate", "Magic: Blizzard"}, 0);
+    check_farms({"Wheel of Fate", "Magic: Blizzard", "Unlock: Magic"}, 1);
+    for (const auto* route : {"Ability: Air Slide", "Ability: Dodge Roll", "Ability: Glide"})
+    {
+        check_farms({"Wheel of Fate", route}, 1);
+    }
+    check_farms({"Favorite Deputy", "Wheel of Fate", "Nano Gear", "Crystal Snow",
+                 "Ever After", "Happy Gear", "Ability: Glide", "Gate Opener"}, 6);
+    snapshots[root / "ap_status.json"] = status;
+    ++revisions[root / "ap_status.json"];
+
     // Garden gating/portraits and Gummi landings use the same single-character
     // policy. Companion receipts and Keyblades cannot substitute in party mode.
     pak_options = kh3ap::JsonObject{ "{" + protocol + R"("kh3_seed":{"seed_name":"seed","slot":7},"include_space":1,"portal_unlocks":1})"};

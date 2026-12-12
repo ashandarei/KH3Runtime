@@ -8,6 +8,8 @@
 #include "kh3ap/bridge/rewards/reconciliation.h"
 #include "kh3ap/bridge/serialization/json_fields.h"
 #include "kh3ap/core/events/character_level_events.h"
+#include "kh3ap/core/events/world_context_events.h"
+#include "kh3ap/features/player/context/current_player.h"
 #include "kh3ap/core/input/runtime_player_control.h"
 #include "kh3ap/core/settings/goa_settings_service.h"
 #include "kh3ap/core/settings/pak_seed_settings.h"
@@ -269,11 +271,12 @@ namespace kh3ap
         struct Award
         {
             int current{}, ceiling{}, earned{}, release{};
-        };
-        struct BankContext
-        {
-            Award award;
-            int worlds{};
+            int64_t epoch{};
+
+            auto allowed() const -> int
+            {
+                return std::min(earned, std::max(0, ceiling - current));
+            }
         };
 
         explicit Impl(RuntimeExperienceMultiplierConfig config) : config_(std::move(config))
@@ -470,7 +473,7 @@ namespace kh3ap
                 return earned;
             }
             award->earned = earned;
-            return std::min(earned, std::max(0, award->ceiling - award->current));
+            return award->allowed();
         }
 
         auto install_experience_modifier() -> bool
@@ -501,107 +504,74 @@ namespace kh3ap
             return true;
         }
 
-        auto sync_bank(const reconciliation::View& view) -> bool
-        {
-            if (!view.ready || view.epoch != reconciliation::epoch())
-            {
-                return false;
-            }
-            if (bank_epoch_ != view.epoch)
-            {
-                bank_epoch_ = view.epoch;
-                earned_experience_ = view.sora_earned_experience;
-                bank_may_have_overflow_ = earned_experience_ > 0;
-                blocked_at_world_count_ = -1;
-                last_world_count_ = 0;
-                next_release_attempt_ = {};
-                if (bank_may_have_overflow_)
-                {
-                    Output::send<LogLevel::Normal>(STR("[KH3APProbeCpp] Sora EXP bank loaded slot={} total={}\n"),
-                        view.loaded_save_slot, earned_experience_);
-                }
-            }
-            return true;
-        }
-
-        auto bank_context(RC::Unreal::UObject* save_owner) -> std::optional<BankContext>
+        auto bank_context(RC::Unreal::UObject* save_owner) -> std::optional<Award>
         {
             if (!level_lock_active_)
             {
                 return {};
             }
-            const auto view = reconciliation::view();
-            if (!sync_bank(*view))
-            {
-                return {};
-            }
-            last_world_count_ = RuntimePortalService::level_lock_world_count(*view).value_or(last_world_count_);
-            const auto ceiling = sora_experience_ceiling(experience_bank::level_cap(last_world_count_));
+            Award award{.epoch = reconciliation::epoch()};
             const auto current = read_sora_experience(save_owner);
-            if (!ceiling || !current)
+            const auto view = reconciliation::view();
+            const auto worlds = view->ready && view->epoch == award.epoch
+                ? RuntimePortalService::level_lock_world_count(*view) : std::nullopt;
+            const auto ceiling = worlds ? sora_experience_ceiling(experience_bank::level_cap(*worlds))
+                                        : std::nullopt;
+            // A missing cap is not permission to award uncapped EXP. Let the
+            // native modifier calculate the actual award and queue all of it.
+            award.current = current.value_or(0);
+            award.ceiling = current && ceiling ? *ceiling : 0;
+            if ((!current || !ceiling) && !reported_bank_wait_)
             {
-                return {};
+                Output::send<LogLevel::Warning>(
+                    STR("[KH3APProbeCpp] Holding Sora EXP epoch={} ready={} access={} current={} curve={}\n"),
+                    award.epoch, view->ready, worlds.has_value(), current.has_value(), ceiling.has_value());
             }
-            return BankContext{{*current, *ceiling}, last_world_count_};
+            reported_bank_wait_ = !current || !ceiling;
+            return award;
         }
 
-        void record_award(const BankContext& context)
+        static void record_award(const Award& award)
         {
-            const auto& award = context.award;
-            if (award.earned <= 0)
-            {
-                return;
-            }
-            earned_experience_ = experience_bank::record_award(earned_experience_, award.current, award.earned);
-            reconciliation::record_sora_earned_experience(earned_experience_, bank_epoch_);
-            const int projected_experience = award.current + experience_bank::spendable(
-                award.current + award.earned, award.current, award.ceiling);
-            bank_may_have_overflow_ = earned_experience_ > projected_experience;
-            blocked_at_world_count_ = projected_experience >= award.ceiling ? context.worlds : -1;
+            reconciliation::record_sora_award(award.current, award.earned, award.earned > award.allowed(),
+                                              award.epoch);
         }
 
         auto limit_shared_award(void* save_owner, int earned) -> int
         {
-            auto context = bank_context(static_cast<RC::Unreal::UObject*>(save_owner));
-            if (!context || earned <= 0)
+            auto award = bank_context(static_cast<RC::Unreal::UObject*>(save_owner));
+            if (!award || earned <= 0)
             {
                 return earned;
             }
-            context->award.earned = earned;
-            record_award(*context);
-            return std::min(earned, std::max(0, context->award.ceiling - context->award.current));
+            award->earned = earned;
+            record_award(*award);
+            return award->allowed();
         }
 
-        void release_banked_experience()
+        void release_banked_experience(uint64_t state_event)
         {
-            if (!level_lock_active_)
+            if (!level_lock_active_ ||
+                !payout_.due(std::chrono::steady_clock::now(), reconciliation::epoch(),
+                             RuntimePortalService::level_lock_access_revision(),
+                             reconciliation::sora_experience_revision(), world_context_revision.load(),
+                             runtime_current_player_revision(), state_event))
             {
                 return;
             }
-            const auto view_revision = reconciliation::view_revision();
-            if (view_revision == last_bank_view_revision_ && !bank_may_have_overflow_)
-            {
-                return;
-            }
-            last_bank_view_revision_ = view_revision;
             const auto view = reconciliation::view();
-            if (!sync_bank(*view) || !bank_may_have_overflow_)
-            {
-                return;
-            }
+            const auto total = reconciliation::sora_experience_total();
             const auto worlds = RuntimePortalService::level_lock_world_count(*view);
-            if (!worlds || *worlds == blocked_at_world_count_)
+            if (!total || !worlds || !view->ready || view->epoch != payout_.epoch ||
+                view->epoch != reconciliation::epoch())
             {
+                // Readiness and access have their own revision signals.
+                payout_.settle();
                 return;
             }
-            const auto now = std::chrono::steady_clock::now();
-            if (now < next_release_attempt_)
-            {
-                return;
-            }
-            next_release_attempt_ = now + std::chrono::milliseconds{250};
             auto* pawn = config_.sora ? config_.sora() : nullptr;
-            if (!runtime_sora_control_ready(pawn))
+            payout_.waiting_for_control = !runtime_sora_control_ready(pawn);
+            if (payout_.waiting_for_control)
             {
                 return;
             }
@@ -610,13 +580,20 @@ namespace kh3ap
             const auto current = read_sora_experience(save_owner);
             if (!current || !ceiling)
             {
+                if (payout_.attempts == 0)
+                {
+                    Output::send<LogLevel::Warning>(STR("[KH3APProbeCpp] Sora EXP payout waiting for progression data\n"));
+                }
                 return;
             }
-            const int amount = experience_bank::spendable(earned_experience_, *current, *ceiling);
+            const int amount = experience_bank::spendable(total, *current, *ceiling);
             if (amount <= 0)
             {
-                blocked_at_world_count_ = *worlds;
-                bank_may_have_overflow_ = earned_experience_ > *current;
+                payout_.settle(*current >= *ceiling);
+                return;
+            }
+            if (view->epoch != reconciliation::epoch())
+            {
                 return;
             }
             Award payout{.release = amount};
@@ -628,11 +605,17 @@ namespace kh3ap
             if (applied && *applied > *current)
             {
                 shared_experience_revision.fetch_add(1, std::memory_order_release);
-                blocked_at_world_count_ = *applied >= *ceiling ? *worlds : -1;
-                bank_may_have_overflow_ = earned_experience_ > *applied;
+                if (*applied >= total || *applied >= *ceiling)
+                {
+                    payout_.settle(*applied >= *ceiling);
+                }
                 Output::send<LogLevel::Normal>(
                     STR("[KH3APProbeCpp] Sora EXP bank released={} remaining={} worlds={}\n"),
-                    *applied - *current, std::max(0, earned_experience_ - *applied), *worlds);
+                    *applied - *current, std::max(0, total - *applied), *worlds);
+            }
+            else if (payout_.attempts == 0)
+            {
+                Output::send<LogLevel::Warning>(STR("[KH3APProbeCpp] Sora EXP payout stalled amount={}\n"), amount);
             }
         }
 
@@ -673,7 +656,7 @@ namespace kh3ap
             }
             auto bank = owner && forwarded_experience > 0 && progression_lane == 0
                 ? owner->bank_context(static_cast<RC::Unreal::UObject*>(save_owner)) : std::nullopt;
-            auto* previous_award = std::exchange(active_award_, bank ? &bank->award : nullptr);
+            auto* previous_award = std::exchange(active_award_, bank ? &*bank : nullptr);
             reinterpret_cast<ExperienceAwardFn>(original_address)(
                 save_owner, forwarded_experience, progression_lane, presentation_context);
             active_award_ = previous_award;
@@ -699,8 +682,14 @@ namespace kh3ap
             if (installed_seed_slot_data().int64_field("level_lock") == 1)
             {
                 level_lock_active_ = install_experience_modifier();
-                Output::send<LogLevel::Normal>(STR("[KH3APProbeCpp] Sora Level Lock active={}\n"),
-                    level_lock_active_);
+                if (level_lock_active_)
+                {
+                    Output::send<LogLevel::Normal>(STR("[KH3APProbeCpp] Sora Level Lock active=true\n"));
+                }
+                else
+                {
+                    Output::send<LogLevel::Error>(STR("[KH3APProbeCpp] Sora Level Lock unavailable: EXP hook failed\n"));
+                }
             }
             const RuntimeExperienceMultiplierStatus current = status();
             Output::send<LogLevel::Normal>(STR("[KH3APProbeCpp] Runtime EXP multiplier initialized "
@@ -712,9 +701,9 @@ namespace kh3ap
                                            hook_installed, config_.build_stamp);
         }
 
-        auto tick() -> void
+        auto tick(uint64_t state_event) -> void
         {
-            release_banked_experience();
+            release_banked_experience(state_event);
             const uint64_t observed = observed_award_count_.load(std::memory_order_acquire);
             if (observed == reported_award_count_)
             {
@@ -788,13 +777,11 @@ namespace kh3ap
         inline static std::atomic_uintptr_t original_award_{0};
         inline static std::atomic_uintptr_t original_modifier_{0};
         inline static thread_local Award* active_award_{};
-        uint64_t modifier_trampoline_{}, last_bank_view_revision_{};
+        uint64_t modifier_trampoline_{};
         uintptr_t modifier_address_{};
         std::unique_ptr<PLH::x64Detour> modifier_detour_;
-        bool level_lock_active_{}, bank_may_have_overflow_{};
-        int64_t bank_epoch_{-1};
-        int earned_experience_{}, last_world_count_{}, blocked_at_world_count_{-1};
-        std::chrono::steady_clock::time_point next_release_attempt_{};
+        bool level_lock_active_{}, reported_bank_wait_{};
+        experience_bank::PayoutSchedule payout_;
     };
 
     RuntimeExperienceMultiplierService::RuntimeExperienceMultiplierService(
@@ -827,9 +814,9 @@ namespace kh3ap
         impl_->install_once();
     }
 
-    auto RuntimeExperienceMultiplierService::tick() -> void
+    auto RuntimeExperienceMultiplierService::tick(uint64_t state_event) -> void
     {
-        impl_->tick();
+        impl_->tick(state_event);
     }
 
     auto RuntimeExperienceMultiplierService::status() const -> RuntimeExperienceMultiplierStatus

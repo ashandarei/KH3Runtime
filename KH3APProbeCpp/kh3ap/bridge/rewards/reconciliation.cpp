@@ -86,7 +86,8 @@ namespace kh3ap::reconciliation
             std::optional<kh02_progress::Binding> kh02_reset;
             character_loadouts::SnapshotPtr loadouts;
             std::shared_ptr<std::promise<std::shared_ptr<const View>>> loadout_query;
-            int sora_earned_experience{};
+            int native_experience{}, earned_experience{};
+            bool experience_withheld{};
 
             std::array<uint8_t, vbonus_observation_capacity> bonuses{};
         };
@@ -109,11 +110,26 @@ namespace kh3ap::reconciliation
         std::atomic<uint64_t> snapshot_revision{};
         std::atomic<uint64_t> adversary_revision{};
         std::atomic<int64_t> current_epoch{1};
+        // Publish the small payout projection without rebuilding the entire
+        // receipt view for every enemy defeated. Only the worker writes it.
+        std::atomic<int> bank_total{};
+        std::atomic<uint64_t> bank_revision{};
 
         void publish_view(std::shared_ptr<const View> next)
         {
-            const auto previous = snapshot.exchange(next);
+            const auto previous = snapshot.load();
+            const bool bank_changed = previous->ready != next->ready || previous->epoch != next->epoch;
+            if (bank_changed)
+            {
+                // A reader of a newly ready slot must never see the old slot's total.
+                bank_total.store(next->ready ? next->sora_earned_experience : 0);
+            }
+            snapshot.store(next);
             ++snapshot_revision;
+            if (bank_changed)
+            {
+                ++bank_revision;
+            }
             if (previous->ready != next->ready || previous->adversary_checks != next->adversary_checks ||
                 previous->epoch != next->epoch || previous->seed != next->seed ||
                 previous->slot != next->slot)
@@ -2485,7 +2501,15 @@ namespace kh3ap::reconciliation
                 {
                     if (job.epoch == processed_epoch && loaded && !dead)
                     {
-                        sora_earned_experience = std::max(sora_earned_experience, job.sora_earned_experience);
+                        // Deltas queued during load must extend the restored total,
+                        // even if the game thread has not seen that checkpoint yet.
+                        sora_earned_experience = experience_bank::record_award(
+                            sora_earned_experience, job.native_experience, job.earned_experience);
+                        bank_total.store(sora_earned_experience);
+                        if (job.experience_withheld)
+                        {
+                            ++bank_revision;
+                        }
                     }
                     return EventDisposition::Done;
                 }
@@ -2770,13 +2794,22 @@ namespace kh3ap::reconciliation
     {
         enqueue(Job{.kind = "character_loadouts", .epoch = current_epoch.load(), .loadouts = std::move(equipment)});
     }
-    auto record_sora_earned_experience(int total, int64_t expected_epoch) -> void
+    auto record_sora_award(int native_experience, int earned, bool withheld, int64_t expected_epoch) -> void
     {
-        if (total > 0 && total <= experience_bank::maximum_experience)
+        if (earned > 0 && native_experience >= 0 && native_experience <= experience_bank::maximum_experience)
         {
             enqueue(Job{.kind = "sora_earned_experience", .epoch = expected_epoch,
-                        .sora_earned_experience = total});
+                        .native_experience = native_experience, .earned_experience = earned,
+                        .experience_withheld = withheld});
         }
+    }
+    auto sora_experience_revision() -> uint64_t
+    {
+        return bank_revision.load();
+    }
+    auto sora_experience_total() -> int
+    {
+        return bank_total.load();
     }
     auto character_loadouts_for_load(int64_t expected_epoch) -> std::shared_ptr<const View>
     {

@@ -1684,6 +1684,18 @@
       }
     },
     {
+      "id": "camp_use_item",
+      "source": "KH3APProbeCpp/kh3ap/features/player/characters/character_swap_stats.cpp",
+      "egs": {
+        "rva": "0x1138230",
+        "bytes": "48895c240848896c24104889742418574154415541564157"
+      },
+      "steam": {
+        "rva": "0xebe1e0",
+        "bytes": "48895c240848896c2410488974241848897c242041544156"
+      }
+    },
+    {
       "id": "festival_dance_update",
       "source": "KH3APProbeCpp/kh3ap/features/player/characters/character_festival_dance.cpp",
       "egs": {

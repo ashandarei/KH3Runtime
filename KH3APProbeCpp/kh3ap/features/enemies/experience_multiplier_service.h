@@ -42,7 +42,7 @@ namespace kh3ap
                 -> RuntimeExperienceMultiplierService&;
 
         auto install_once() -> void;
-        auto tick() -> void;
+        auto tick(uint64_t state_event) -> void;
         [[nodiscard]] auto status() const
                 -> RuntimeExperienceMultiplierStatus;
         auto set_multiplier_half_steps(int32_t half_steps) -> bool;

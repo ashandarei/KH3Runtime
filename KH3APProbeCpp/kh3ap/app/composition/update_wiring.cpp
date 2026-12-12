@@ -256,7 +256,7 @@ namespace kh3ap
         m_bgm_shuffle.tick();
         m_now_playing.tick();
         phase_trace.mark(STR("bgm_shuffle"));
-        m_experience_multiplier.tick();
+        m_experience_multiplier.tick(m_sora_level_monitor.cached_runtime_sora_state_event_index);
         phase_trace.mark(STR("experience_multiplier"));
         m_enemy_remaps.process_pending_class_prewarm();
         process_pending_master_xehanort_dm_cleanup();
