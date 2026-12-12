@@ -21,7 +21,6 @@ namespace kh3ap
                 sora_current_state_cache{};
         std::function<std::optional<std::filesystem::path>()>
                 bridge_dir_resolver{};
-        std::function<bool()> runtime_context_object_not_real{};
         std::function<RuntimeItemGrantApplyDeps(std::wstring_view)>
                 base_apply_deps{};
         std::function<RuntimeItemGrantPostApplyObserverDeps(std::wstring_view)>
@@ -48,8 +47,7 @@ namespace kh3ap
                 -> RuntimeItemGrantApplyDeps;
         auto process_pending(
                 std::wstring_view context_summary,
-                std::optional<std::filesystem::path> bridge_dir,
-                bool runtime_context_object_not_real) -> void;
+                std::optional<std::filesystem::path> bridge_dir) -> void;
         auto process_pending_now(std::wstring_view context_summary) -> void;
 
     private:

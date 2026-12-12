@@ -45,7 +45,7 @@
 #include "kh3ap/features/player/objects/map_actor_lifecycle_service.h"
 #include "kh3ap/features/grants/messages/ap_message_gate.h"
 #include "kh3ap/hooks/blocking_ui/blocking_ui_hook_service.h"
-#include "kh3ap/app/periodic_bridge_service.h"
+#include "kh3ap/app/bridge_dispatch_service.h"
 #include "kh3ap/hooks/hook_service.h"
 #include "kh3ap/app/update_coordinator.h"
 #include "kh3ap/features/kh02/runtime/kh02_runtime.h"
@@ -133,7 +133,7 @@ namespace kh3ap
         auto make_moogle_shop() -> RuntimeMoogleShopService;
         auto make_map_actor_lifecycle() -> RuntimeMapActorLifecycleService;
         auto make_blocking_ui_hooks() -> RuntimeBlockingUiHookService;
-        auto make_periodic_bridge() -> RuntimePeriodicBridgeService;
+        auto make_bridge_dispatch() -> RuntimeBridgeDispatchService;
         auto make_native_hook_service() -> RuntimeNativeHookService;
         auto make_runtime_update_coordinator() -> RuntimeUpdateCoordinator;
         auto make_kh02_runtime() -> Kh02Runtime;
@@ -231,7 +231,7 @@ namespace kh3ap
         RuntimeMapActorLifecycleService m_map_actor_lifecycle{make_map_actor_lifecycle()};
         RuntimeApMessageGateState m_runtime_ap_message_gate_state{};
         RuntimeBlockingUiHookService m_blocking_ui_hooks{make_blocking_ui_hooks()};
-        RuntimePeriodicBridgeService m_periodic_bridge{make_periodic_bridge()};
+        RuntimeBridgeDispatchService m_bridge_dispatch{make_bridge_dispatch()};
         RuntimeNativeHookService m_native_hook_service{make_native_hook_service()};
 
         // Update scheduling and lifecycle owners are constructed last because

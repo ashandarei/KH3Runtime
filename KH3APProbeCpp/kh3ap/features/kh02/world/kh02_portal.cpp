@@ -9,7 +9,7 @@
 #include "kh3ap/core/objects/asset_load_helpers.h"
 #include "kh3ap/core/objects/uobject_weak.h"
 #include "kh3ap/bridge/utilities.h"
-#include "kh3ap/core/input/runtime_controller_input.h"
+#include "kh3ap/core/input/controller_input.h"
 #include "kh3ap/features/player/characters/character_swap.h"
 #include "kh3ap/features/kh02/runtime/kh02_world_context.h"
 #include <Unreal/AActor.hpp>

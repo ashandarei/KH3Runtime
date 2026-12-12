@@ -42,10 +42,10 @@
 #include "kh3ap/bridge/session/command_guard.h"
 #include "kh3ap/bridge/serialization/json_fields.h"
 #include "kh3ap/bridge/utilities.h"
-#include "kh3ap/core/input/runtime_player_control.h"
+#include "kh3ap/core/input/sora_control_readiness.h"
 #include "kh3ap/core/reflection/reflected_function_call.h"
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
-#include "kh3ap/core/input/runtime_controller_input.h"
+#include "kh3ap/core/input/controller_input.h"
 #include "kh3ap/bridge/transport/request_file_watcher.h"
 #endif
 #include "kh3ap/features/kh02/story/kh02_story.h"

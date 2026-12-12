@@ -33,6 +33,7 @@ set(_kh3_policy_tests
     cutscene_skip_transaction
     lump_of_horror_retry
     chest_journal
+    bridge_command_schedule
     player_identity
     ui_input_event
     ui_control_command_catalog

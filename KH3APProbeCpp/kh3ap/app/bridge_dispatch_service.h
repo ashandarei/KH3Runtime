@@ -1,7 +1,9 @@
 #pragma once
 
 #include "kh3ap/features/grants/events/event_snapshot_helpers.h"
+#if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
 #include "kh3ap/diagnostics/ability_probe/manual_ability_state_probe_helpers.h"
+#endif
 #include "kh3ap/features/treasure/treasure_runtime_helpers.h"
 
 #include <chrono>
@@ -11,11 +13,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-
-namespace RC::Unreal
-{
-    class UObject;
-}
 
 namespace kh3ap
 {
@@ -27,7 +24,7 @@ namespace kh3ap
     class RuntimeState;
     struct RuntimeApMessageGateState;
 
-    struct RuntimePeriodicBridgeConfig
+    struct RuntimeBridgeDispatchConfig
     {
         RuntimeState& runtime_state;
         RuntimeRemindCompletionService& remind_completion;
@@ -37,33 +34,32 @@ namespace kh3ap
         RuntimeItemGrantService& item_grants;
         RuntimeControllerAbilityService& controller_abilities;
         std::function<std::wstring()> runtime_context_resolver{};
+#if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
         ManualAbilityStateProbeEmitter ability_array_probe{};
         ManualAbilityStateProbeEmitter targeted_sora_state_probe{};
         ManualAbilityStateProbeEmitter live_ability_owner_probe{};
+#endif
         std::function<TreasureRuntimeDeps()> treasure_deps{};
         std::function<RuntimeEventSnapshotDeps()> event_snapshot_deps{};
         std::function<void()> chest_completed{};
     };
 
-    class RuntimePeriodicBridgeService
+    class RuntimeBridgeDispatchService
     {
     public:
         using PhaseMarker = std::function<void(std::wstring_view)>;
 
-        explicit RuntimePeriodicBridgeService(RuntimePeriodicBridgeConfig config);
-        ~RuntimePeriodicBridgeService();
+        explicit RuntimeBridgeDispatchService(RuntimeBridgeDispatchConfig config);
+        ~RuntimeBridgeDispatchService();
 
-        RuntimePeriodicBridgeService(const RuntimePeriodicBridgeService&) = delete;
-        auto operator=(const RuntimePeriodicBridgeService&)
-                -> RuntimePeriodicBridgeService& = delete;
-        RuntimePeriodicBridgeService(RuntimePeriodicBridgeService&&) noexcept;
-        auto operator=(RuntimePeriodicBridgeService&&) noexcept
-                -> RuntimePeriodicBridgeService&;
+        RuntimeBridgeDispatchService(const RuntimeBridgeDispatchService&) = delete;
+        auto operator=(const RuntimeBridgeDispatchService&)
+            -> RuntimeBridgeDispatchService& = delete;
+        RuntimeBridgeDispatchService(RuntimeBridgeDispatchService&&) noexcept;
+        auto operator=(RuntimeBridgeDispatchService&&) noexcept -> RuntimeBridgeDispatchService&;
 
-        auto process(
-                std::chrono::steady_clock::time_point now,
-                bool runtime_file_polling_ready,
-                const PhaseMarker& mark_phase) -> void;
+        auto process(std::chrono::steady_clock::time_point now, bool runtime_file_polling_ready,
+                     const PhaseMarker& mark_phase) -> void;
 
         auto request_keyblade_style_refresh() -> void;
         auto request_lifecycle_refresh() -> void;
@@ -74,4 +70,4 @@ namespace kh3ap
         struct Impl;
         std::unique_ptr<Impl> impl_;
     };
-}
+} // namespace kh3ap

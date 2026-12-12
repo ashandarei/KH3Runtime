@@ -1,3 +1,4 @@
+#include "kh3ap/app/config.h"
 #include "kh3ap/features/player/characters/character_swap.h"
 #include "kh3ap/bridge/transport/bridge_channels.h"
 #include "kh3ap/features/moogle_shop/workshop_events.h"
@@ -66,30 +67,21 @@ namespace kh3ap
     auto make_runtime_item_grant_poll_deps(
             RuntimeState& runtime_state,
             std::optional<std::filesystem::path> bridge_dir,
-            std::wstring_view runtime_item_grant_filename,
-            std::wstring_view runtime_item_grant_priority_filename,
-            std::wstring_view runtime_item_apply_filename,
-            std::wstring_view protocol_name,
-            int64_t protocol_version,
             std::wstring_view runtime_context_summary,
-            std::chrono::steady_clock::duration runtime_item_grant_delay,
-            std::chrono::steady_clock::duration slow_wait_log_delay,
-            bool runtime_context_object_not_real,
             RuntimeItemGrantApplyDeps apply_deps,
             RuntimeItemGrantPostApplyObserverDeps post_apply_observer_deps) -> RuntimeItemGrantPollDeps
     {
         return {
                 runtime_state,
                 std::move(bridge_dir),
-                runtime_item_grant_filename,
-                runtime_item_grant_priority_filename,
-                runtime_item_apply_filename,
-                protocol_name,
-                protocol_version,
+                settings::s_runtime_item_grant_filename,
+                settings::s_runtime_item_grant_priority_filename,
+                settings::s_runtime_item_apply_event_filename,
+                settings::s_bridge_protocol_name,
+                settings::s_bridge_protocol_version,
                 runtime_context_summary,
-                runtime_item_grant_delay,
-                slow_wait_log_delay,
-                runtime_context_object_not_real,
+                settings::s_runtime_item_grant_delay,
+                settings::s_runtime_item_grant_slow_wait_log_delay,
                 apply_deps,
                 post_apply_observer_deps};
     }

@@ -5,7 +5,7 @@
 #include "kh3ap/features/enemies/enemy_clear/support.h"
 #include "kh3ap/core/reflection/reflection_core.h"
 #include "kh3ap/bridge/serialization/json_fields.h"
-#include "kh3ap/core/input/runtime_controller_input.h"
+#include "kh3ap/core/input/controller_input.h"
 #include "kh3ap/features/story/minigames/minigame_reward_service.h"
 #include "kh3ap/core/objects/uobject_weak.h"
 #include "kh3ap/core/objects/actor_owning_world.h"

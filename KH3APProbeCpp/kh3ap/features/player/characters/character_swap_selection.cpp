@@ -1,7 +1,7 @@
 #include "kh3ap/features/player/characters/character_swap.h"
 #include "kh3ap/features/player/characters/character_swap_internal.h"
 #include "kh3ap/core/input/options_input_ownership.h"
-#include "kh3ap/core/input/runtime_controller_input.h"
+#include "kh3ap/core/input/controller_input.h"
 #include "kh3ap/features/kh02/runtime/kh02_world_context.h"
 #include "kh3ap/features/kh02/ui/kh02_inventory_menu.h"
 #include "kh3ap/features/player/characters/character_exploration.h"

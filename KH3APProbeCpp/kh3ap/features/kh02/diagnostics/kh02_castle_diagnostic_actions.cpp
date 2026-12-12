@@ -19,7 +19,7 @@
 #include "kh3ap/features/treasure/chest_persistence_service.h"
 #include "kh3ap/features/kh02/treasure/kh02_chest_interaction_policy.h"
 #include <limits>
-#include "kh3ap/core/input/runtime_player_control.h"
+#include "kh3ap/core/input/sora_control_readiness.h"
 
 namespace kh3ap
 {

@@ -19,7 +19,6 @@
 #include "kh3ap/features/ui/keyblade_level/keyblade_level_menu_service.h"
 #include "kh3ap/features/moogle_shop/moogle_shop_service.h"
 #include "kh3ap/features/journal/ingredient_journal_service.h"
-#include "kh3ap/app/periodic_bridge_service.h"
 #include "kh3ap/features/player/state/sora_state_catalog.h"
 #include "kh3ap/features/tutorials/tutorial_skip_service.h"
 #include "kh3ap/core/types.h"
@@ -302,38 +301,6 @@ namespace kh3ap
             .material_item_index_min = s_moogle_shop_material_item_index_min,
             .material_item_index_max = s_moogle_shop_material_item_index_max,
             .material_enum_augmentation_enabled = s_enable_moogle_shop_item_enum_augmentation,
-        }};
-    }
-
-    auto RuntimeComposition::Impl::make_periodic_bridge() -> RuntimePeriodicBridgeService
-    {
-        return RuntimePeriodicBridgeService{RuntimePeriodicBridgeConfig{
-            s_runtime_state,
-            m_remind_completion,
-            m_moogle_shop,
-            m_map_actor_lifecycle,
-            m_runtime_ap_message_gate_state,
-            m_runtime_item_grants,
-            s_runtime_controller_abilities,
-            []()
-            {
-                return composition_context_summary();
-            },
-            log_ability_array_needle_probe,
-            log_targeted_sora_state_probe,
-            log_live_ability_owner_probe,
-            []()
-            {
-                return treasure_runtime_deps();
-            },
-            []()
-            {
-                return runtime_event_snapshot_deps();
-            },
-            [this]()
-            {
-                m_map_overlay.notify_treasure_changed();
-            },
         }};
     }
 } // namespace kh3ap

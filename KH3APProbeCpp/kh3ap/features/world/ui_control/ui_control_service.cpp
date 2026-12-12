@@ -2,7 +2,7 @@
 #include "kh3ap/features/world/ui_control/service_impl.h"
 #include "kh3ap/core/integer.h"
 #include "kh3ap/bridge/transport/bridge_paths.h"
-#include "kh3ap/features/world/ui_control/helpers.h"
+#include "kh3ap/features/world/ui_control/ui_probes.h"
 #include "kh3ap/bridge/serialization/json_fields.h"
 #include "kh3ap/bridge/transport/bridge_io_helpers.h"
 #include "kh3ap/bridge/utilities.h"

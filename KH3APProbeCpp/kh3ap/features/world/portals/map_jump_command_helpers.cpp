@@ -21,7 +21,7 @@
 #include "kh3ap/core/reflection/reflection_core.h"
 #include "kh3ap/features/kh02/runtime/kh02_entry_service.h"
 #include "kh3ap/features/kh02/runtime/kh02_world_context.h"
-#include "kh3ap/core/input/runtime_player_control.h"
+#include "kh3ap/core/input/sora_control_readiness.h"
 #include "kh3ap/features/player/characters/character_swap.h"
 #include "kh3ap/features/world/save_destination.h"
 #include "kh3ap/app/state.h"

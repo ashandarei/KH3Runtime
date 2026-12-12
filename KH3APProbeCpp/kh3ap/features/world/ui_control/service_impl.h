@@ -3,7 +3,7 @@
 #include <utility>
 
 #include "kh3ap/features/world/ui_control/ui_control_service.h"
-#include "kh3ap/core/input/runtime_controller_input_profile.h"
+#include "kh3ap/core/input/controller_input_profile.h"
 #include "command_catalog.h"
 #include "kh3ap/bridge/transport/request_file_watcher.h"
 #include <Unreal/FWeakObjectPtr.hpp>

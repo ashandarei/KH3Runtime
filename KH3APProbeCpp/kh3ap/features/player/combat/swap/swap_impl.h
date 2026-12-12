@@ -4,7 +4,7 @@
 #include "camera_state.h"
 #include "swing_hit_history.h"
 #include "kh3ap/core/input/options_input_ownership.h"
-#include "kh3ap/core/input/runtime_controller_input.h"
+#include "kh3ap/core/input/controller_input.h"
 #include "kh3ap/core/objects/uobject_weak.h"
 #include <Unreal/NameTypes.hpp>
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS

@@ -13,7 +13,6 @@ namespace kh3ap
     public:
         static auto parse_snapshot(std::string_view context_text) -> std::optional<RuntimeContextSnapshot>;
         static auto summarize(const RuntimeContextSnapshot& snapshot) -> std::wstring;
-        static auto is_object_not_real(std::wstring_view summary) -> bool;
         static auto is_cutscene_or_camera_context(const RuntimeContextSnapshot& snapshot) -> bool;
         static auto is_twilight_town_context(const RuntimeContextSnapshot& snapshot) -> bool;
 

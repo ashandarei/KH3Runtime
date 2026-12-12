@@ -45,11 +45,6 @@ namespace kh3ap
             {
                 return try_get_bridge_dir();
             },
-            .runtime_context_object_not_real =
-                []()
-            {
-                return composition_context_object_is_not_real();
-            },
             .base_apply_deps =
                 [this](std::wstring_view context_summary)
             {
@@ -268,7 +263,7 @@ namespace kh3ap
             {
                 if (m_service_graph_ready)
                 {
-                    m_periodic_bridge.request_keyblade_style_refresh();
+                    m_bridge_dispatch.request_keyblade_style_refresh();
                     m_quality_of_life.request_refresh();
                     m_story_progress.notify_context_ready();
                     m_lucky_emblem_tracker.notify_context_ready();

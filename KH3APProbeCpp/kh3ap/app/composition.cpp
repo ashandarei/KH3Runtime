@@ -106,7 +106,7 @@ namespace kh3ap
         m_caribbean_chart.install_once();
         m_monstropolis_mapset.install_once();
         m_battlegate_activation.install_once();
-        m_periodic_bridge.install_event_hooks(root);
+        m_bridge_dispatch.install_event_hooks(root);
         m_moogle_shop.initialize_runtime();
     }
 

@@ -1,5 +1,5 @@
 #pragma once
-#include "kh3ap/core/input/runtime_controller_input.h"
+#include "kh3ap/core/input/controller_input.h"
 
 namespace kh3ap
 {

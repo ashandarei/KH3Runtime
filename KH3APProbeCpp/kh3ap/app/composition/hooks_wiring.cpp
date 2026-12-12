@@ -144,7 +144,7 @@ namespace kh3ap
                 if (m_service_graph_ready)
                 {
                     m_map_overlay.notify_treasure_changed();
-                    m_periodic_bridge.notify_treasure_changed();
+                    m_bridge_dispatch.notify_treasure_changed();
                 }
             },
         }};
@@ -224,7 +224,7 @@ namespace kh3ap
                     .delivery_wake_schedule()
                     .request();
                 mark_runtime_keyblade_menu_closed(s_runtime_state);
-                m_periodic_bridge.request_keyblade_style_refresh();
+                m_bridge_dispatch.request_keyblade_style_refresh();
                 s_runtime_controller_abilities.request_refresh(
                     RuntimeControllerAbilityEvent::MenuClosed);
             },
@@ -298,10 +298,10 @@ namespace kh3ap
                 m_quality_of_life.request_refresh();
                 m_story_progress.notify_context_ready();
                 m_workshop.request_refresh();
-                m_periodic_bridge.notify_treasure_changed();
+                m_bridge_dispatch.notify_treasure_changed();
                 m_map_actor_lifecycle.notify_context_ready();
-                m_periodic_bridge.request_keyblade_style_refresh();
-                m_periodic_bridge.request_lifecycle_refresh();
+                m_bridge_dispatch.request_keyblade_style_refresh();
+                m_bridge_dispatch.request_lifecycle_refresh();
                 RuntimePortalService::notify_context_ready();
                 m_memory_hooks.reapply_lucky_mark_native_ap_retirements(reason);
             },

@@ -1,7 +1,7 @@
 #include "kh3ap/bridge/rewards/experience_checkpoints.h"
 #include "kh3ap/bridge/rewards/reconciliation.h"
 #include "kh3ap/core/events/character_level_events.h"
-#include "kh3ap/core/input/runtime_player_control.h"
+#include "kh3ap/core/input/sora_control_readiness.h"
 #include "kh3ap/features/enemies/level_lock_service.h"
 #include "kh3ap/features/player/context/current_player.h"
 #include "kh3ap/features/player/state/shared_sora_progression.h"

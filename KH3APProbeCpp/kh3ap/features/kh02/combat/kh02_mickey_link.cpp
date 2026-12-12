@@ -15,7 +15,7 @@
 #include "kh3ap/features/party/party_helpers.h"
 #include "kh3ap/core/events/world_context_events.h"
 #include "kh3ap/core/objects/uobject_weak.h"
-#include "kh3ap/core/input/runtime_player_control.h"
+#include "kh3ap/core/input/sora_control_readiness.h"
 #include <Unreal/UClass.hpp>
 #include <Unreal/UFunction.hpp>
 #include <Unreal/UObjectGlobals.hpp>

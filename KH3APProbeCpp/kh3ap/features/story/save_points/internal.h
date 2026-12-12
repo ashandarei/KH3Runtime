@@ -1,6 +1,6 @@
 #pragma once
 #include "kh3ap/features/story/save_points/models.h"
-#include "kh3ap/features/story/save_points/helpers.h"
+#include "kh3ap/features/story/save_points/save_point_reflection.h"
 #include "kh3ap/features/story/save_points/text.h"
 #include <array>
 #include <optional>

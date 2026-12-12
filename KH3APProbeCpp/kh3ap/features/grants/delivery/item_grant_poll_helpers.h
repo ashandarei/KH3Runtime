@@ -64,7 +64,6 @@ namespace kh3ap
         std::wstring_view runtime_context_summary;
         std::chrono::steady_clock::duration runtime_item_grant_delay;
         std::chrono::steady_clock::duration slow_wait_log_delay;
-        bool runtime_context_object_not_real;
         RuntimeItemGrantApplyDeps apply_deps;
         RuntimeItemGrantPostApplyObserverDeps post_apply_observer_deps;
     };
@@ -72,15 +71,7 @@ namespace kh3ap
     auto make_runtime_item_grant_poll_deps(
             RuntimeState& runtime_state,
             std::optional<std::filesystem::path> bridge_dir,
-            std::wstring_view runtime_item_grant_filename,
-            std::wstring_view runtime_item_grant_priority_filename,
-            std::wstring_view runtime_item_apply_filename,
-            std::wstring_view protocol_name,
-            int64_t protocol_version,
             std::wstring_view runtime_context_summary,
-            std::chrono::steady_clock::duration runtime_item_grant_delay,
-            std::chrono::steady_clock::duration slow_wait_log_delay,
-            bool runtime_context_object_not_real,
             RuntimeItemGrantApplyDeps apply_deps,
             RuntimeItemGrantPostApplyObserverDeps post_apply_observer_deps) -> RuntimeItemGrantPollDeps;
 

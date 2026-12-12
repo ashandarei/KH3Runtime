@@ -101,8 +101,8 @@
 #include "kh3ap/bridge/utilities.h"
 #include "kh3ap/bridge/rewards/reconciliation.h"
 #include "kh3ap/features/kh02/progress/kh02_progress_policy.h"
-#include "kh3ap/core/input/runtime_controller_input.h"
-#include "kh3ap/core/input/runtime_player_control.h"
+#include "kh3ap/core/input/controller_input.h"
+#include "kh3ap/core/input/sora_control_readiness.h"
 #include "kh3ap/features/world/garden_return/garden_return_service.h"
 #include <Unreal/UObject.hpp>
 #include <Unreal/UClass.hpp>

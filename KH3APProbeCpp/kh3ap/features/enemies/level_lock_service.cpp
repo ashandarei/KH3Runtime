@@ -2,7 +2,7 @@
 #include "kh3ap/bridge/rewards/reconciliation.h"
 #include "kh3ap/core/events/character_level_events.h"
 #include "kh3ap/core/events/world_context_events.h"
-#include "kh3ap/core/input/runtime_player_control.h"
+#include "kh3ap/core/input/sora_control_readiness.h"
 #include "kh3ap/features/player/context/current_player.h"
 #include "kh3ap/features/player/state/shared_sora_progression.h"
 #include "kh3ap/features/world/portals/portal_service.h"

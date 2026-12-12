@@ -1,9 +1,9 @@
 #include "service_impl.h"
-#include "helpers.h"
+#include "kh3ap/features/world/ui_control/ui_probes.h"
 #include "kh3ap/core/reflection/reflection_core.h"
 #include "kh3ap/bridge/utilities.h"
 #include "kh3ap/core/ui/ui_layout.h"
-#include "kh3ap/core/input/runtime_player_control.h"
+#include "kh3ap/core/input/sora_control_readiness.h"
 #include "kh3ap/features/world/space/space_service.h"
 #include "kh3ap/features/world/garden_return/garden_return_service.h"
 #include <Unreal/UObject.hpp>

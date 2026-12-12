@@ -11,7 +11,7 @@
 #include <chrono>
 #include <format>
 #include <utility>
-#include "kh3ap/features/story/save_points/helpers.h"
+#include "kh3ap/features/story/save_points/save_point_reflection.h"
 
 namespace kh3ap::save_point_activation
 {

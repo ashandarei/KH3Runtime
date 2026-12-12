@@ -3,7 +3,7 @@
 #include "kh3ap/features/kh02/treasure/kh02_chest_journal.h"
 #include "kh3ap/core/reflection/reflection_core.h"
 #include "kh3ap/core/objects/asset_load_helpers.h"
-#include "kh3ap/core/input/runtime_player_control.h"
+#include "kh3ap/core/input/sora_control_readiness.h"
 #include "kh3ap/core/objects/uobject_validity.h"
 #include "kh3ap/bridge/utilities.h"
 #include "kh3ap/bridge/rewards/reconciliation.h"

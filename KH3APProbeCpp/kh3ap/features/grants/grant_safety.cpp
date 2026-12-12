@@ -13,7 +13,7 @@
 #include "kh3ap/features/player/context/current_player.h"
 #include "kh3ap/features/world/garden_return/runtime_context.h"
 #include "kh3ap/core/ui/ui_layout.h"
-#include "kh3ap/core/input/runtime_controller_input_profile.h"
+#include "kh3ap/core/input/controller_input_profile.h"
 #include "kh3ap/features/world/garden_return/garden_return_service.h"
 #include "kh3ap/features/grants/grant_pawn_state.h"
 #include "kh3ap/features/grants/grant_state.h"

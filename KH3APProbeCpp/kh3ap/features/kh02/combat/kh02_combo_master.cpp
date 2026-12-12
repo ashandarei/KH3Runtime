@@ -2,7 +2,7 @@
 #include "kh02_combo_master.h"
 #include "kh3ap/app/enums.h"
 #include "kh3ap/bridge/rewards/reconciliation.h"
-#include "kh3ap/core/input/runtime_player_control.h"
+#include "kh3ap/core/input/sora_control_readiness.h"
 #include "kh3ap/core/objects/uobject_validity.h"
 #include "kh3ap/features/grants/vbonus/vbonus_grant_call_helpers.h"
 #include "kh3ap/features/player/objects/object_resolver.h"

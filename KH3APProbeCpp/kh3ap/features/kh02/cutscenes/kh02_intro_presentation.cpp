@@ -10,7 +10,7 @@
 #include <stdexcept>
 #include <utility>
 #include "kh3ap/core/reflection/reflected_function_call.h"
-#include "kh3ap/core/input/runtime_player_control.h"
+#include "kh3ap/core/input/sora_control_readiness.h"
 #include <chrono>
 #include <cmath>
 
