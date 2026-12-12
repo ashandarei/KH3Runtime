@@ -57,11 +57,15 @@ Both overlay layers start hidden until texture dimensions, layout and markers
 are ready. Clip from local (0, 0) with matching map-relative offsets. Verify
 transforms on the following update, accept pixel rounding and bound repair retries.
 
-Weak ancestor bindings and stable projection inputs are cached; player geometry,
-visibility and transforms stay live. Owner, viewport, topology, layout, area,
-texture and roster changes invalidate the appropriate cache. Same-movie
-reparenting can take up to 100 ms to discover; bound-ancestor visibility is checked
-each update. Position caches retain scalar values, not unguarded actor pointers.
+Each update reads live player geometry, HUD visibility and both ancestor
+transform chains. The display reader borrows its function and layout only
+within that update. Across updates, weak class identities guard the cached
+navigation field layout and weak object identities guard the ancestor lists.
+Scaleform can return fresh wrappers when reading the same parent. The projection
+cache compares the live transforms and the boundary between the HUD and canvas
+chains, so wrapper replacement alone keeps the calibration. A new owner, viewport
+or texture clears it. Same-movie reparenting can take up to 100 ms to discover.
+Position caches retain only scalar values.
 
 L3/F8 closure hides and pauses the area movie while preserving decoded art,
 texture and layout. Reopening refreshes Sora/collectibles before reveal. Menus,

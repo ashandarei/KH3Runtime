@@ -241,6 +241,44 @@ namespace kh3ap
             return object(object(ui, L"m_ASProxyUIComponent"), L"m_ASObject");
         }
 
+        auto minimap_parts(UObject* nav) -> MinimapParts
+        {
+            if (!is_uobject_valid_fast(nav))
+            {
+                return {};
+            }
+            auto* type = nav->GetClassPrivate();
+            if (!is_uobject_valid_fast(type))
+            {
+                return {};
+            }
+            // These five links share one owner. Bind their metadata together
+            // but always read the current values, including async replacements.
+            static constexpr std::array names{L"m_ASProxyUIComponent", L"m_LoadedAsyncTexture",
+                                              L"m_MapCanvas", L"m_MarkerPc", L"m_SwfMovie"};
+            static std::array<FProperty*, names.size()> fields{};
+            static FWeakObjectPtr bound_class;
+            if (bound_class.Get() != type)
+            {
+                bound_class = {};
+                for (size_t i = 0; i < names.size(); ++i)
+                {
+                    fields[i] = overlay_properties.resolve_object(nav, names[i]);
+                    if (!fields[i])
+                    {
+                        return {};
+                    }
+                }
+                bound_class = make_uobject_weak(type);
+            }
+            const auto read = [&](size_t index) -> UObject*
+            {
+                auto* value = *fields[index]->ContainerPtrToValuePtr<UObject*>(nav);
+                return is_uobject_valid_fast(value) ? value : nullptr;
+            };
+            return {object(read(0), L"m_ASObject"), read(1), read(2), read(3), read(4)};
+        }
+
         auto live_parts(UObject* pawn) -> std::pair<UObject*, UObject*>
         {
             if (!is_uobject_valid_fast(pawn))
@@ -259,10 +297,24 @@ namespace kh3ap
             {
                 return {};
             }
-            auto* property = overlay_properties.resolve(manager, L"m_UIPartsAry");
-            if (!property || property->GetClass().GetName() != L"ArrayProperty")
+            // Only the reflected layout is stable. The array and its contents
+            // can change in place when the HUD is rebuilt.
+            static FWeakObjectPtr manager_class;
+            static FProperty* property{};
+            auto* type = manager->GetClassPrivate();
+            if (!is_uobject_valid_fast(type))
             {
                 return {};
+            }
+            if (manager_class.Get() != type)
+            {
+                auto* field = overlay_properties.resolve(manager, L"m_UIPartsAry");
+                if (!field || field->GetClass().GetName() != L"ArrayProperty")
+                {
+                    return {};
+                }
+                property = field;
+                manager_class = make_uobject_weak(type);
             }
             struct Array
             {

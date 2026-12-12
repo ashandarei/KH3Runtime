@@ -51,11 +51,8 @@ namespace kh3ap
             return;
         }
         auto [hud, nav] = handoff_world ? live_parts_for_world(handoff_world) : live_parts(p);
-        auto* native = root(nav);
-        auto* texture = object(nav, L"m_LoadedAsyncTexture");
-        auto* canvas = object(nav, L"m_MapCanvas");
-        auto* pc = object(nav, L"m_MarkerPc");
-        auto* asset = object(nav, L"m_SwfMovie");
+        const auto [native, texture, canvas, pc, asset] = minimap_parts(nav);
+        GfxDisplayReader display_info;
         auto get = [&](UObject* o, const wchar_t* name)
         {
             return gfx_object(config.gfx_paths, o, name);
@@ -91,7 +88,7 @@ namespace kh3ap
             display_info_checked = true;
             for (auto* candidate : {pc, canvas, host})
             {
-                if (auto info = gfx_display_info(candidate))
+                if (auto info = display_info(candidate))
                 {
                     Output::send<LogLevel::Normal>(
                         L"[KH3APProbeCpp] Minimap display info comparison x={}/{} y={}/{} "
@@ -112,15 +109,11 @@ namespace kh3ap
         {
             return get(o, L"parent");
         };
-        if (minimap_hud_ancestry.sync(host, hud_root, now, parent))
-        {
-            minimap_projection_cache.clear();
-            minimap_frame_inputs.clear();
-        }
         if (!minimap_hud_ancestry.visit(
+                host, hud_root, now, parent,
                 [&](UObject* ancestor)
                 {
-                    const auto info = gfx_display_info(ancestor);
+                    const auto info = display_info(ancestor);
                     const bool visible =
                         info ? info->visible
                              : gfx_number(config.gfx_paths, ancestor, L"visible", true)
@@ -206,7 +199,7 @@ namespace kh3ap
         }
         const auto [iw, ih] = *image;
         const auto sora = actor_location(p);
-        const auto pc_info = gfx_display_info(pc), canvas_info = gfx_display_info(canvas);
+        const auto pc_info = display_info(pc), canvas_info = display_info(canvas);
         const auto point =
             pc_info && canvas_info
                 ? map_overlay_point(pc_info->position[0], pc_info->position[1], pc_info->rotation,
@@ -248,22 +241,20 @@ namespace kh3ap
             hide_minimap();
             return;
         }
-        // Retain live ancestry reads: an AS reparent or animation can change
-        // the concatenated matrix without replacing the owning HUD/movie.
-        if (minimap_canvas_ancestry.sync(canvas, native, now, parent))
-        {
-            minimap_projection_cache.clear();
-            minimap_frame_inputs.clear();
-        }
+        // Reading "parent" can create new wrappers for the same display nodes.
+        // Key projection on the two live transform chains, including their split.
+        // The layout and host checks above still invalidate rebuilt movies.
+        parent_inputs.push_back(static_cast<double>(parent_inputs.size()));
         bool canvas_head = true;
         if (!minimap_canvas_ancestry.visit(
+                canvas, native, now, parent,
                 [&](UObject* ancestor)
                 {
                     if (std::exchange(canvas_head, false))
                     {
                         return true; // Local canvas is applied below.
                     }
-                    const auto info = gfx_display_info(ancestor);
+                    const auto info = display_info(ancestor);
                     if (info)
                     {
                         append_transform(*info);

@@ -10,6 +10,9 @@
 namespace RC::Unreal
 {
     class FProperty;
+    class FBoolProperty;
+    class UClass;
+    class UFunction;
 }
 namespace kh3ap::map_overlay_detail
 {
@@ -45,7 +48,19 @@ namespace kh3ap::map_overlay_detail
     auto gfx_invoke(const GfxProbeFunctionPaths& paths, UObject* object, const wchar_t* method,
                     const wchar_t* value = nullptr) -> bool;
 
-    auto gfx_display_info(UObject* object) -> std::optional<GfxDisplayInfo>;
+    // Stack-local to a single map update. Shared reflection caches still use
+    // weak identities when resolving the first receiver of each class.
+    class GfxDisplayReader
+    {
+    public:
+        auto operator()(UObject* object) -> std::optional<GfxDisplayInfo>;
+
+    private:
+        auto bind(UObject* object) -> bool;
+        RC::Unreal::UClass* receiver_class_{};
+        RC::Unreal::UFunction* function_{};
+        RC::Unreal::FBoolProperty* visible_{};
+    };
 
     auto gfx_position(UObject* object, double x, double y) -> bool;
 
@@ -58,6 +73,12 @@ namespace kh3ap::map_overlay_detail
     auto actor_location(UObject* actor) -> std::optional<std::array<float, 3>>;
 
     auto root(UObject* ui) -> UObject*;
+
+    struct MinimapParts
+    {
+        UObject *native{}, *texture{}, *canvas{}, *pc{}, *asset{};
+    };
+    auto minimap_parts(UObject* nav) -> MinimapParts;
 
     auto live_parts(UObject* pawn) -> std::pair<UObject*, UObject*>;
     auto live_parts_for_world(UObject* world) -> std::pair<UObject*, UObject*>;

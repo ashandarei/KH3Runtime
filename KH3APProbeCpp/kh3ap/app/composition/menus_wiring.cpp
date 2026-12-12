@@ -53,7 +53,7 @@ namespace kh3ap
             {
                 return !m_native_hook_service.title_or_ui_controller_active() &&
                        !m_player_reacquire.ignored_map_active() &&
-                       !s_runtime_state.ui_diagnostic_state().blocking_ui_state().snapshot().active;
+                       !s_runtime_state.ui_diagnostic_state().blocking_ui_state().active();
             },
             []()
             {
@@ -67,7 +67,7 @@ namespace kh3ap
         const auto ui_blocked = [this]()
         {
             return m_native_hook_service.title_or_ui_controller_active() ||
-                   s_runtime_state.ui_diagnostic_state().blocking_ui_state().snapshot().active;
+                   s_runtime_state.ui_diagnostic_state().blocking_ui_state().active();
         };
         return RuntimeMapOverlayService{RuntimeMapOverlayConfig{
             {s_gfx_object_get_member_value_path, s_gfx_object_invoke_path,

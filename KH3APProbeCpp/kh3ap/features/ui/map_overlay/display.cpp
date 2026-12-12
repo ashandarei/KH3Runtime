@@ -30,7 +30,7 @@ namespace kh3ap
             constexpr int32_t float_bytes = sizeof(float);
             constexpr int32_t position_parameter_bytes = 2 * float_bytes;
         } // namespace display_info_layout
-        auto gfx_display_info(UObject* object) -> std::optional<GfxDisplayInfo>
+        auto GfxDisplayReader::bind(UObject* object) -> bool
         {
             static OwnedFunctionCache function{L"GetDisplayInfo"};
             static FWeakObjectPtr bound_function, structure;
@@ -81,8 +81,27 @@ namespace kh3ap
                 structure = make_uobject_weak(type);
                 bound_function = make_uobject_weak(fn);
             }
+            receiver_class_ = object->GetClassPrivate();
+            function_ = fn;
+            visible_ = visible;
+            return true;
+        }
+
+        auto GfxDisplayReader::operator()(UObject* object) -> std::optional<GfxDisplayInfo>
+        {
+            if (!is_uobject_valid_fast(object))
+            {
+                return {};
+            }
+            if (object->GetClassPrivate() != receiver_class_ || !is_uobject_valid_fast(function_))
+            {
+                if (!bind(object))
+                {
+                    return {};
+                }
+            }
             alignas(std::max_align_t) std::array<std::byte, display_info_layout::bytes> params{};
-            object->ProcessEvent(fn, params.data());
+            object->ProcessEvent(function_, params.data());
             GfxDisplayInfo info;
             std::memcpy(info.position.data(), params.data() + display_info_layout::position_offset,
                         sizeof(info.position));
@@ -92,7 +111,7 @@ namespace kh3ap
                         sizeof(info.rotation));
             std::memcpy(&info.alpha, params.data() + display_info_layout::alpha_offset,
                         sizeof(info.alpha));
-            info.visible = visible->GetPropertyValueInContainer(params.data());
+            info.visible = visible_->GetPropertyValueInContainer(params.data());
             for (float v : {info.position[0], info.position[1], info.scale[0], info.scale[1],
                             info.rotation, info.alpha})
             {
