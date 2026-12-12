@@ -1232,27 +1232,21 @@ int main()
         return batch && std::count_if(batch->grants.begin(),batch->grants.end(),[](const auto& grant) { return grant.index==6; })==3; });
     reconciliation::stop();
     reconciliation::inventory_snapshot_observer(false);
-    // Roxas requires the KG finish and both Keyblade receipts. Every order,
-    // including a restart with two requirements met, must unlock exactly once.
-    std::array roxas_order{0, 1, 2};
-    int roxas_case = 0;
-    const std::string roxas_key = "CharacterUnlock:Roxas";
-    const std::string kg_finish = "VBonus:Vbonus_075";
-    do
+    // Finishing Keyblade Graveyard earns Roxas even with an empty inventory.
     {
-        const auto roxas_root = root / ("roxas-order-" + std::to_string(roxas_case++));
+        const std::string roxas_key = "CharacterUnlock:Roxas";
+        const std::string kg_finish = "VBonus:Vbonus_075";
+        const auto roxas_root = root / "roxas";
         std::filesystem::create_directory(roxas_root);
-        const Json required_blades = Json::array({1263022494, 1263022493});
         auto roxas_seed = chest_fixture::seed({
             Json{{"bridge_key", kg_finish}, {"source_table", "VBonus"}, {"source_id", "Vbonus_075"},
                  {"type", "vbonus"}, {"ap_location_id", 100}},
             Json{{"bridge_key", roxas_key}, {"source_table", "CharacterUnlock"}, {"source_id", "Roxas"},
                  {"type", "character_unlock"}, {"ap_location_id", 1263351297},
-                 {"trigger_bridge_key", kg_finish}, {"required_item_ids", required_blades},
+                 {"trigger_bridge_key", kg_finish},
                  {"bridge_delivery_required", true}}});
         roxas_seed["bridge"]["conditional_checks"] = Json::array({
-            Json{{"trigger_bridge_key", kg_finish}, {"ap_location_id", 1263351297},
-                 {"required_item_ids", required_blades}}});
+            Json{{"trigger_bridge_key", kg_finish}, {"ap_location_id", 1263351297}}});
         std::ofstream(roxas_root / "slot_data.json") << encode(roxas_seed);
         auto roxas_catalog = input;
         roxas_catalog["items"] = Json::array();
@@ -1260,48 +1254,29 @@ int main()
         reconciliation::start(roxas_root);
         reconciliation::observe("runtime_receipt_catalog.json", encode(roxas_catalog));
         until([] { return reconciliation::view()->expanded != nullptr; });
-        for (int step = 0; step < 3; ++step)
-        {
-            const auto requirement = roxas_order[step];
-            if (requirement == 0)
-            {
-                reconciliation::observe("runtime_vbonus_checks.json", encode(Json{
-                    {"schema", "kh3ap.vbonus_progress.v1"}, {"seed_name", "test"}, {"slot", 1},
-                    {"completed", Json::array({"Vbonus_075"})}}));
-                until([&] { return reconciliation::view()->completed_checks.contains(kg_finish); });
-            }
-            else
-            {
-                roxas_catalog["items"].push_back(Json{{"index", requirement - 1},
-                    {"item_id", requirement == 1 ? 1263022494 : 1263022493},
-                    {"from_player", 2}, {"location_id", -1}});
-                const auto before_catalog = reconciliation::view()->expanded;
-                reconciliation::observe("runtime_receipt_catalog.json", encode(roxas_catalog));
-                until([&] { return reconciliation::view()->expanded != before_catalog; });
-            }
-            assert(reconciliation::view()->completed_checks.contains(roxas_key) == (step == 2));
-            if (step == 1)
-            {
-                reconciliation::stop();
-                reconciliation::start(roxas_root);
-                reconciliation::observe("runtime_receipt_catalog.json", encode(roxas_catalog));
-                until([] { return reconciliation::view()->expanded != nullptr; });
-                assert(!reconciliation::view()->completed_checks.contains(roxas_key));
-            }
-        }
+        assert(!reconciliation::view()->completed_checks.contains(roxas_key));
+        reconciliation::observe("runtime_vbonus_checks.json", encode(Json{
+            {"schema", "kh3ap.vbonus_progress.v1"}, {"seed_name", "test"}, {"slot", 1},
+            {"completed", Json::array({"Vbonus_075"})}}));
+        until([&] { return reconciliation::view()->completed_checks.contains(roxas_key); });
+        assert(reconciliation::view()->completed_checks.contains(kg_finish));
+        reconciliation::stop();
+        reconciliation::start(roxas_root);
+        reconciliation::observe("runtime_receipt_catalog.json", encode(roxas_catalog));
+        until([&] { return reconciliation::view()->expanded && reconciliation::view()->completed_checks.contains(roxas_key); });
         // Completion earns a check; the real AP receipt still owns delivery.
         assert(!reconciliation::view()->delivery);
-        roxas_catalog["items"].push_back(Json{{"index", 2}, {"item_id", 1263022655},
+        roxas_catalog["items"].push_back(Json{{"index", 0}, {"item_id", 1263022655},
             {"from_player", 1}, {"location_id", 1263351297}});
         reconciliation::observe("runtime_receipt_catalog.json", encode(roxas_catalog));
-        reconciliation::file_open(L"synthetic/KHIII_slot0.bin", GENERIC_READ, 200 + roxas_case, ticks + 6);
+        reconciliation::file_open(L"synthetic/KHIII_slot0.bin", GENERIC_READ, 200, ticks + 6);
         until([] { const auto batch = reconciliation::view()->delivery;
             return batch && std::any_of(batch->grants.begin(), batch->grants.end(), [](const auto& grant) {
                 return grant.runtime_token == L"KH3AP_CHARACTER_UNLOCK::17";
             }); });
         assert(reconciliation::view()->error.empty());
         reconciliation::stop();
-    } while (std::next_permutation(roxas_order.begin(), roxas_order.end()));
+    }
     // Pak-backed recovery and foreign rewards work with no loose catalog.
     pak_seed_fixture = json::read_seed_document(loot_root / "slot_data.json");
     const auto pak_root = root / "pak-only";

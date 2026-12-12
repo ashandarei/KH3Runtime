@@ -234,9 +234,8 @@ namespace kh3ap::character_swap
             []
             {
                 return std::wstring{
-                    L"AP unlocks: Aqua after 0.2, Roxas after Keyblade Graveyard with Oblivion and "
-                    L"Oathkeeper owned (any order), Kairi after Re "
-                    L"Mind, Riku after all 13 Data battles. "
+                    L"AP unlocks: Aqua after 0.2, Roxas after Keyblade Graveyard, "
+                    L"Kairi after Re Mind, Riku after all 13 Data battles. "
                     L"Changing selection returns to Sora first."};
             });
     }
