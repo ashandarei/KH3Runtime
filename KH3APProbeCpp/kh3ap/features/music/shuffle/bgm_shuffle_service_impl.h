@@ -25,6 +25,7 @@
 #include "kh3ap/core/objects/uobject_validity.h"
 #include <DynamicOutput/DynamicOutput.hpp>
 #include <Unreal/FProperty.hpp>
+#include <Unreal/FString.hpp>
 #include <Unreal/FWeakObjectPtr.hpp>
 #include "kh3ap/core/objects/uobject_weak.h"
 #include <Unreal/UClass.hpp>
@@ -39,6 +40,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <format>
+#include <memory>
 #include <optional>
 #include <cwctype>
 #include <string>
@@ -160,6 +162,7 @@ namespace kh3ap
         class PerfScope
         {
         public:
+#if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
             PerfScope(PerfStats& stats, PerfStep step) : stats_(stats), step_(static_cast<size_t>(step)) {}
             ~PerfScope()
             {
@@ -175,13 +178,16 @@ namespace kh3ap
             PerfStats& stats_;
             size_t step_;
             Clock::time_point start_{Clock::now()};
+#else
+            PerfScope(PerfStats&, PerfStep) {}
+#endif
         };
 
         auto report_perf() -> void;
 
-        auto tick() -> void;
+        auto tick() -> bool;
 
-        auto tick_steps() -> void;
+        auto tick_steps() -> bool;
         auto update_now_playing() -> void;
         std::wstring now_playing{};
 
@@ -440,6 +446,40 @@ namespace kh3ap
             std::wstring replacement{};
         };
         std::vector<PendingMusicRequest> pending_music_requests{};
+
+        // ProcessEvent shallow-copies SoundReference into Locals. Assigning
+        // its FString frees the caller's buffer, which the caller still owns.
+        // Give just the native thunk an independent, stable parameter block.
+        struct NativePathRequest
+        {
+            uint8_t* original_locals;
+            std::unique_ptr<sead_bgm::SetPathParams<FString>> params;
+        };
+        std::vector<NativePathRequest> native_path_requests;
+
+        void redirect_native_path(uint8_t*& locals, const std::wstring& path)
+        {
+            native_path_requests.push_back(
+                {locals, std::make_unique<sead_bgm::SetPathParams<FString>>(path.c_str())});
+            locals = reinterpret_cast<uint8_t*>(native_path_requests.back().params.get());
+        }
+
+        auto restore_native_path(uint8_t*& locals, uint8_t*& last_property) -> bool
+        {
+            if (native_path_requests.empty() ||
+                locals != reinterpret_cast<uint8_t*>(native_path_requests.back().params.get()))
+            {
+                return false;
+            }
+            const auto& request = native_path_requests.back();
+            if (last_property == locals)
+            {
+                last_property = request.original_locals;
+            }
+            locals = request.original_locals;
+            native_path_requests.pop_back();
+            return true;
+        }
 
         FWeakObjectPtr manager{};
         FWeakObjectPtr world_context{};

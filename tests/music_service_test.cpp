@@ -391,6 +391,42 @@ static void test_group_restoration()
     assert(s.group_written[L"Boss"].original.empty());
 }
 
+static void test_native_set_path_preserves_borrowed_arguments()
+{
+    Fixture fixture;
+    auto& service = *fixture.service;
+    using Params = sead_bgm::SetPathParams<RC::Unreal::FString>;
+    Params caller{L"/Game/Sound/BGM/BGM_chu_bat_boss_1.BGM_chu_bat_boss_1"};
+    caller.object_index = 15;
+    caller.serial = 23;
+    caller.tag = 42;
+    const auto* buffer = caller.path.data();
+    auto* const original = reinterpret_cast<uint8_t*>(&caller);
+    auto* outer = original;
+    service.redirect_native_path(outer, L"/Game/Sound/BGM/BGM_shrouding_battle.BGM_shrouding_battle");
+    auto* const replacement = reinterpret_cast<Params*>(outer);
+    assert(outer != original && replacement->path.data() != buffer);
+    assert(replacement->object_index == -1 && !replacement->serial && !replacement->tag);
+
+    // Nested calls must leave the outer parameter block in place. A post
+    // callback for a request we did not redirect must not pop either one.
+    auto* inner = original;
+    service.redirect_native_path(inner, L"nested");
+    auto* untouched = original;
+    uint8_t* last_property = nullptr;
+    assert(!service.restore_native_path(untouched, last_property));
+    assert(!service.restore_native_path(outer, last_property));
+    assert(service.restore_native_path(inner, last_property));
+    assert(inner == original && !last_property);
+    assert(replacement->path == L"/Game/Sound/BGM/BGM_shrouding_battle.BGM_shrouding_battle");
+    last_property = outer;
+    assert(service.restore_native_path(outer, last_property));
+    assert(outer == original && last_property == original && service.native_path_requests.empty());
+    assert(caller.path.data() == buffer && caller.object_index == 15 && caller.serial == 23 &&
+           caller.tag == 42);
+    assert(caller.path == L"/Game/Sound/BGM/BGM_chu_bat_boss_1.BGM_chu_bat_boss_1");
+}
+
 static void test_request_interception_and_restart()
 {
     Fixture f;
@@ -832,23 +868,23 @@ static void test_event_only_idle_and_gate()
     fake_runtime::slot_mapping_reads = 0;
     // Even an expired diagnostic log deadline cannot cause idle discovery.
     s.slot_report = {Clock::now() - std::chrono::hours(1), L"idle"};
-    for (int i = 0; i < 10000; ++i) s.tick_steps();
+    for (int i = 0; i < 10000; ++i) assert(!s.tick());
     assert(fake_runtime::slot_mapping_reads == 0);
     for (auto reason : {MusicUpdate::Settings, MusicUpdate::Context, MusicUpdate::Menu, MusicUpdate::Decoded, MusicUpdate::Volume})
     {
         request_music_update(reason); request_music_update(reason);
-        s.tick_steps();
+        assert(s.tick());
         assert(fake_runtime::slot_mapping_reads == 1);
         fake_runtime::slot_mapping_reads = 0;
-        s.tick_steps();
+        assert(!s.tick());
         assert(fake_runtime::slot_mapping_reads == 0);
     }
     f.gameplay = false;
     request_music_update(MusicUpdate::Context);
-    s.tick_steps();
+    assert(s.tick());
     test_music_mailbox.post(SeadMusicEvent::Loaded);
-    s.tick_steps();
-    for (int i = 0; i < 100; ++i) s.tick_steps();
+    assert(s.tick());
+    for (int i = 0; i < 100; ++i) assert(!s.tick());
     assert(fake_runtime::slot_mapping_reads == 0);
     f.gameplay = true;
     // Readiness alone is not polled. Its owning event releases deferred work.
@@ -945,11 +981,11 @@ static void test_now_playing_tracks_audible_music()
     Fixture f;
     auto& s=*f.service;
     f.boss.state=sead_bgm::slot_state_stop;
-    s.tick_steps(); // Vanilla also publishes its actual track.
+    assert(s.tick()); // Vanilla also publishes its actual track.
     assert(s.now_playing==L"Mount Olympus");
     // Idle frames preserve the title with no new slot mapping read.
     fake_runtime::slot_mapping_reads=0;
-    s.tick_steps();
+    assert(!s.tick());
     assert(s.now_playing==L"Mount Olympus" && fake_runtime::slot_mapping_reads==0);
 
     f.field.track=L"/Game/Sound/BGM/BGM_ra_field_2.BGM_ra_field_2";
@@ -1006,6 +1042,7 @@ int main()
     test_channel_cleanup();
     test_garden_removal();
     test_group_restoration();
+    test_native_set_path_preserves_borrowed_arguments();
     test_request_interception_and_restart();
     test_finished_replacement_recovery();
     test_suspended_field_restore();

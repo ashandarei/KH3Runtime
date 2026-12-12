@@ -230,7 +230,7 @@ namespace kh3ap
         {
             return;
         }
-        auto next = reconciliation::view()->chests;
+        auto next = observed_snapshot;
         if (next && (next->bridge_dir != *directory || next->process_id != GetCurrentProcessId() ||
                      next->seed.empty() || next->slot < 1))
         {
@@ -353,7 +353,27 @@ namespace kh3ap
 
     void RuntimeMusicChestService::Impl::tick()
     {
-        install_activation_hook();
+        // Read the producer's revision before its snapshot. A publication
+        // during this tick remains visible on the next one.
+        const auto view_revision = reconciliation::view_revision();
+        const auto revision = read_runtime_keyblade_inventory_revision();
+        if (activation_attempted && delete_listener_installed &&
+            observed_view_revision == view_revision &&
+            !off_thread_activation.load(std::memory_order_acquire) &&
+            !deleted_objects.load(std::memory_order_acquire) && !assignment_work.pending() &&
+            !maintenance_work.pending() && !publication_work.pending() && !pause_active() &&
+            !opening_work.pending() && (gates.empty() || applied_inventory_revision == revision) &&
+            (assignments.empty() || !discovery.pending()))
+        {
+            return;
+        }
+
+        RuntimeConditionalProfileScope<s_enable_runtime_hot_path_profiling> music_profile{
+            L"on_update:music_chests"};
+        if (!activation_attempted || !delete_listener_installed)
+        {
+            install_activation_hook();
+        }
         if (off_thread_activation.exchange(false))
         {
             discovery.request_scan();
@@ -367,11 +387,15 @@ namespace kh3ap
         {
             maintenance_work.request();
         }
-        const auto incoming = reconciliation::view()->chests;
-        if (incoming != observed_snapshot)
+        if (observed_view_revision != view_revision)
         {
-            observed_snapshot = incoming;
-            assignment_work.request();
+            const auto incoming = reconciliation::view()->chests;
+            observed_view_revision = view_revision;
+            if (incoming != observed_snapshot)
+            {
+                observed_snapshot = incoming;
+                assignment_work.request();
+            }
         }
         if (assignment_work.take(Clock::now()))
         {
@@ -388,7 +412,6 @@ namespace kh3ap
             }
             assignment_work.finish(Clock::now(), complete);
         }
-        const auto revision = read_runtime_keyblade_inventory_revision();
         const bool inventory_changed = revision != applied_inventory_revision && !gates.empty();
         // Loaded gates alone need no per-frame pawn lookup. Events remain
         // pending until playable context returns; animations/handoffs stay live.

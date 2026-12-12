@@ -213,47 +213,34 @@ namespace kh3ap::sead_bgm
 
     namespace
     {
-        auto set_path_argument(UFunction* function, void* params) -> void*
+        using NativeSetPathParams = SetPathParams<FString>;
+        static_assert(offsetof(NativeSetPathParams, path) == legacy_asset_path_offset);
+        static_assert(sizeof(NativeSetPathParams) == legacy_asset_path_offset + sizeof(FString));
+
+        auto has_set_path_layout(UFunction* function) -> bool
         {
-            if (!params || !is_uobject_valid_fast(function))
+            if (!is_uobject_valid_fast(function) ||
+                function->GetParmsSize() != sizeof(NativeSetPathParams))
             {
-                return nullptr;
+                return false;
             }
             FProperty* const property =
                 find_function_param_by_name(function, STR("SoundReference"));
-            if (!property || property->GetClass().GetName() != STR("AssetObjectProperty") ||
-                !asset_property_fits(property))
-            {
-                return nullptr;
-            }
-            return property->ContainerPtrToValuePtr<void>(params);
+            return property && property->GetClass().GetName() == STR("AssetObjectProperty") &&
+                   property->GetOffset_Internal() == 0 &&
+                   property->GetElementSize() == sizeof(NativeSetPathParams) &&
+                   !property->HasAnyPropertyFlags(CPF_OutParm | CPF_ReturnParm);
         }
     } // namespace
 
     auto read_set_path_argument(UFunction* function, void* params) -> std::optional<std::wstring>
     {
-        const auto* value = static_cast<const std::byte*>(set_path_argument(function, params));
-        if (!value)
+        if (!params || !has_set_path_layout(function))
         {
             return std::nullopt;
         }
-        const auto* path = reinterpret_cast<const FString*>(value + legacy_asset_path_offset);
-        const auto* chars = path->GetCharArray();
+        const auto* chars = static_cast<const NativeSetPathParams*>(params)->path.GetCharArray();
         return std::wstring{chars ? chars : STR("")};
-    }
-
-    auto write_set_path_argument(UFunction* function, void* params, std::wstring_view path) -> bool
-    {
-        auto* value = static_cast<std::byte*>(set_path_argument(function, params));
-        if (!value)
-        {
-            return false;
-        }
-        constexpr int32_t cleared[3]{-1, 0, 0};
-        std::memcpy(value, cleared, sizeof(cleared));
-        *reinterpret_cast<FString*>(value + legacy_asset_path_offset) =
-            FString(std::wstring{path}.c_str());
-        return true;
     }
 
     auto slot_controllers(UObject* manager) -> std::vector<SlotController>
@@ -361,32 +348,20 @@ namespace kh3ap::sead_bgm
             return false;
         }
         UFunction* const function = controller->GetFunctionByNameInChain(STR("SetPath"));
-        FProperty* const reference =
-            function ? find_function_param_by_name(function, STR("SoundReference")) : nullptr;
-        if (!function || !reference || function->GetParmsSize() <= 0 ||
-            reference->GetClass().GetName() != STR("AssetObjectProperty") ||
-            !asset_property_fits(reference))
+        if (!has_set_path_layout(function))
         {
             return false;
         }
-        std::vector<std::byte> params(static_cast<size_t>(function->GetParmsSize()), std::byte{0});
-        void* const value = reference->ContainerPtrToValuePtr<void>(params.data());
-        if (!initialize_property_value_dynamic(reference, value))
-        {
-            return false;
-        }
-        *reinterpret_cast<FString*>(static_cast<std::byte*>(value) + legacy_asset_path_offset) =
-            FString(std::wstring{path}.c_str());
+        NativeSetPathParams params{std::wstring{path}.c_str()};
         if (internal)
         {
             const RuntimeGrantInternalCallDepth::Scope internal_call_scope{};
-            controller->ProcessEvent(function, params.data());
+            controller->ProcessEvent(function, &params);
         }
         else
         {
-            controller->ProcessEvent(function, params.data());
+            controller->ProcessEvent(function, &params);
         }
-        destroy_property_value_dynamic(reference, value);
         return true;
     }
 

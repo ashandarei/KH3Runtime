@@ -283,14 +283,16 @@ namespace kh3ap
         }
         m_blocking_ui_hooks.process_pending_focus_release(now);
         phase_trace.mark(STR("focus_release"));
-        {
-            const RuntimeProfileScope<s_enable_runtime_hot_path_profiling> music_profile{
-                STR("on_update:music_chests")};
-            m_music_chests.tick();
-        }
+        m_music_chests.tick();
         phase_trace.mark(STR("music_chests"));
-        m_bgm_shuffle.tick();
-        m_now_playing.tick();
+        const bool music_updated = m_bgm_shuffle.tick();
+        m_now_playing.tick(music_updated,
+                           {world_context_revision.load(std::memory_order_acquire),
+                            m_sora_level_monitor.cached_runtime_sora_state_event_index,
+                            m_sora_level_monitor.cached_runtime_sora_current_state_id,
+                            m_goa_settings.song_display() &&
+                                !m_native_hook_service.title_or_ui_controller_active() &&
+                                !m_player_reacquire.ignored_map_active()});
         phase_trace.mark(STR("bgm_shuffle"));
         m_experience_multiplier.tick(m_sora_level_monitor.cached_runtime_sora_state_event_index);
         phase_trace.mark(STR("experience_multiplier"));

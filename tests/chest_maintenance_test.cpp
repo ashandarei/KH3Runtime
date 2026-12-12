@@ -37,7 +37,10 @@ struct Snapshot {};
 namespace reconciliation {
 struct View {std::shared_ptr<const Snapshot> chests;};
 inline View state;
-View* view(){return &state;}
+inline uint64_t generation{};
+inline int view_reads{};
+uint64_t view_revision(){return generation;}
+View* view(){++view_reads;return &state;}
 }
 inline uint64_t revision{};
 uint64_t read_runtime_keyblade_inventory_revision(){return revision;}
@@ -83,6 +86,8 @@ struct Service : DeleteListener {
     MusicChestOpeningWork opening_work;
     RuntimeMusicChestInitialization placed_initialization;
     Weak current_world{&level};
+    uint64_t observed_view_revision{UINT64_MAX};
+    bool activation_attempted{},delete_listener_installed{};
     std::shared_ptr<const Snapshot> observed_snapshot;
     bool has_vanilla_assignments=true,shared_assets_requested{};
     UObject* retained_notice{};
@@ -94,7 +99,7 @@ struct Service : DeleteListener {
     std::atomic_bool off_thread_activation{},deleted_objects{};
     std::mutex watched_mutex;
     std::set<const UObjectBase*> watched_objects;
-    void install_activation_hook(){}
+    void install_activation_hook(){activation_attempted=delete_listener_installed=true;}
     void refresh_assignments(){++assign_reads;if(!assignment_ok)throw std::runtime_error("manifest failure");}
     void retain_ready_assets(){++asset_reads;if(callback_ready)retained_notice=&pawn;if(paint_ready)retained_paint=&pawn;}
     void publish_status(){publication_work.request();}
@@ -133,6 +138,12 @@ int main(){
     for(int i=0;i<10000;++i){Clock::current+=16ms;service.tick();}
     assert(service.maintenance_passes==passes&&service.pawn_reads==pawns&&service.asset_reads==assets);
     assert(service.gate_reads==reads&&service.writes==writes);
+    assert(reconciliation::view_reads == 1);
+    // Unrelated receipts may republish the view with the same chest manifest.
+    auto prior_assignments = service.assign_reads;
+    ++reconciliation::generation;
+    service.tick();
+    assert(reconciliation::view_reads == 2 && service.assign_reads == prior_assignments);
     // A character handoff wakes existing gates, then goes idle again.
     service.notify_player_changed();service.tick();
     assert(service.maintenance_passes==passes+1&&service.gate_reads>reads);
@@ -143,7 +154,10 @@ int main(){
     service.ready=false;++revision;service.tick();assert(service.applied_inventory_revision!=revision);
     service.ready=true;service.tick();assert(service.applied_inventory_revision==revision);
     service.assignments[L"test"].cleared=true;
-    reconciliation::state.chests=std::make_shared<Snapshot>();service.maintenance_work.request();service.tick();
+    reconciliation::state.chests=std::make_shared<Snapshot>();
+    ++reconciliation::generation;
+    service.maintenance_work.request();service.tick();
+    assert(service.assign_reads == prior_assignments+1);
     assert(reactor.command==3);
     service.gates.at(L"chest").bound=false;
     service.during_bind=[&]{service.maintenance_work.request();};service.maintenance_work.request();service.tick();
@@ -163,7 +177,9 @@ int main(){
     service.context_ready=true;service.current_world={};Clock::current+=1s;service.tick();assert(service.maintenance_work.pending());
     service.tick();assert(!service.maintenance_work.pending());
     // Manifest failures retry after a deadline instead of on every frame.
-    service.assignment_ok=false;reconciliation::state.chests=std::make_shared<Snapshot>();service.tick();
+    service.assignment_ok=false;reconciliation::state.chests=std::make_shared<Snapshot>();
+    ++reconciliation::generation;
+    service.tick();
     auto assignment_reads=service.assign_reads;Clock::current+=100ms;service.tick();assert(service.assign_reads==assignment_reads);
     service.assignment_ok=true;Clock::current+=1s;service.tick();assert(service.assign_reads==assignment_reads+1);
     service.opening_work.request(L"placed");service.tick();assert(service.openings==1);
