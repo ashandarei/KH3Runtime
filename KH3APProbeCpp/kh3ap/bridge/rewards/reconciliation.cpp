@@ -254,24 +254,6 @@ namespace kh3ap::reconciliation
                 return number(field(j, "process_id")) == GetCurrentProcessId() &&
                        text(field(j, "seed_name")) == seed && number(field(j, "slot")) == ap_slot;
             }
-            auto add_replay_preview(Json& value, const Receipts& saved) const -> void
-            {
-                const bool ready = catalog_loaded && error.empty();
-                std::set<int64_t> eligible;
-                if (ready)
-                {
-                    for (const auto& [index, item] : catalog)
-                    {
-                        if (item.replay)
-                        {
-                            eligible.insert(index);
-                        }
-                    }
-                }
-                value["replay_preview_ready"] = ready;
-                value["pending_replay_items"] =
-                    client_presentation::replay_items(saved, eligible, receipt_descriptions);
-            }
             auto checkpoint(const Receipts& r, int64_t slot, std::string source,
                             std::string at) const -> Json
             {
@@ -297,7 +279,6 @@ namespace kh3ap::reconciliation
                            {"replay_cutoff_index", r.through},
                            {"last_applied_index_at_save", r.through},
                            {"ap_index_at_save", r.through}};
-                add_replay_preview(value, r);
                 return value;
             }
             auto update_pending() -> void
@@ -1046,7 +1027,6 @@ namespace kh3ap::reconciliation
                 if (!current.is_null())
                 {
                     current["error"] = error;
-                    add_replay_preview(current, receipts(current["saved_receipts"]));
                     pipe::write(root / channels::runtime_current_save_slot, encode(current));
                 }
                 if (!retry.is_null())
@@ -1057,16 +1037,8 @@ namespace kh3ap::reconciliation
                 {
                     pipe::write(root / channels::runtime_death_retry_baseline, encode(baseline));
                 }
-                std::set<int64_t> replay_eligible;
-                for (const auto& [index, item] : catalog)
-                {
-                    if (item.replay)
-                    {
-                        replay_eligible.insert(index);
-                    }
-                }
                 projections.publish_saves(
-                    root, {slots, replay_eligible, description_revision, catalog_loaded, error},
+                    root, {slots, error},
                     [&]()
                     {
                         Json ledger{{"protocol_name", "kh3_ap_file_bridge"},

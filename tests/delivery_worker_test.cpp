@@ -208,9 +208,9 @@ int main()
         assert(descriptions["items"]["3"]["kh3_runtime_token"].get_ref<const std::string&>().ends_with("::4"));
         assert(description_revision == published.at("runtime_reconciliation_state.json")["description_revision"].get<double>());
         const auto& slot = published.at("runtime_save_receipts.json")["slots"]["kh3sv2/data/KHIII_slot0.bin"];
-        assert(slot["replay_preview_ready"].get<bool>());
-        const auto& preview = slot["pending_replay_items"].get_ref<const Json::array_t&>();
-        assert(preview.size() == 2 && preview[0]["index"].get<double>() == 1 && preview[1]["index"].get<double>() == 3);
+        assert(slot["saved_receipts"]["through"] == 0);
+        assert(slot["saved_receipts"]["extra"] == Json::array_t{2});
+        assert(!slot.contains("replay_preview_ready") && !slot.contains("pending_replay_items"));
     }
     until([] { std::lock_guard lock{test_mutex}; return trap_request != nullptr; });
     std::shared_ptr<const RuntimeItemGrantBatchRequest> admitted;
@@ -954,6 +954,7 @@ int main()
     projection_room["object"] = "Sora_Projection_Retry";
     context_round(2);
     until([] { std::lock_guard lock{test_mutex}; return published.at("item_delivery.json")["native_delivery_ready"] == true; });
+    { std::lock_guard lock{test_mutex}; prior_saves = publication_counts["runtime_save_receipts.json"]; }
     auto renamed_catalog = batch_input;
     renamed_catalog["items"][0]["location_name"] = "Updated location";
     reconciliation::observe("runtime_receipt_catalog.json", encode(renamed_catalog));
@@ -962,7 +963,8 @@ int main()
     reconciliation::observe("runtime_receipt_catalog.json", encode(renamed_catalog));
     context_round(3);
     { std::lock_guard lock{test_mutex};
-        assert(published.at("item_delivery_ledger.json")["items"]["0"]["location_name"] == "Updated location"); }
+        assert(published.at("item_delivery_ledger.json")["items"]["0"]["location_name"] == "Updated location");
+        assert(publication_counts["runtime_save_receipts.json"] == prior_saves); }
     for (const auto& name : {"item_delivery_ledger.json", "item_delivery.json", "item_delivery_state.json",
             "item_consumer_plan.json", "runtime_item_apply_state.json", "runtime_item_grant_state.json",
             "item_delivery_ledger_summary.json"})
