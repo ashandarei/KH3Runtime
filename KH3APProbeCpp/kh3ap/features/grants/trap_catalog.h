@@ -38,6 +38,24 @@ namespace kh3ap
         return nullptr;
     }
 
+    // Direct bad-status grants also accept short tokens. Block the entire
+    // trap method during Mickey, regardless of how the token was spelled.
+    constexpr bool defer_trap_for_mickey(bool mickey_locked, std::wstring_view method)
+    {
+        if (!mickey_locked)
+        {
+            return false;
+        }
+        for (const auto& spec : runtime_trap_specs)
+        {
+            if (spec.method == method)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     constexpr bool supports_alternate_bad_status(std::wstring_view token, std::wstring_view method)
     {
         return method == L"direct_player_bad_status" && find_runtime_trap_spec(token, method);

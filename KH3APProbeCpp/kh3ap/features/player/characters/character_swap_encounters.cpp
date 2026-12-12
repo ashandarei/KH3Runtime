@@ -541,6 +541,11 @@ namespace kh3ap::character_swap
         return true;
     }
 
+    bool king_mickey_trap_locked()
+    {
+        return trap.locked();
+    }
+
     bool manual_swaps_blocked()
     {
         return trap.locked() || ascension_locked();
