@@ -194,29 +194,38 @@ namespace kh3ap
 
         auto actor_location(UObject* actor) -> std::optional<std::array<float, 3>>
         {
-            if (!is_uobject_valid_fast(actor))
-            {
-                return {};
-            }
             static OwnedFunctionCache location{L"K2_GetActorLocation"};
+            static FWeakObjectPtr bound_function;
+            static size_t return_offset{};
+            // resolve validates the actor and function even on cache hits.
             auto* fn = location.resolve(actor);
-            if (!is_uobject_valid_fast(fn) || fn->GetParmsSize() <= 0 ||
-                fn->GetParmsSize() > max_gfx_parameter_bytes)
+            if (!fn)
             {
                 return {};
             }
-            auto* result = find_function_param_by_name(fn, L"ReturnValue");
-            if (!result || result->GetClass().GetName() != L"StructProperty" ||
-                result->GetElementSize() != sizeof(Vector3) || result->GetOffset_Internal() < 0 ||
-                result->GetOffset_Internal() + sizeof(Vector3) > fn->GetParmsSize())
+            if (bound_function.Get() != fn)
             {
-                return {};
+                const auto size = fn->GetParmsSize();
+                if (size <= 0 || size > max_gfx_parameter_bytes)
+                {
+                    return {};
+                }
+                auto* result = find_function_param_by_name(fn, L"ReturnValue");
+                if (!result || result->GetClass().GetName() != L"StructProperty" ||
+                    result->GetElementSize() != sizeof(Vector3) || result->GetOffset_Internal() < 0 ||
+                    result->GetOffset_Internal() + sizeof(Vector3) > size)
+                {
+                    return {};
+                }
+                return_offset = static_cast<size_t>(result->GetOffset_Internal());
+                bound_function = make_uobject_weak(fn);
             }
+            // Keep this call's layout even if ProcessEvent re-enters the overlay.
+            const auto offset = return_offset;
             alignas(std::max_align_t) std::array<std::byte, max_gfx_parameter_bytes> params{};
             actor->ProcessEvent(fn, params.data());
-            std::array<float, 3> value{};
-            std::memcpy(value.data(), result->ContainerPtrToValuePtr<void>(params.data()),
-                        sizeof(value));
+            Vector3 value{};
+            std::memcpy(value.data(), params.data() + offset, sizeof(value));
             for (auto v : value)
             {
                 if (!std::isfinite(v))
