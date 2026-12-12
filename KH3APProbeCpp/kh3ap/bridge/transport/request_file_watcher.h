@@ -3,6 +3,7 @@
 #define NOMINMAX
 #endif
 #include <Windows.h>
+#include <atomic>
 #include <filesystem>
 #include <initializer_list>
 #include <optional>
@@ -28,6 +29,17 @@ namespace kh3ap
             std::wstring name;
             Signature signature;
         };
+        // A one-shot wait only signals. All file access, rearming and request
+        // handling stay on the game thread, including reconnects.
+        PTP_WAIT wait_{};
+        std::atomic<bool> signaled_{};
+
+        static void CALLBACK wake(PTP_CALLBACK_INSTANCE, void* context, PTP_WAIT, TP_WAIT_RESULT)
+        {
+            static_cast<RequestFileWatcher*>(context)->signaled_.store(true,
+                                                                       std::memory_order_release);
+        }
+
         HANDLE changes_{INVALID_HANDLE_VALUE};
         std::optional<std::filesystem::path> directory_;
         std::vector<Entry> entries_;
@@ -38,6 +50,12 @@ namespace kh3ap
         {
             if (changes_ != INVALID_HANDLE_VALUE)
             {
+                if (wait_)
+                {
+                    SetThreadpoolWait(wait_, nullptr, nullptr);
+                    WaitForThreadpoolWaitCallbacks(wait_, TRUE);
+                    signaled_.store(false, std::memory_order_relaxed);
+                }
                 FindCloseChangeNotification(changes_);
                 changes_ = INVALID_HANDLE_VALUE;
             }
@@ -48,6 +66,10 @@ namespace kh3ap
                                                     FILE_NOTIFY_CHANGE_FILE_NAME |
                                                         FILE_NOTIFY_CHANGE_LAST_WRITE |
                                                         FILE_NOTIFY_CHANGE_SIZE);
+            if (changes_ != INVALID_HANDLE_VALUE && wait_)
+            {
+                SetThreadpoolWait(wait_, changes_, nullptr);
+            }
             return changes_ != INVALID_HANDLE_VALUE;
         }
         static Signature signature(const std::filesystem::path& path)
@@ -64,11 +86,23 @@ namespace kh3ap
         }
 
     public:
-        RequestFileWatcher(std::initializer_list<std::wstring_view> names)
+        enum class Wake
+        {
+            CheckHandle,
+            Signal
+        };
+
+        RequestFileWatcher(std::initializer_list<std::wstring_view> names,
+                           Wake mode = Wake::CheckHandle)
         {
             for (auto name : names)
             {
                 entries_.push_back({std::wstring{name}, {}});
+            }
+            if (mode == Wake::Signal)
+            {
+                // If Windows cannot allocate a wait, retain synchronous delivery.
+                wait_ = CreateThreadpoolWait(wake, this, nullptr);
             }
         }
         RequestFileWatcher(const RequestFileWatcher&) = delete;
@@ -76,6 +110,10 @@ namespace kh3ap
         ~RequestFileWatcher()
         {
             close_notification();
+            if (wait_)
+            {
+                CloseThreadpoolWait(wait_);
+            }
         }
 
         // The transport binds its root once. Reuse the directory while the
@@ -89,7 +127,7 @@ namespace kh3ap
                 session_bound_ = true;
                 return update(root, retry_pending);
             }
-            return update(directory_, retry_pending);
+            return update_bound(retry_pending);
         }
 
         const std::optional<std::filesystem::path>& directory() const
@@ -100,7 +138,6 @@ namespace kh3ap
         auto update(const std::optional<std::filesystem::path>& root, bool retry_pending = false)
             -> bool
         {
-            bool notified = false;
             if (root != directory_)
             {
                 close_notification();
@@ -110,8 +147,19 @@ namespace kh3ap
                     entry.signature = {};
                 }
                 pending_ = false;
-                notified = true;
+                return check_requests(retry_pending, true);
             }
+            return update_bound(retry_pending);
+        }
+
+        bool update_bound(bool retry_pending = false)
+        {
+            return check_requests(retry_pending, false);
+        }
+
+    private:
+        bool check_requests(bool retry_pending, bool notified)
+        {
             // A client can create the selected bridge directory after startup.
             // Retry only the unfinished subscription; once connected, idle work
             // is a cheap event check with no recurring filesystem reads.
@@ -120,15 +168,21 @@ namespace kh3ap
                 notified = open_notification() || notified;
             }
             if (changes_ != INVALID_HANDLE_VALUE &&
-                WaitForSingleObject(changes_, 0) == WAIT_OBJECT_0)
+                (wait_ ? signaled_.load(std::memory_order_acquire)
+                       : WaitForSingleObject(changes_, 0) == WAIT_OBJECT_0))
             {
                 if (!FindNextChangeNotification(changes_))
                 {
                     close_notification();
                 }
+                else if (wait_)
+                {
+                    signaled_.store(false, std::memory_order_relaxed);
+                    SetThreadpoolWait(wait_, changes_, nullptr);
+                }
                 notified = true;
             }
-            if (!root || (!notified && !(retry_pending && pending_)))
+            if (!directory_ || (!notified && !(retry_pending && pending_)))
             {
                 return false;
             }
@@ -136,7 +190,7 @@ namespace kh3ap
             pending_ = false;
             for (auto& entry : entries_)
             {
-                const auto next = signature(*root / entry.name);
+                const auto next = signature(*directory_ / entry.name);
                 changed = changed || entry.signature != next;
                 entry.signature = next;
                 pending_ = pending_ || next.exists;

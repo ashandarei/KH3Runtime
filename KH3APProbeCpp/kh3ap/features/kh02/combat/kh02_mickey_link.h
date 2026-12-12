@@ -16,7 +16,8 @@ namespace kh3ap
       public:
         Kh02MickeyLink();
         ~Kh02MickeyLink();
-        void tick(const std::function<RC::Unreal::UObject*()>& player,
+        bool update_pending(std::chrono::steady_clock::time_point now);
+        void tick(std::chrono::steady_clock::time_point now, const std::function<RC::Unreal::UObject*()>& player,
                   const std::function<bool(RC::Unreal::UObject*)>& change_to_aqua, bool companion_pending);
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
         auto snapshot() const -> std::string;

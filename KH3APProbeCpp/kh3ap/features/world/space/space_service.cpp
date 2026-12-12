@@ -583,6 +583,9 @@ namespace kh3ap
             consumed_input_generation = generation;
             access_refresh_pending = true;
         }
+#if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
+        const bool refresh_directory = access_refresh_pending;
+#endif
         if (access_refresh_pending)
         {
             access_refresh_pending = false;
@@ -616,23 +619,15 @@ namespace kh3ap
             }
         }
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
-        // Kernel directory notifications wake diagnostic requests. No timed
-        // request-file stat/read loop, and no readiness work for unrelated IO.
-        if (command_changes == INVALID_HANDLE_VALUE && !access.bridge.empty())
+        // Access refresh is the only producer that can change the bridge.
+        const bool command_changed =
+            refresh_directory
+                ? command_requests.update(access.bridge.empty() ? std::nullopt
+                                                                : std::optional{access.bridge})
+                : command_requests.update_bound();
+        if (command_changed)
         {
-            command_changes = FindFirstChangeNotificationW(access.bridge.c_str(), FALSE,
-                                                           FILE_NOTIFY_CHANGE_FILE_NAME |
-                                                               FILE_NOTIFY_CHANGE_LAST_WRITE);
-        }
-        if (command_changes != INVALID_HANDLE_VALUE &&
-            WaitForSingleObject(command_changes, 0) == WAIT_OBJECT_0)
-        {
-            FindNextChangeNotification(command_changes);
-            if (read_text_file(access.bridge / L"runtime_space_request.json"))
-            {
-                context_refresh.request();
-                process_command();
-            }
+            process_command();
         }
         if (shadow_test)
         {
@@ -644,14 +639,20 @@ namespace kh3ap
             poll_ship_protection(now);
         }
 #endif
-        poll_encounter_events(now);
+        if (encounter_flags.pending())
+        {
+            poll_encounter_events(now);
+        }
         if (!context_refresh.take(now))
         {
             if (rewards.pending())
             {
                 rewards.tick(presentation_world.Get(), loading_closed);
             }
-            flush_presentation(now);
+            if (presentation_ready)
+            {
+                flush_presentation(now);
+            }
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
             if (status_pending)
             {

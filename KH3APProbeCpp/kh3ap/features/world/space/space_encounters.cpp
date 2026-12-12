@@ -87,7 +87,6 @@ namespace kh3ap
 
     void RuntimeSpaceService::Impl::poll_encounter_events(std::chrono::steady_clock::time_point now)
     {
-        if (!encounter_flags.pending()) return;
         encounter_flags.take();
         if (!access.access_ready || !access.include_space) return;
         ships_refresh_pending=true;

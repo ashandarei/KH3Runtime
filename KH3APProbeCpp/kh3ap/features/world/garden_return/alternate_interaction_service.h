@@ -42,8 +42,7 @@ namespace kh3ap::garden_return_detail
         explicit AlternateInteractionService(AlternateInteractionConfig config);
         ~AlternateInteractionService();
         bool route_save_key(int controller, std::wstring_view key, int event);
-        void tick_save(std::chrono::steady_clock::time_point now);
-        void tick_interaction(std::chrono::steady_clock::time_point now);
+        void tick(std::chrono::steady_clock::time_point now);
         bool save_pending() const;
         bool chest_pending() const;
         RC::Unreal::UObject* current_save_point(RC::Unreal::UObject* pawn);

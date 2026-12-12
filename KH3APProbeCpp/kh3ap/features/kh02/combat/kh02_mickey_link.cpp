@@ -363,11 +363,16 @@ namespace kh3ap
 
     Kh02MickeyLink::~Kh02MickeyLink() = default;
 
-    void Kh02MickeyLink::tick(const std::function<UObject*()>& player,
+    bool Kh02MickeyLink::update_pending(Clock::time_point now)
+    {
+        impl->refresh.observe(world_context_revision.load(std::memory_order_acquire));
+        return impl->refresh.due(now) || impl->pending || impl->finish_deadline != Clock::time_point{} ||
+               impl->hud_deadline != Clock::time_point{};
+    }
+
+    void Kh02MickeyLink::tick(Clock::time_point now, const std::function<UObject*()>& player,
                               const std::function<bool(UObject*)>& change_to_aqua, bool companion_pending)
     {
-        const auto now = Clock::now();
-        impl->refresh.observe(world_context_revision.load(std::memory_order_acquire));
         if (impl->refresh.due(now))
         {
             try

@@ -899,6 +899,7 @@ namespace kh3ap
         {
             return;
         }
+        context_refresh.request();
         const auto request = JsonFieldReader::string_field(*text, "request_id").value_or(L"");
         const auto map = JsonFieldReader::string_field(*text, "map_name").value_or(L"");
         const auto tag = JsonFieldReader::string_field(*text, "target_tag").value_or(L"");
