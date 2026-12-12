@@ -101,6 +101,8 @@ int main()
         assert(await_change(watcher, root));
         assert(!watcher.update(root, true));
 
+        write_file(root / L"status.json", "heartbeat");
+        assert_idle(watcher, root);
         write_file(root / L"second.json", "second request");
         assert(await_change(watcher, root));
         assert(watcher.update(root, true));

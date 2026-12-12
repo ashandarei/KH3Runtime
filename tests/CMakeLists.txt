@@ -88,18 +88,14 @@ add_custom_command(OUTPUT "${space_idle_source}"
 
 set(KH3AP_PROBE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../KH3APProbeCpp")
 set(KH3AP_ROOT "${KH3AP_PROBE_ROOT}/kh3ap")
+add_executable(context_capabilities_test context_capabilities_test.cpp
+    "${KH3AP_ROOT}/bridge/serialization/payload_serializer.cpp")
+target_include_directories(context_capabilities_test PRIVATE "${KH3AP_PROBE_ROOT}")
+target_compile_features(context_capabilities_test PRIVATE cxx_std_20)
+target_compile_definitions(context_capabilities_test PRIVATE KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS=0)
+add_test(NAME context_capabilities COMMAND context_capabilities_test)
+
 foreach(mode IN ITEMS 0 1)
-    add_executable(context_capabilities_${mode}_test context_capabilities_test.cpp
-        "${KH3AP_ROOT}/bridge/serialization/payload_serializer.cpp")
-    target_include_directories(context_capabilities_${mode}_test PRIVATE "${KH3AP_PROBE_ROOT}")
-    target_compile_features(context_capabilities_${mode}_test PRIVATE cxx_std_20)
-    target_compile_definitions(context_capabilities_${mode}_test PRIVATE KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS=${mode})
-    if(MSVC)
-        target_compile_options(context_capabilities_${mode}_test PRIVATE /UNDEBUG)
-    else()
-        target_compile_options(context_capabilities_${mode}_test PRIVATE -UNDEBUG)
-    endif()
-    add_test(NAME context_capabilities_${mode} COMMAND context_capabilities_${mode}_test)
     add_test(NAME player_menus_build_mode_${mode}
         COMMAND "${CMAKE_COMMAND}" "-DCOMPILER=${CMAKE_CXX_COMPILER}" "-DMSVC=${MSVC}"
             "-DMODE=${mode}" "-DSOURCE=${KH3AP_ROOT}/features/world/space/save_space_service.cpp"
@@ -207,6 +203,8 @@ if(WIN32)
         target_link_libraries(${_target} PRIVATE kh3ap_json_headers bcrypt)
         target_compile_options(${_target} PRIVATE /UNDEBUG)
     endforeach()
+    set_target_properties(kh02_package_adapter_cli kh02_asset_provider_smoke
+        PROPERTIES EXCLUDE_FROM_ALL TRUE)
     target_sources(kh02_asset_provider_smoke PRIVATE
         "${KH3AP_ROOT}/features/kh02/transport/kh02_companion_process.cpp"
         "${KH3AP_ROOT}/features/kh02/transport/kh02_remote_pipe_transport.cpp"

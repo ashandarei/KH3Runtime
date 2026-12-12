@@ -16,6 +16,3 @@ static_assert(fast_start_eligibility(0, 14, true) == FastStartEligibility::empty
 static_assert(fast_start_eligibility(0, 19, true) == FastStartEligibility::empty);
 // A later populated catalog revokes eligibility instead of caching empty.
 static_assert(fast_start_eligibility(1, 19, true) != FastStartEligibility::empty);
-int main()
-{
-}
