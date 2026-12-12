@@ -21,6 +21,7 @@
 #include <cstring>
 #include <cwchar>
 #include "kh3ap/features/ingredients/ingredient_service.h"
+#include "kh3ap/features/ingredients/ingredient_marker_roster.h"
 #include "kh3ap/features/ingredients/ingredient_checkpoint_writer.h"
 #include "kh3ap/bridge/transport/checkpoint_file.h"
 #include "kh3ap/bridge/transport/pipe_transport.h"
@@ -58,8 +59,6 @@
 #include <vector>
 #include <chrono>
 #include <atomic>
-#include <mutex>
-#include <unordered_map>
 #include <unordered_set>
 using namespace RC;
 using namespace RC::Unreal;
@@ -86,17 +85,9 @@ namespace kh3ap
             L"/Script/TresGame.TresPrizeGenComponent:BP_SpawnFoodstuffPrize";
         struct IngredientMarkerRegistry final : FUObjectDeleteListener
         {
-            struct Pending
-            {
-                UObject* object;
-                FUObjectItem* slot;
-            };
             std::unordered_set<uint64_t> names;
-            std::unordered_map<const UObjectBase*, Pending> pending;
-            std::unordered_map<const UObjectBase*, FWeakObjectPtr> actors;
-            std::mutex mutex;
+            IngredientMarkerRoster roster;
             std::atomic<bool> enabled{};
-            uint64_t revision{};
             static auto name_bits(const FName& name) -> uint64_t
             {
                 static_assert(sizeof(FName) == sizeof(uint64_t));
@@ -125,79 +116,17 @@ namespace kh3ap
                 {
                     return;
                 }
-                const std::lock_guard lock{mutex};
-                if (!pending.contains(object) && !actors.contains(object))
-                {
-                    if (auto* slot = object->GetObjectItem())
-                    {
-                        pending.emplace(object, Pending{object, slot});
-                        ++revision;
-                    }
-                }
+                roster.created(object);
             }
             void NotifyUObjectDeleted(const UObjectBase* object, int32) override
             {
-                const std::lock_guard lock{mutex};
-                if (pending.erase(object) + actors.erase(object))
-                {
-                    ++revision;
-                }
+                roster.deleted(object);
             }
             void OnUObjectArrayShutdown() override
             {
                 enabled.store(false, std::memory_order_release);
                 UObjectArray::RemoveUObjectDeleteListener(this);
-                const std::lock_guard lock{mutex};
-                pending.clear();
-                actors.clear();
-            }
-            auto snapshot() -> std::pair<uint64_t, std::vector<UObject*>>
-            {
-                const std::lock_guard lock{mutex};
-                constexpr auto loading = static_cast<EObjectFlags>(RF_NeedLoad | RF_NeedPostLoad |
-                                                                   RF_NeedPostLoadSubobjects);
-                std::erase_if(pending,
-                              [&](const auto& pair)
-                              {
-                                  const auto& entry = pair.second;
-                                  if (entry.slot->GetUObject() != entry.object ||
-                                      !is_uobject_valid_fast(entry.object))
-                                  {
-                                      return true;
-                                  }
-                                  if (entry.object->HasAnyFlags(loading))
-                                  {
-                                      return false;
-                                  }
-                                  const auto weak = make_uobject_weak(entry.object);
-                                  if (weak.Get() != entry.object)
-                                  {
-                                      return false;
-                                  }
-                                  actors.emplace(pair.first, weak);
-                                  ++revision;
-                                  return true;
-                              });
-                std::vector<UObject*> result;
-                result.reserve(actors.size());
-                std::erase_if(actors,
-                              [&](const auto& pair)
-                              {
-                                  auto* actor = pair.second.Get();
-                                  if (!is_uobject_valid_fast(actor))
-                                  {
-                                      ++revision;
-                                      return true;
-                                  }
-                                  result.push_back(actor);
-                                  return false;
-                              });
-                std::ranges::sort(result, {},
-                                  [](UObject* o)
-                                  {
-                                      return o->GetInternalIndex();
-                                  });
-                return {revision, std::move(result)};
+                roster.clear();
             }
         };
         // Process lifetime: the shared create observer never calls a destroyed service.
@@ -234,9 +163,70 @@ namespace kh3ap
         struct MapSpot
         {
             FWeakObjectPtr actor;
-            std::wstring key;
+            size_t group{};
+            FWeakObjectPtr type, location_function;
+            FBoolProperty* hidden{};
+            size_t location_offset{};
+
+            // A spot can move or become hidden without a create/delete event.
+            // Cache only the layout, guarded by the class and function serials.
+            auto read(UObject* object) -> std::optional<RuntimeIngredientMarker>
+            {
+                auto* klass = object->GetClassPrivate();
+                if (!is_uobject_valid_fast(klass))
+                {
+                    return {};
+                }
+                auto* fn = static_cast<UFunction*>(location_function.Get());
+                if (type.Get() != klass || !is_uobject_valid_fast(fn))
+                {
+                    auto* property = object->GetPropertyByNameInChain(L"bHidden");
+                    fn = object->GetFunctionByNameInChain(L"K2_GetActorLocation");
+                    if (!property || property->GetClass().GetName() != L"BoolProperty" ||
+                        !is_uobject_valid_fast(fn) || fn->GetNumParms() != 1 ||
+                        fn->GetParmsSize() > max_ingredient_location_parameter_bytes)
+                    {
+                        return {};
+                    }
+                    auto* result = find_function_param_by_name(fn, L"ReturnValue");
+                    if (!result || result->GetClass().GetName() != L"StructProperty" ||
+                        result->GetElementSize() != sizeof(std::array<float, 3>) ||
+                        result->GetOffset_Internal() < 0 ||
+                        result->GetOffset_Internal() + sizeof(std::array<float, 3>) >
+                            fn->GetParmsSize())
+                    {
+                        return {};
+                    }
+                    hidden = static_cast<FBoolProperty*>(property);
+                    location_offset = static_cast<size_t>(result->GetOffset_Internal());
+                    location_function = make_uobject_weak(fn);
+                    type = make_uobject_weak(klass);
+                }
+                // bHidden shares its byte with other actor flags.
+                if (hidden->GetPropertyValueInContainer(object))
+                {
+                    return {};
+                }
+                const auto offset = location_offset;
+                alignas(std::max_align_t)
+                    std::array<std::byte, max_ingredient_location_parameter_bytes>
+                        params{};
+                object->ProcessEvent(fn, params.data());
+                RuntimeIngredientMarker marker;
+                std::memcpy(marker.location.data(), params.data() + offset,
+                            sizeof(marker.location));
+                for (float value : marker.location)
+                {
+                    if (!std::isfinite(value))
+                    {
+                        return {};
+                    }
+                }
+                return marker;
+            }
         };
         std::vector<MapSpot> map_spots;
+        IngredientMarkerGroups marker_groups;
         FWeakObjectPtr map_pawn;
         uint64_t marker_revision{UINT64_MAX};
         int event_depth{};
@@ -449,7 +439,7 @@ namespace kh3ap
             {
                 if (!spot.empty())
                 {
-                    const bool added = instance->acquired_spots.insert(spot).second;
+                    const bool added = instance->collect_spot(spot);
                     instance->dirty = instance->dirty || added;
                     if (added || KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS)
                     {
@@ -550,6 +540,7 @@ namespace kh3ap
                 dirty = false;
                 ++journal_revision;
                 map_spots.clear();
+                marker_groups.clear();
                 map_pawn = nullptr;
                 last_pickup_sequence = 0;
                 last_pickup_spot.clear();
@@ -600,9 +591,12 @@ namespace kh3ap
             }
             return active;
         }
-        auto uncollected_markers(bool rediscover, std::vector<RuntimeIngredientMarker>& markers)
+        auto uncollected_markers(std::vector<RuntimeIngredientMarker>& markers)
             -> void
         {
+#if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
+            const auto previous_count = markers.size();
+#endif
             markers.clear();
             if (!scope())
             {
@@ -619,7 +613,7 @@ namespace kh3ap
             if (new_pawn)
             {
                 map_spots.clear();
-                map_pawn = pawn;
+                map_pawn = make_uobject_weak(pawn);
                 marker_revision = UINT64_MAX;
                 auto* klass = find_loaded_runtime_asset_class(L"/Script/TresGame.TresGimmickActor");
                 const auto actors =
@@ -633,14 +627,13 @@ namespace kh3ap
                     registry.constructed(actor);
                 }
             }
-            auto [revision, actors] = registry.snapshot();
-            if (revision != marker_revision)
+            if (auto snapshot = registry.roster.changes_since(marker_revision))
             {
                 map_spots.clear();
-                marker_revision = revision;
+                marker_groups.clear();
                 auto* level = pawn->GetOuterPrivate();
                 auto* world = is_uobject_valid_fast(level) ? level->GetOuterPrivate() : nullptr;
-                for (auto* actor : actors)
+                for (auto* actor : snapshot->actors)
                 {
                     if (!is_uobject_valid_fast(actor))
                     {
@@ -664,64 +657,42 @@ namespace kh3ap
                         continue;
                     }
                     MapSpot spot;
-                    spot.actor = actor;
-                    spot.key = std::move(key);
+                    spot.actor = make_uobject_weak(actor);
+                    const bool collected = acquired_spots.contains(key);
+                    spot.group = marker_groups.add(std::move(key), collected);
                     map_spots.push_back(std::move(spot));
                 }
+                marker_revision = snapshot->revision;
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
                 Output::send<LogLevel::Normal>(
                     STR("[KH3APProbeCpp] Ingredient marker registry refresh revision={} loaded={} "
                         "bootstrap={} mode=event_driven\n"),
-                    revision, map_spots.size(), new_pawn);
+                    marker_revision, map_spots.size(), new_pawn);
 #endif
             }
-            std::set<std::wstring> seen;
-            for (const auto& spot : map_spots)
+            marker_groups.begin_snapshot();
+            for (auto& spot : map_spots)
             {
+                if (!marker_groups.available(spot.group))
+                {
+                    continue;
+                }
                 auto* actor = spot.actor.Get();
-                if (acquired_spots.contains(spot.key) || seen.contains(spot.key) ||
-                    !is_uobject_valid_fast(actor) ||
+                if (!is_uobject_valid_fast(actor) ||
                     actor->HasAnyFlags(static_cast<EObjectFlags>(
                         RF_ClassDefaultObject | RF_ArchetypeObject | RF_NeedLoad | RF_NeedPostLoad |
                         RF_NeedPostLoadSubobjects)))
                 {
                     continue;
                 }
-                // AActor::bHidden shares a byte with unrelated flags. Reading that
-                // byte as bool hides visible actors whenever any other bit is set.
-                auto* hidden = actor->GetPropertyByNameInChain(L"bHidden");
-                if (!hidden || hidden->GetClass().GetName() != L"BoolProperty" ||
-                    static_cast<FBoolProperty*>(hidden)->GetPropertyValueInContainer(actor))
+                if (auto marker = spot.read(actor))
                 {
-                    continue;
+                    marker_groups.shown(spot.group);
+                    markers.push_back(*marker);
                 }
-                auto* fn = actor->GetFunctionByNameInChain(L"K2_GetActorLocation");
-                if (!is_uobject_valid_fast(fn) || fn->GetNumParms() != 1 ||
-                    fn->GetParmsSize() > max_ingredient_call_parameter_bytes ||
-                    !field(fn, L"ReturnValue", L"StructProperty", sizeof(std::array<float, 3>)))
-                {
-                    continue;
-                }
-                std::array<std::byte, max_ingredient_location_parameter_bytes> params{};
-                actor->ProcessEvent(fn, params.data());
-                RuntimeIngredientMarker marker;
-                auto* result = find_function_param_by_name(fn, L"ReturnValue");
-                std::memcpy(marker.location.data(),
-                            result->ContainerPtrToValuePtr<void>(params.data()),
-                            sizeof(std::array<float, 3>));
-                if (!std::all_of(marker.location.begin(), marker.location.end(),
-                                 [](float v)
-                                 {
-                                     return std::isfinite(v);
-                                 }))
-                {
-                    continue;
-                }
-                seen.insert(spot.key);
-                markers.push_back(marker);
             }
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
-            if (rediscover)
+            if (previous_count != markers.size() || new_pawn)
             {
                 Output::send<LogLevel::Verbose>(STR("[KH3APProbeCpp] Area map ingredient discovery "
                                                     "loaded={} uncollected_visible={}\n"),
@@ -890,7 +861,7 @@ namespace kh3ap
                 }
             }
             const bool new_spot = !changes.empty() && !snapshot.spot.empty() &&
-                                  acquired_spots.insert(snapshot.spot).second;
+                                  collect_spot(snapshot.spot);
             if (!additions.empty() || new_spot || KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS)
             {
                 Output::send<LogLevel::Warning>(
@@ -908,6 +879,15 @@ namespace kh3ap
                 record_spot(snapshot.spot);
             }
             persist();
+        }
+        bool collect_spot(const std::wstring& spot)
+        {
+            if (!acquired_spots.insert(spot).second)
+            {
+                return false;
+            }
+            marker_groups.collect(spot);
+            return true;
         }
         void record_spot(std::wstring_view spot)
         {
@@ -1169,9 +1149,9 @@ namespace kh3ap
         impl_->install_once();
     }
     auto RuntimeIngredientService::uncollected_markers(
-        bool rediscover, std::vector<RuntimeIngredientMarker>& markers) -> void
+        std::vector<RuntimeIngredientMarker>& markers) -> void
     {
-        impl_->uncollected_markers(rediscover, markers);
+        impl_->uncollected_markers(markers);
     }
     auto RuntimeIngredientService::journal_collected() -> std::optional<std::wstring>
     {

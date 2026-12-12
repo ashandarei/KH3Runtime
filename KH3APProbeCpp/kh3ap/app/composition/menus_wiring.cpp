@@ -104,9 +104,9 @@ namespace kh3ap
             {
                 m_lucky_emblem_tracker.unrecorded_markers(pawn, rediscover, markers);
             },
-            [this](bool rediscover, std::vector<RuntimeIngredientMarker>& markers)
+            [this](std::vector<RuntimeIngredientMarker>& markers)
             {
-                m_ingredients.uncollected_markers(rediscover, markers);
+                m_ingredients.uncollected_markers(markers);
             },
             [this]()
             {

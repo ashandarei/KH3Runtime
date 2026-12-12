@@ -16,7 +16,7 @@ Queue overflow or off-thread arrivals request recovery scans. Closing/reopening
 the UI retains the roster and queued arrivals.
 
 `MapOverlayChestSchedule` separates event-dirty chest completion from the
-five-second visible-map discovery pass for **emblems and ingredients**. There
+five-second visible-map discovery pass for emblems. There
 is no periodic chest discovery/completion fallback. A roster change or completion
 notification refreshes unopened state; unknown state, fake boxes and foreign-world
 actors stay hidden. Position/projection work remains separate from discovery.
@@ -32,8 +32,11 @@ updates. Icon selection does not alter interaction gates or physical palettes.
   five-second reconciliation recovers resident actor variants/detectors, including
   boat attachments. Half-second snapshots query recorded state and positions;
   owner-level `OwningWorld` must match the current pawn. No global UObject scan.
-- Ingredients discover current-world catalog actors at opening/texture changes
-  and the visible five-second gate, then supply half-second value snapshots.
+- Ingredients bootstrap once per pawn, then use actor creation and deletion
+  notifications. The visible map retries pending actors until ready or removed.
+  Only roster changes rebuild the sorted list and group duplicate spots.
+  Prize and loot release events mark groups collected. Half-second snapshots
+  still read visibility and location because actors can hide or move in place.
   Generated spawn-rate metadata filters markers independently of AP checks.
   Neither discovery nor snapshots run with collectible icons hidden on both maps.
 - Save points mirror the native minimap's visible markers twice per second

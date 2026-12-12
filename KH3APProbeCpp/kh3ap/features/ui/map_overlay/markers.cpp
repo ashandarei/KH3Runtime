@@ -337,7 +337,7 @@ namespace kh3ap
             RuntimeHotPathProfileScope ingredient_profile{
                 L"map_overlay:ingredient_snapshot_projection"};
 #endif
-            config.ingredients(work.discover_other, ingredient_snapshot);
+            config.ingredients(ingredient_snapshot);
             positions.ingredients.sync(
                 std::span<const RuntimeIngredientMarker>{ingredient_snapshot}, *area, image_width,
                 image_height, map_overlay_world_point);

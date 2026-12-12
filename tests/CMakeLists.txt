@@ -474,6 +474,11 @@ add_executable(scene_attachment_test scene_attachment_test.cpp)
 add_test(NAME scene_attachment COMMAND scene_attachment_test)
 add_test(NAME map_overlay COMMAND map_overlay_test)
 
+add_executable(ingredient_marker_roster_test ingredient_marker_roster_test.cpp
+    "${KH3AP_ROOT}/core/objects/uobject_validity.cpp")
+target_include_directories(ingredient_marker_roster_test PRIVATE discovery_stubs "${KH3AP_PROBE_ROOT}")
+add_test(NAME ingredient_marker_roster COMMAND ingredient_marker_roster_test)
+
 add_executable(minimap_layout_cache_test minimap_layout_cache_test.cpp
     "${KH3AP_ROOT}/core/objects/uobject_validity.cpp")
 target_include_directories(minimap_layout_cache_test PRIVATE discovery_stubs "${KH3AP_PROBE_ROOT}")
