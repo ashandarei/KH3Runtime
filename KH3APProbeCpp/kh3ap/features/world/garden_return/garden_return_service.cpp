@@ -888,7 +888,7 @@ namespace kh3ap
         }
         // Directory notifications wake new requests. Existing requests can
         // finish across frames (for example, a native key press/release).
-        if (!diagnostic_requests.update(bridge(), true))
+        if (!diagnostic_requests.update_session(bridge, true))
         {
             return;
         }

@@ -416,7 +416,7 @@ namespace kh3ap
                     return;
                 }
                 next_poll = now + party_test_wait_interval;
-                if (requests.update(config.bridge_dir(), true))
+                if (requests.update_session(config.bridge_dir, true))
                 {
                     accept();
                 }

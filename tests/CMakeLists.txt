@@ -235,6 +235,13 @@ else()
     add_compile_options(-Wall -Wextra -UNDEBUG)
 endif()
 
+if(WIN32)
+    add_executable(bridge_paths_test bridge_paths_test.cpp "${KH3AP_ROOT}/bridge/transport/bridge_paths.cpp")
+    target_include_directories(bridge_paths_test PRIVATE hook_stubs "${KH3AP_PROBE_ROOT}")
+    target_compile_features(bridge_paths_test PRIVATE cxx_std_20)
+    add_test(NAME bridge_paths COMMAND bridge_paths_test)
+endif()
+
 set(map_ready_source "${CMAKE_CURRENT_BINARY_DIR}/deathlink_travel_under_test.h" "${CMAKE_CURRENT_BINARY_DIR}/map_ready_under_test.h" "${CMAKE_CURRENT_BINARY_DIR}/ability_ready_under_test.h")
 add_custom_command(OUTPUT ${map_ready_source}
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/generate_map_ready_test.py" "${CMAKE_CURRENT_BINARY_DIR}/map_ready_under_test.h"

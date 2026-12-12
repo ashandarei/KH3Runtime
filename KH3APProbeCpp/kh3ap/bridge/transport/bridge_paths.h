@@ -1,6 +1,5 @@
 #pragma once
 
-#include <chrono>
 #include <filesystem>
 #include <mutex>
 #include <optional>
@@ -16,7 +15,6 @@ namespace kh3ap
         BridgePathResolver(
                 std::wstring default_output_path,
                 std::wstring config_path,
-                std::chrono::steady_clock::duration cache_ttl,
                 bool debug_logging);
 
         auto output_paths() -> const std::vector<std::filesystem::path>&;
@@ -33,13 +31,12 @@ namespace kh3ap
 
         std::wstring m_default_output_path;
         std::wstring m_config_path;
-        std::chrono::steady_clock::duration m_cache_ttl;
         bool m_debug_logging{false};
         std::once_flag m_output_paths_once{};
         std::vector<std::filesystem::path> m_output_paths{};
-        std::mutex m_cache_mutex{};
-        std::optional<std::filesystem::path> m_cached_bridge_dir{};
-        std::chrono::steady_clock::time_point m_cached_bridge_dir_at{};
+        auto select_bridge_dir() -> std::optional<std::filesystem::path>;
+        std::once_flag m_bridge_dir_once{};
+        std::optional<std::filesystem::path> m_bridge_dir{};
     };
 
     auto try_get_current_module_directory() -> std::optional<std::filesystem::path>;

@@ -317,10 +317,6 @@ namespace kh3ap
             s_runtime_controller_abilities,
             []()
             {
-                return try_get_bridge_dir();
-            },
-            []()
-            {
                 return composition_context_summary();
             },
             log_ability_array_needle_probe,

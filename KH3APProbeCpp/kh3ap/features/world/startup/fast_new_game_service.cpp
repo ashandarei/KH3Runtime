@@ -25,19 +25,11 @@ namespace kh3ap {
 
 void RuntimeFastNewGameService::refresh_settings()
 {
-    auto bridge = bridge_();
-    if (bridge != last_bridge_)
-    {
-        last_bridge_ = std::move(bridge);
-        last_evidence_.clear();
-        content_.reset();
-        settings_.reset();
-    }
-    if (!settings_requests_.update(last_bridge_))
+    if (!settings_requests_.update_session(bridge_))
     {
         return;
     }
-    auto changed = read_text_file(*last_bridge_ / "fast_new_game_settings.json");
+    auto changed = read_text_file(*settings_requests_.directory() / "fast_new_game_settings.json");
     if (changed == content_)
     {
         return;
@@ -74,7 +66,7 @@ void RuntimeFastNewGameService::tick(bool initialized, bool title_active) {
     refresh_settings();
     if (!settings_) return;
 
-    const auto& bridge = last_bridge_;
+    const auto& bridge = settings_requests_.directory();
     const auto& [options, difficulty, setup, direct] = *settings_;
     const auto now = std::chrono::steady_clock::now();
     try {

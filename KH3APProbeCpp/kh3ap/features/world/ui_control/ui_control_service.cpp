@@ -270,7 +270,7 @@ namespace kh3ap
             {
                 advance();
             }
-            else if (requests.update(config.bridge_dir(), true))
+            else if (requests.update_session(config.bridge_dir, true))
             {
                 accept();
             }

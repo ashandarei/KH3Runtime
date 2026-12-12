@@ -336,7 +336,6 @@ namespace kh3ap::settings
     inline constexpr auto s_runtime_he02_death_mirror_auto_spawn_stable_delay = std::chrono::seconds(3);
     inline constexpr auto s_runtime_he02_death_mirror_auto_spawn_retry_interval = std::chrono::seconds(3);
     inline constexpr auto s_runtime_he02_death_mirror_auto_spawn_verification_delay = std::chrono::seconds(20);
-    inline constexpr auto s_bridge_dir_cache_ttl = std::chrono::seconds(1);
     inline constexpr std::wstring_view s_bridge_protocol_name = L"kh3_ap_file_bridge";
     inline constexpr int s_bridge_protocol_version = 1;
     inline constexpr std::wstring_view s_bp_get_item_path = L"/Script/TresGame.TresGameBlueprintLibrary:BP_TresGetItem";
