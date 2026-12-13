@@ -153,8 +153,8 @@ namespace kh3ap::vbonus_detail
             {
                 uint32_t entry = 0;
                 std::memcpy(&entry, entries->data() + value * sizeof(entry), sizeof(entry));
-                const auto equipped = equipped_ability_copies(entry);
-                if (equipped == 0 && value != ability_value)
+                const auto paid_copies = ap_costing_ability_copies(entry);
+                if (paid_copies == 0 && value != ability_value)
                 {
                     continue;
                 }
@@ -164,7 +164,7 @@ namespace kh3ap::vbonus_detail
                     return fail_vanilla_ability_bank(L"essential_auto_equip_missing_cost_row", failure_reason);
                 }
                 const auto cost = *cost_field->ContainerPtrToValuePtr<uint8_t>(row);
-                used_ap += equipped * cost;
+                used_ap += paid_copies * cost;
                 if (value == ability_value)
                 {
                     target_entry = entry;

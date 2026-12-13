@@ -1,6 +1,13 @@
 #include "kh3ap/core/platform/steam_identity.h"
 
+#include <algorithm>
 #include <limits>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace kh3ap
 {
@@ -186,6 +193,66 @@ namespace kh3ap
                 account_end - account_at,
                 target_account);
         return redirected;
+    }
+
+    auto steam_local_save_root() -> const std::wstring&
+    {
+        // Both the game root and file hooks must use the same choice for the whole session.
+        static const auto root = []() -> std::wstring
+        {
+#ifdef _WIN32
+            std::wstring buffer(32768, L'\0');
+            const DWORD length = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
+            if (!length || length >= buffer.size())
+            {
+                return {};
+            }
+            buffer.resize(length);
+            buffer.resize(buffer.find_last_of(L"\\/") + 1);
+            buffer += L"KH3AP-SteamLocalSaves.enabled";
+            const DWORD attributes = GetFileAttributesW(buffer.c_str());
+            if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY))
+            {
+                return {};
+            }
+
+            buffer.resize(32768);
+            const DWORD size = GetEnvironmentVariableW(L"LOCALAPPDATA", buffer.data(),
+                                                       static_cast<DWORD>(buffer.size()));
+            if (size && size < buffer.size())
+            {
+                buffer.resize(size);
+                std::replace(buffer.begin(), buffer.end(), L'\\', L'/');
+                if (buffer.back() != L'/')
+                {
+                    buffer += L'/';
+                }
+                // Retain the save location used by the Steam V3 workaround.
+                buffer += L"KH3AP/SteamSaveTestV3/KINGDOM HEARTS III/Steam/";
+                buffer += kh3_steam_shared_save_account_id;
+                return buffer;
+            }
+#endif
+            return {};
+        }();
+        return root;
+    }
+
+    auto redirect_steam_shared_save(std::optional<std::wstring> shared,
+                                    std::wstring_view local_root) -> std::optional<std::wstring>
+    {
+        if (!shared || local_root.empty())
+        {
+            return shared;
+        }
+        std::replace(shared->begin(), shared->end(), L'\\', L'/');
+        const auto account = shared->rfind(L"/00000000000000000000000000000000/");
+        if (account == std::wstring::npos)
+        {
+            return std::nullopt;
+        }
+        shared->replace(0, account + 1 + kh3_steam_shared_save_account_id.size(), local_root);
+        return shared;
     }
 
     auto kh3_steam_save_root_with_shared_account(

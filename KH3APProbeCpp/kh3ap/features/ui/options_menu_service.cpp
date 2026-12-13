@@ -73,12 +73,15 @@ namespace kh3ap
             focus_out_hook_ids_.second, anchor_in_hook_ids_.first, anchor_in_hook_ids_.second,
             anchor_out_hook_ids_.first, anchor_out_hook_ids_.second, parent_anchor_index(0),
             page_anchor_base_, choice_anchor_base_);
-        (void)try_install_viewport_input_hook();
+        viewport_startup_.request();
     }
 
     auto RuntimeOptionsMenuService::Impl::tick() -> void
     {
-        (void)try_install_viewport_input_hook();
+        if (viewport_startup_.pending() && viewport_startup_.begin(ViewportStartup::Clock::now()))
+        {
+            try_install_viewport_input_hook();
+        }
         bool injection_completed_this_tick = false;
         check_controller_title_shortcut();
         if (injection_pending_)

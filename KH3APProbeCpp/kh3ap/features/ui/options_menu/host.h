@@ -2,6 +2,7 @@
 #include "kh3ap/features/ui/options_menu/detour.h"
 #include "kh3ap/features/ui/options_menu/models.h"
 #include "kh3ap/features/ui/options_menu/callback_state.h"
+#include "kh3ap/features/ui/options_menu/viewport_startup.h"
 #include "kh3ap/core/input/options_input_ownership.h"
 #include "kh3ap/core/input/controller_focus.h"
 #include "kh3ap/core/input/title_shortcut.h"
@@ -66,11 +67,9 @@ namespace kh3ap
                                             int32_t controller_id, RawFKey* key, int32_t event_type,
                                             float amount_depressed, bool gamepad) -> bool;
 
-        auto find_active_viewport_client() -> UObject*;
-
         auto viewport_console_property_offset(UObject* viewport_client) -> std::optional<int32_t>;
 
-        auto try_install_viewport_input_hook() -> bool;
+        auto try_install_viewport_input_hook() -> void;
 
         auto install_once() -> void;
 
@@ -269,8 +268,7 @@ namespace kh3ap
         bool injection_ready_{};
         bool injection_pending_{};
         bool capture_active_{};
-        bool viewport_input_key_hooked_{};
-        bool viewport_input_hook_failed_{};
+        options_menu_detail::ViewportStartup viewport_startup_{};
         int32_t active_custom_anchor_index_{-1};
         int32_t pending_custom_anchor_index_{-1};
         int32_t page_anchor_base_{};

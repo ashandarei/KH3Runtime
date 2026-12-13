@@ -3,6 +3,7 @@
 #include "kh3ap/core/platform/steam_identity.h"
 #include <DynamicOutput/DynamicOutput.hpp>
 #include <cstdint>
+#include <filesystem>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -57,7 +58,8 @@ namespace kh3ap
 
         const std::wstring current_root{current_text.data(), current_text.size() - 1};
         const std::optional<std::wstring> redirected_root =
-            kh3_steam_save_root_with_shared_account(current_root);
+            redirect_steam_shared_save(kh3_steam_save_root_with_shared_account(current_root),
+                                       steam_local_save_root());
         if (!redirected_root.has_value())
         {
             Output::send<LogLevel::Warning>(
@@ -65,6 +67,18 @@ namespace kh3ap
                     "target_account={} reason=unrecognized_root_or_invalid_target\n"),
                 current_root, kh3_steam_shared_save_account_id);
             return false;
+        }
+        if (steam_save_root_redirect_count_ == 0 && !steam_local_save_root().empty())
+        {
+            // KH3 manages kh3sv2/data itself during system data initialization.
+            std::error_code error;
+            std::filesystem::create_directories(*redirected_root, error);
+            if (error)
+            {
+                Output::send<LogLevel::Warning>(
+                    STR("[KH3APProbeCpp] Cannot create local Steam SaveGames directory, error={}\n"),
+                    error.value());
+            }
         }
         if (*redirected_root == current_root)
         {

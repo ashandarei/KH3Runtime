@@ -56,7 +56,8 @@ namespace kh3ap
                 return std::nullopt;
             }
 
-            return kh3_steam_save_path_with_shared_account(value);
+            return redirect_steam_shared_save(kh3_steam_save_path_with_shared_account(value),
+                                              steam_local_save_root());
         }
 
         auto path_is_olympus_coliseum_progress_save_file(const wchar_t* path) -> bool

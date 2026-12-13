@@ -1,4 +1,5 @@
 #include "kh3ap/features/ui/options_menu/host.h"
+#include "kh3ap/hooks/native_detour_lifetime.h"
 #include "kh3ap/core/objects/uobject_validity.h"
 #include "kh3ap/core/objects/actor_owning_world.h"
 #include "kh3ap/core/reflection/reflected_function_call.h"
@@ -9,7 +10,6 @@
 #include <Unreal/NameTypes.hpp>
 #include <Unreal/UClass.hpp>
 #include <Unreal/UObject.hpp>
-#include <Unreal/UObjectGlobals.hpp>
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -195,14 +195,7 @@ namespace kh3ap
         {
             viewport_input_axis_detour_->unHook();
         }
-        if (viewport_input_key_detour_)
-        {
-            if (viewport_input_key_hooked_)
-            {
-                viewport_input_key_detour_->unHook();
-            }
-            viewport_input_key_detour_.reset();
-        }
+        release_native_detour(viewport_input_key_detour_);
         s_original_input_key_.store(0, std::memory_order_release);
     }
 
@@ -399,25 +392,6 @@ namespace kh3ap
         return true;
     }
 
-    auto RuntimeOptionsMenuService::Impl::find_active_viewport_client() -> UObject*
-    {
-        std::vector<UObject*> candidates{};
-        UObjectGlobals::FindAllOf(STR("GameViewportClient"), candidates);
-        for (UObject* const candidate : candidates)
-        {
-            if (!candidate || !kh3ap::is_uobject_valid_fast(candidate))
-            {
-                continue;
-            }
-            const std::wstring full_name = candidate->GetFullName();
-            if (full_name.find(STR("Default__")) == std::wstring::npos)
-            {
-                return candidate;
-            }
-        }
-        return nullptr;
-    }
-
     auto RuntimeOptionsMenuService::Impl::viewport_console_property_offset(UObject* viewport_client)
         -> std::optional<int32_t>
     {
@@ -439,34 +413,28 @@ namespace kh3ap
         return std::nullopt;
     }
 
-    auto RuntimeOptionsMenuService::Impl::try_install_viewport_input_hook() -> bool
+    auto RuntimeOptionsMenuService::Impl::try_install_viewport_input_hook() -> void
     {
-        if (viewport_input_key_hooked_)
-        {
-            return true;
-        }
-        if (viewport_input_hook_failed_)
-        {
-            return false;
-        }
-
-        UObject* const viewport_client = find_active_viewport_client();
+        UObject* const viewport_client = garden_return_detail::viewport();
         if (!viewport_client)
         {
-            return false;
+            if (!viewport_startup_.retry(ViewportStartup::Retry::MissingViewport, ViewportStartup::Clock::now()))
+            {
+                Output::send<LogLevel::Error>(
+                    STR("[KH3APProbeCpp] Runtime options viewport input hook failed reason=missing_viewport\n"));
+            }
+            return;
         }
-        settings_shortcut_.bind_viewport(viewport_client);
         const auto console_offset = viewport_console_property_offset(viewport_client);
         if (!console_offset.has_value() || *console_offset < minimum_viewport_console_offset ||
             *console_offset > maximum_viewport_console_offset ||
             (*console_offset % viewport_console_alignment) != 0)
         {
-            viewport_input_hook_failed_ = true;
             Output::send<LogLevel::Error>(
                 STR("[KH3APProbeCpp] Runtime options viewport input hook failed "
                     "reason=viewport_console_offset offset={}\n"),
                 console_offset.value_or(-1));
-            return false;
+            return;
         }
 
         // UScriptViewportClient contributes FCommonViewportClient and
@@ -492,13 +460,12 @@ namespace kh3ap
             target_memory.AllocationBase == game_module;
         if (!secondary_vtable || !address_is_executable(target) || !target_in_game_module)
         {
-            viewport_input_hook_failed_ = true;
             Output::send<LogLevel::Error>(
                 STR("[KH3APProbeCpp] Runtime options viewport input hook failed "
                     "reason=secondary_vtable vfptr_offset=0x{:X} "
                     "target=0x{:X}\n"),
                 secondary_vfptr_offset, target);
-            return false;
+            return;
         }
 
         viewport_input_key_trampoline_ = 0;
@@ -509,22 +476,26 @@ namespace kh3ap
         const bool hooked = viewport_input_key_detour_->hook();
         if (!hooked || viewport_input_key_trampoline_ == 0)
         {
-            if (hooked)
+            const bool clean_failure = !hooked && !viewport_input_key_detour_->isHooked();
+            release_native_detour(viewport_input_key_detour_);
+            if (clean_failure &&
+                viewport_startup_.retry(ViewportStartup::Retry::DetourFailed, ViewportStartup::Clock::now()))
             {
-                viewport_input_key_detour_->unHook();
+                Output::send<LogLevel::Warning>(
+                    STR("[KH3APProbeCpp] Runtime options viewport input hook retry reason=polyhook target=0x{:X}\n"),
+                    target);
+                return;
             }
-            viewport_input_key_detour_.reset();
-            viewport_input_hook_failed_ = true;
             Output::send<LogLevel::Error>(
                 STR("[KH3APProbeCpp] Runtime options viewport input hook failed "
                     "reason=polyhook target=0x{:X}\n"),
                 target);
-            return false;
+            return;
         }
 
+        settings_shortcut_.bind_viewport(viewport_client);
         s_original_input_key_.store(viewport_input_key_trampoline_, std::memory_order_release);
         s_input_key_owner_.store(this, std::memory_order_release);
-        viewport_input_key_hooked_ = true;
         // These adjacent methods are the UE 4.17 FViewportClient ABI used above.
         // Install the focus guard as a pair: buttons alone leave sticks active.
         const auto axis_target =
@@ -577,6 +548,5 @@ namespace kh3ap
                 "consume=confirm_back_scroll_navigation\n"),
             viewport_client->GetClassPrivate()->GetName(), secondary_vfptr_offset,
             viewport_input_key_vtable_slot, target - module_base);
-        return true;
     }
 } // namespace kh3ap
