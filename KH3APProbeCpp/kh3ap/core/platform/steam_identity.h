@@ -25,6 +25,10 @@ namespace kh3ap
     auto kh3_steam_save_path_with_account(
             std::wstring_view current_save_path,
             std::wstring_view target_account) -> std::optional<std::wstring>;
+    auto steam_local_save_root() -> const std::wstring&;
+    auto redirect_steam_shared_save(
+            std::optional<std::wstring> shared,
+            std::wstring_view local_root) -> std::optional<std::wstring>;
     auto kh3_steam_save_root_with_shared_account(
             std::wstring_view current_save_root) -> std::optional<std::wstring>;
     auto kh3_steam_save_path_with_shared_account(

@@ -22,6 +22,8 @@ namespace kh3ap
 {
     namespace startup_movie_detail
     {
+        constexpr size_t playlist_instruction_size = 5;
+
         struct StartupMovieProfile
         {
             uintptr_t playlist_append_rva;
@@ -32,7 +34,7 @@ namespace kh3ap
             uintptr_t input_pump_rva;
             std::span<const uint8_t> wait_prologue;
             std::array<uint8_t, 15> input_pump;
-            std::array<uint8_t, 5> omit_playlist_entry;
+            std::array<uint8_t, playlist_instruction_size> omit_playlist_entry;
         };
 
         constexpr size_t wait_vtable_offset = 0x50;
@@ -45,6 +47,8 @@ namespace kh3ap
 
         constexpr std::array<uint8_t, 16> playlist_append{
             0x48, 0x63, 0x5C, 0x24, 0x70, 0x8D, 0x43, 0x01, 0x89, 0x44, 0x24, 0x70, 0x3B, 0x44, 0x24, 0x74};
+        // Validate the full signature, but replace and restore only its first instruction.
+        constexpr auto playlist_instruction = std::span{playlist_append}.first<playlist_instruction_size>();
         constexpr std::array<uint8_t, 19> egs_wait_prologue{
             0x48, 0x8B, 0xC4, 0x48, 0x89, 0x48, 0x08, 0x55, 0x53, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55,
             0x41, 0x56, 0x41, 0x57};
@@ -149,8 +153,9 @@ namespace kh3ap
         wait_detour = std::make_unique<PLH::x64Detour>(
             reinterpret_cast<uint64_t>(wait),
             reinterpret_cast<uint64_t>(&wait_for_startup_screen), &wait_original);
-        if (!wait_detour->hook() || !replace_checked_code_bytes(image + profile->playlist_append_rva,
-                                                  playlist_append, profile->omit_playlist_entry))
+        if (!wait_detour->hook() ||
+            !replace_checked_code_bytes(image + profile->playlist_append_rva, playlist_instruction,
+                                        profile->omit_playlist_entry))
         {
             release_native_detour(wait_detour);
             RC::Output::send<RC::LogLevel::Warning>(STR("[KH3APProbeCpp] Copyright movie bypass unavailable\n"));
@@ -166,9 +171,8 @@ namespace kh3ap
         startup_widget_pending.store(false, std::memory_order_release);
         if (installed_profile)
         {
-            const auto& patch = installed_profile->omit_playlist_entry;
-            replace_checked_code_bytes(game_image + installed_profile->playlist_append_rva, patch,
-                          std::span{playlist_append}.first(patch.size()));
+            replace_checked_code_bytes(game_image + installed_profile->playlist_append_rva,
+                                       installed_profile->omit_playlist_entry, playlist_instruction);
         }
         release_native_detour(wait_detour);
         installed_profile = nullptr;

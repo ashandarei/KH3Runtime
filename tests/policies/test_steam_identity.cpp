@@ -113,5 +113,20 @@ int main()
     assert(!is_standard_steam_id64(L"7656119796026572x"));
     assert(!is_standard_steam_id64(L"machine-specific-fallback"));
 
+    const std::wstring local = L"C:/Local/KINGDOM HEARTS III/Steam/00000000000000000000000000000000";
+    const auto slot = kh3_steam_save_path_with_shared_account(
+            LR"(D:\KINGDOM HEARTS III\Steam\76561197960265729\SaveGames\kh3sv2\data\KHIII_slot1.bin)");
+    const auto redirected = redirect_steam_shared_save(slot, local);
+    if (!slot || redirected != local + L"/SaveGames/kh3sv2/data/KHIII_slot1.bin" ||
+        redirect_steam_shared_save(slot, {}) != slot ||
+        redirect_steam_shared_save(redirected, local) != redirected ||
+        redirect_steam_shared_save(alternate_account_sidecar_to_shared, local) != local + L"/SaveGames/RandomizerEvents.sav" ||
+        redirect_steam_shared_save(std::nullopt, local) ||
+        redirect_steam_shared_save(kh3_steam_save_root_with_shared_account(
+                L"D:/KINGDOM HEARTS III/Steam/123/SaveGames/"), local) != local + L"/SaveGames/")
+    {
+        return 1;
+    }
+
     return 0;
 }

@@ -32,5 +32,14 @@ int main()
     assert(equipped_ability_copies(0xb) == 1);
     assert(equipped_ability_copies(0xb9) == 1);
     assert(equipped_ability_copies(0xbbb | (2u << 18)) == 5);
+    assert(ap_costing_ability_copies(0xbbb | (2u << 18)) == 3);
+    assert(ap_costing_ability_copies(0x4044f) == 1);
+    assert(ap_costing_ability_copies(0x4044d) == 0);
+    // WEP_KEYBLADE_SO_18 granted two passives worth 10 and 11 AP in the menu.
+    // Both entries were 0x40444. Double Flight needs exactly two free AP.
+    constexpr auto used = 28 + ap_costing_ability_copies(0x40444) * (10 + 11);
+    static_assert(used == 28);
+    static_assert(essential_auto_equip_mask(0x444, 30, used, 2, 2) == 0x2);
+    static_assert(essential_auto_equip_mask(0x444, 29, used, 2, 2) == 0);
     assert(essential_auto_equip_mask(1u << 18, 10, 1, 1, 1) == 0);
 }
