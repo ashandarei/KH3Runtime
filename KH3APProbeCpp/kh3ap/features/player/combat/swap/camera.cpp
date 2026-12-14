@@ -245,6 +245,21 @@ namespace kh3ap
         if (self->camera_transition_frames > 0 && self->transition_camera.Get() == camera &&
             actor_owning_world(camera) == self->request_world.Get())
         {
+            if (self->camera_transition_frames == 2 && Clock::now() <= self->position_deadline)
+            {
+                auto* pawn = self->parked_candidate.Get();
+                if (pawn && pawn == self->positioned.Get())
+                {
+                    try
+                    {
+                        self->verify_position(pawn, true);
+                    }
+                    catch (const std::exception& failure)
+                    {
+                        self->error = failure.what();
+                    }
+                }
+            }
             // The camera must see the same first ground step as the pawn.
             // Doing this only in the later mod update leaves the camera
             // one step behind, then makes it catch up on the next frame.

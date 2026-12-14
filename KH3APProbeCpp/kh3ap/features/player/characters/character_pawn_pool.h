@@ -26,6 +26,7 @@ namespace kh3ap::character_pawn_pool
         struct Impl;
         std::unique_ptr<Impl> impl_;
     };
+    RC::Unreal::UObject* parked_pawn(int target);
     void clear();
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
     bool set_enabled(bool enabled);

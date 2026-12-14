@@ -3,6 +3,7 @@
 #include "swap_state.h"
 #include "kh3ap/core/objects/actor_owning_world.h"
 #include "kh3ap/features/player/characters/character_profile.h"
+#include "kh3ap/features/player/characters/character_pawn_pool.h"
 #include "kh3ap/features/player/characters/character_swap.h"
 #include "kh3ap/features/player/player_ids.h"
 #include "kh3ap/features/player/player_state_ids.h"
@@ -241,6 +242,7 @@ namespace kh3ap
         request_world = make_uobject_weak(actor_owning_world(pawn));
         incoming = {};
         positioned = {};
+        parked_candidate = {};
         next_index = captured_index;
         air = captured_air;
         target = kh02_current_story_world() ? (player_id(pawn) == player_id_value(PlayerId::Sora)
@@ -365,6 +367,11 @@ namespace kh3ap
                 }
             }
             capture_frame(pawn);
+            if (auto* parked = character_pawn_pool::parked_pawn(target))
+            {
+                parked_candidate = make_uobject_weak(parked);
+                parked_location = vector(parked, L"K2_GetActorLocation");
+            }
             if (target == static_cast<int>(PlayerId::KingMickey))
             {
                 swing_pending = false;
@@ -427,6 +434,7 @@ namespace kh3ap
         }
         if (position_pending)
         {
+            verify_position(pawn, false);
             // A parked action's exit can reset camera interpolation. Seed
             // the source view only after that cleanup and pose evaluation,
             // so returning to a grounded hero cannot revive its old dive.
@@ -434,6 +442,7 @@ namespace kh3ap
             transition_camera =
                 make_uobject_weak(object(camera_manager(pawn), L"m_CameraNormal1st"));
             camera_transition_frames = 2;
+            position_deadline = Clock::now() + std::chrono::milliseconds(100);
         }
         if (!input_seeded || pawn != player() || !available(pawn))
         {
