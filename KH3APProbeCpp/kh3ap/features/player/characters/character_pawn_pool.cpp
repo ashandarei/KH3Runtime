@@ -446,6 +446,13 @@ namespace kh3ap::character_pawn_pool
         Operation operation;
         bool finished{};
     };
+    UObject* parked_pawn(int target)
+    {
+        auto* pawn = standby.pawn.Get();
+        return enabled && standby.parked && valid(standby) && player_id(pawn) == target
+                   ? pawn
+                   : nullptr;
+    }
     Transaction::Transaction(UObject* outgoing, int target)
     {
         if (!enabled || kh02_current_story_world())
@@ -466,7 +473,7 @@ namespace kh3ap::character_pawn_pool
         }
         impl_ = std::make_unique<Impl>();
         impl_->operation.source = capture(outgoing);
-        if (valid(standby) && player_id(standby.pawn.Get()) == target)
+        if (parked_pawn(target))
         {
             impl_->operation.destination = std::move(standby);
             standby = {};

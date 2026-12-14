@@ -38,6 +38,10 @@ namespace kh3ap
             run_pose_pending{};
         bool waiting_for_preload{};
         RC::Unreal::FWeakObjectPtr outgoing, request_world, incoming, positioned;
+        RC::Unreal::FWeakObjectPtr parked_candidate;
+        std::array<float, 3> parked_location{};
+        Clock::time_point position_deadline{};
+        void verify_position(RC::Unreal::UObject* pawn, bool first_camera_tick);
         RC::Unreal::FWeakObjectPtr first_movement_pawn;
         bool first_movement_pending{};
         std::array<float, 3> first_movement_location{};

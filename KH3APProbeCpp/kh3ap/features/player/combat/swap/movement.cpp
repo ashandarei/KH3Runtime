@@ -1,5 +1,7 @@
 #include "swap_impl.h"
 #include "swap_state.h"
+#include "position_handoff.h"
+#include "kh3ap/core/objects/actor_owning_world.h"
 #include "kh3ap/features/player/movement/character_traversal.h"
 #include "kh3ap/features/player/characters/character_exploration.h"
 #include "kh3ap/features/player/characters/character_swap.h"
@@ -144,6 +146,36 @@ namespace kh3ap
         character_traversal::apply_movement(pawn);
     }
 
+    void CharacterCombatSwap::Impl::verify_position(UObject* pawn, bool first_camera_tick)
+    {
+        auto* world = request_world.Get();
+        if (!world || world != swap_context_world() || actor_owning_world(pawn) != world ||
+            local_player_pawn(world) != pawn || player_id(pawn) != target ||
+            (first_camera_tick && !available(pawn)))
+        {
+            return;
+        }
+        const auto current = vector(pawn, L"K2_GetActorLocation");
+        const bool correct = first_camera_tick
+                                 ? returned_to_parked_position(location, current, parked_location)
+                                 : position_changed_during_setup(location, current);
+        if (!correct)
+        {
+            return;
+        }
+        // The state queue and pose have now settled. Preserve facing,
+        // velocity and the outgoing controller's independent camera sample.
+        Call move(pawn, L"K2_SetActorLocation");
+        move.vector(L"NewLocation", location[0], location[1], location[2]);
+        move.boolean(L"bSweep", false);
+        move.boolean(L"bTeleport", true);
+        move.run();
+        if (position_changed_during_setup(location, vector(pawn, L"K2_GetActorLocation")))
+        {
+            error = "character_swap_position_restore_failed";
+        }
+    }
+
     bool CharacterCombatSwap::Impl::position_incoming_pawn(UObject* pawn)
     {
         if (floating_mode && character_swap::owns_swap_pawn(pawn) &&
@@ -244,7 +276,7 @@ namespace kh3ap
         if (first_movement_pending)
         {
             first_movement_pawn = make_uobject_weak(pawn);
-            first_movement_location = vector(pawn, L"K2_GetActorLocation");
+            first_movement_location = location;
             first_movement_deadline = Clock::now() + first_movement_grace;
         }
         positioned = make_uobject_weak(pawn);
