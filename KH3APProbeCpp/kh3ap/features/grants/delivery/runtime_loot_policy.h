@@ -9,13 +9,37 @@ namespace kh3ap::runtime_loot
     struct Location
     {
         std::string name, item, recipient, type, source_id;
-        bool foreign{}, priority{}, always_on{};
+        bool foreign{}, always_on{};
+        int64_t classification{};
     };
-    inline auto foreign_message(const Location& location) -> std::string
+
+    // Archipelago JSONtoTextParser checks these flags in order for mixed items.
+    inline auto item_color(int64_t flags) -> const char*
+    {
+        if (flags & 1) return "#AF99EF"; // Progression
+        if (flags & 2) return "#6D8BE8"; // Useful
+        if (flags & 4) return "#FA8072"; // Trap
+        return "#00EEEE"; // Filler
+    }
+
+    inline auto banner_literal(std::string value) -> std::string
+    {
+        // Prevent player and item names from opening KH3 formatting tags.
+        for (auto& c : value)
+        {
+            if (c == '<') c = '[';
+            else if (c == '>') c = ']';
+        }
+        return value;
+    }
+
+    inline auto foreign_message(const Location& location, bool colored = false) -> std::string
     {
         if (!location.foreign || location.item.empty()) return {};
-        return "AP: Found " + (location.recipient.empty() ? "" : location.recipient + "'s ") +
-            location.item + (location.priority ? " (p)" : "");
+        const auto prefix = "AP: Found " + (location.recipient.empty() ? "" : location.recipient + "'s ");
+        if (!colored) return prefix + location.item;
+        return banner_literal(prefix) + "<color(" + item_color(location.classification) + ")>" +
+               banner_literal(location.item) + "<color>";
     }
     struct Observation
     {

@@ -119,6 +119,7 @@ namespace kh3ap
         std::wstring location_name{};
         std::wstring item_name{};
         double duration_seconds{6.0};
+        std::wstring information_text{}; // KH3 markup stays out of plain messages and logs.
     };
 
     struct RuntimeItemApplyPayload
