@@ -995,6 +995,32 @@ int main()
     until([] { std::lock_guard lock{test_mutex}; return published.at("item_delivery.json")["native_delivery_ready"] == false &&
         !published.at("runtime_save_receipts.json")["error"].get<std::string>().empty(); });
     reconciliation::stop();
+    // A duplicate late in a catalog must discard earlier rows from that update.
+    reconciliation::start(projection_root);
+    reconciliation::observe("runtime_receipt_catalog.json", encode(renamed_catalog));
+    reconciliation::file_open(L"synthetic/KHIII_slot0.bin", GENERIC_READ, 82, ticks);
+    until([] { const auto view = reconciliation::view(); return view->ready && view->expanded; });
+    const auto committed_view = reconciliation::view();
+    const auto read_catalog_journal = [&] {
+        std::ifstream stream(projection_root / reconciliation::journal_file);
+        return std::string(std::istreambuf_iterator<char>{stream}, {});
+    };
+    const auto committed_journal = read_catalog_journal();
+    assert(!committed_journal.empty());
+    auto duplicate_catalog = renamed_catalog;
+    duplicate_catalog["items"][0]["location_name"] = "Uncommitted location";
+    const auto duplicate_row = duplicate_catalog["items"][0];
+    duplicate_catalog["items"].push_back(duplicate_row);
+    reconciliation::observe("runtime_receipt_catalog.json", encode(duplicate_catalog));
+    until([] { return reconciliation::view()->error == "invalid_receipt_catalog"; });
+    reconciliation::stop();
+    assert(reconciliation::view()->expanded == committed_view->expanded);
+    assert(reconciliation::view()->active == committed_view->active);
+    assert(read_catalog_journal() == committed_journal);
+    {
+        std::lock_guard lock{test_mutex};
+        assert(published.at("runtime_item_descriptions.json")["items"]["0"]["location_name"] == "Updated location");
+    }
     // KH0.2 completion uses the same worker, durable check journal and receipt
     // scheduler. These synthetic callbacks never inspect or create game saves.
     const auto kh02_root = root / "kh02-checks";
@@ -1445,6 +1471,34 @@ int main()
         const auto autosaved = reconciliation::character_loadouts_for_load(reconciliation::epoch());
         assert(autosaved && autosaved->saved_character_loadouts && *autosaved->saved_character_loadouts == *first);
         assert(autosaved->sora_earned_experience == 4'000);
+
+        // An autosave freezes before its file opens. A second, manual write
+        // can finish first without changing the pending autosave's snapshot.
+        const auto epoch = reconciliation::epoch();
+        reconciliation::auto_save_begin(ticks);
+        reconciliation::record_sora_award(0, 500, true, epoch);
+        reconciliation::file_open(L"synthetic/KHIII_slot0.bin", GENERIC_WRITE, 950, ticks);
+        reconciliation::capture_character_loadouts(equipment);
+        reconciliation::file_open(L"synthetic/KHIII_slot0.bin", GENERIC_WRITE, 950, ticks);
+        reconciliation::file_open(L"synthetic/KHIII_slot94.bin", GENERIC_WRITE, 951, ticks);
+        reconciliation::file_closed(951, true);
+        reconciliation::file_closed(950, true);
+        reconciliation::file_closed(950, true);
+
+        // A failed open consumes the prepared autosave. An uncorrelated
+        // slot-zero write must not replace the previous durable checkpoint.
+        reconciliation::auto_save_begin(ticks);
+        reconciliation::file_open(L"synthetic/KHIII_slot0.bin", GENERIC_WRITE, 952, ticks, false);
+        reconciliation::file_open(L"synthetic/KHIII_slot0.bin", GENERIC_WRITE, 953, ticks);
+        reconciliation::file_closed(953, true);
+        reconciliation::file_open(L"synthetic/KHIII_slot0.bin", GENERIC_READ, 954, ticks);
+        const auto automatic = reconciliation::character_loadouts_for_load(reconciliation::epoch());
+        assert(automatic && automatic->sora_earned_experience == 4'000);
+        assert(!automatic->saved_character_loadouts);
+        reconciliation::file_open(L"synthetic/KHIII_slot94.bin", GENERIC_READ, 955, ticks);
+        const auto manual = reconciliation::character_loadouts_for_load(reconciliation::epoch());
+        assert(manual && manual->sora_earned_experience == 4'500);
+        assert(manual->saved_character_loadouts && *manual->saved_character_loadouts == *equipment);
     }
     reconciliation::stop();
     std::filesystem::remove_all(root);

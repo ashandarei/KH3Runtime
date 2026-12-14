@@ -106,7 +106,18 @@ add_library(${TARGET} SHARED
     kh3ap/bridge/rewards/trap_queue.cpp
     kh3ap/bridge/rewards/reconciliation/reconciliation.cpp
     kh3ap/bridge/rewards/reconciliation/delivery_planner.cpp
+    kh3ap/bridge/rewards/reconciliation/receipt_catalog.cpp
+    kh3ap/bridge/rewards/reconciliation/check_progress.cpp
+    kh3ap/bridge/rewards/reconciliation/publisher.cpp
+    kh3ap/bridge/rewards/reconciliation/save_slots.cpp
+    kh3ap/bridge/rewards/reconciliation/notifications.cpp
+    kh3ap/bridge/rewards/reconciliation/deathlink_fence.cpp
+    kh3ap/bridge/rewards/reconciliation/receipt_batch.cpp
+    kh3ap/bridge/rewards/reconciliation/worker.cpp
+    kh3ap/bridge/rewards/reconciliation/inventory.cpp
     kh3ap/bridge/rewards/reconciliation/journal.cpp
+    kh3ap/bridge/rewards/reconciliation/rollback.cpp
+    kh3ap/bridge/rewards/reconciliation/save_transactions.cpp
     kh3ap/bridge/rewards/reconciliation/report_hints.cpp
     kh3ap/bridge/rewards/reconciliation/protocol.cpp
     kh3ap/bridge/checks/lucky_marks.cpp
