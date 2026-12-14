@@ -5,7 +5,7 @@
 #include "kh3ap/features/treasure/music_chest/music_chest_pause.h"
 #include "kh3ap/features/treasure/chest_activation_profile.h"
 #include "kh3ap/app/config.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include "kh3ap/core/objects/asset_load_helpers.h"
 #include "kh3ap/core/conditional_profile_scope.h"
 #include "kh3ap/core/objects/uobject_weak.h"

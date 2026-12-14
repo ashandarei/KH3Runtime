@@ -1,6 +1,6 @@
 #include "kh3ap/core/platform/game_build.h"
 #include "kh3ap/hooks/inventory/inventory_snapshot.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include "kh3ap/core/objects/uobject_validity.h"
 #include "kh3ap/core/performance_build.h"
 #include "kh3ap/features/grants/grant_internal_call_depth.h"

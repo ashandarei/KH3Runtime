@@ -3,11 +3,11 @@
 #include <memory>
 #include <utility>
 #include "kh3ap/features/world/portals/gate_opener_policy.h"
-#include "kh3ap/bridge/rewards/reconciliation_projections.h"
-#include "kh3ap/bridge/rewards/reconciliation_protocol.h"
+#include "kh3ap/bridge/rewards/reconciliation/projections.h"
+#include "kh3ap/bridge/rewards/reconciliation/protocol.h"
 #include "kh3ap/bridge/transport/bridge_channels.h"
 #include <tuple>
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include "kh3ap/features/player/characters/character_unlocks.h"
 #include "kh3ap/features/player/combat/aqua_style_unlock.h"
 #include "kh3ap/features/player/combat/kairi_style_unlock.h"
@@ -22,7 +22,9 @@
 #include "kh3ap/bridge/rewards/receipts.h"
 #include "kh3ap/bridge/transport/pipe_transport.h"
 #include "kh3ap/bridge/transport/bounded_read.h"
-#include "kh3ap/bridge/rewards/trap_queue.h"
+#include "kh3ap/bridge/rewards/reconciliation/delivery_planner.h"
+#include "kh3ap/bridge/rewards/reconciliation/report_hints.h"
+#include "kh3ap/bridge/rewards/reconciliation/journal.h"
 #include "kh3ap/bridge/checks/check_policy.h"
 #include "kh3ap/bridge/catalog/chest_manifest.h"
 #include "kh3ap/features/grants/delivery/runtime_loot_policy.h"
@@ -49,11 +51,6 @@ namespace kh3ap::reconciliation
     namespace
     {
         constexpr auto vbonus_observation_capacity = 32;
-        constexpr std::wstring_view report_item_prefix = L"REPORT_ITEM";
-        constexpr auto report_number_digits = 2;
-        constexpr auto report_item_token_chars = report_item_prefix.size() + report_number_digits;
-        constexpr auto report_tens_index = report_item_prefix.size();
-        constexpr auto report_units_index = report_tens_index + 1;
         constexpr auto item_progression_mask = 1;
         constexpr auto item_skip_balancing_mask = 8;
         constexpr auto item_priority_mask = item_progression_mask | item_skip_balancing_mask;
@@ -62,8 +59,6 @@ namespace kh3ap::reconciliation
         constexpr std::wstring_view save_slot_file_prefix = L"khiii_slot";
         constexpr std::wstring_view save_slot_file_suffix = L".bin";
 
-        constexpr auto secret_report_count = 13;
-        constexpr auto maximum_reconciliation_journal_bytes = 16 * 1024 * 1024;
 
         constexpr auto reconciliation_job_capacity = 16384;
         constexpr auto max_regrant_observations = 16384;
@@ -165,7 +160,7 @@ namespace kh3ap::reconciliation
 
         class State
         {
-            std::string seed, error, hint_error;
+            std::string seed, error;
             int64_t ap_slot{};
             bool initialized{}, loaded{}, dead{};
             int64_t generation{}, processed_epoch{1};
@@ -180,7 +175,7 @@ namespace kh3ap::reconciliation
             std::map<int64_t, item_delivery::ReceiptTemplate> delivery_catalog;
             native_catalog::Seed seed_catalog;
             std::shared_ptr<const item_delivery::ExpandedCatalog> expanded;
-            std::set<int64_t> forced, submitted_traps;
+            std::set<int64_t> forced;
             std::set<std::string> repairs;
             runtime_loot::Policy loot_policy;
             checks::Policy check_policy;
@@ -207,14 +202,12 @@ namespace kh3ap::reconciliation
             bool chest_manifest_dirty{true};
             std::map<std::string, runtime_loot::Location> locations;
             std::map<std::pair<std::string, std::string>, std::string> progress_keys;
-            std::map<std::string, int64_t> repair_generation;
+            DeliveryPlanner delivery;
             std::map<std::string, Job> reobserved;
             std::map<std::string, int64_t> already_notified;
             std::deque<RuntimeApMessageRequest> messages;
             uint64_t notification_sequence{};
             bool catalog_loaded{};
-            uint64_t delivery_revision{};
-            std::string delivery_signature;
             std::map<uint64_t, Save> saves;
             Receipts active, disk_checkpoint, retry_checkpoint;
             bool retry_valid{};
@@ -245,7 +238,7 @@ namespace kh3ap::reconciliation
             uint64_t receipt_catalog_revision{};
             uint64_t description_revision{};
             runtime_status::Snapshot runtime_status;
-            std::set<int64_t> hint_reports;
+            ReportHints hints;
             gate_opener::State gates;
             auto gate_receipts() const -> std::set<int64_t>
             {
@@ -259,8 +252,6 @@ namespace kh3ap::reconciliation
                 }
                 return result;
             }
-            std::map<int64_t, int64_t> report_receipts;
-            Json hint_targets = Json::object_t{};
             std::deque<Job> before_catalog;
 
             auto bound(const Json& j) const -> bool
@@ -394,7 +385,7 @@ namespace kh3ap::reconciliation
                     forced_indices.emplace_back(index);
                 }
                 Json::array_t reports;
-                for (const auto report : hint_reports)
+                for (const auto report : hints.numbers())
                 {
                     reports.emplace_back(report);
                 }
@@ -555,8 +546,7 @@ namespace kh3ap::reconciliation
                 {
                     if (reopened)
                     {
-                        ++repair_generation[key];
-                        delivery_signature.clear();
+                        delivery.reopen(key);
                         update_pending();
                         commit();
                         notify(key, "regrant_queued",
@@ -680,29 +670,7 @@ namespace kh3ap::reconciliation
                 {
                     ++accounting_revision;
                 }
-                const auto data = encode(journal());
-                if (data.size() > maximum_reconciliation_journal_bytes)
-                {
-                    throw std::runtime_error("journal_size_limit");
-                }
-                const auto target = root / journal_file;
-                const auto temporary = std::filesystem::path(target.wstring() + L".tmp");
-                HANDLE f = CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
-                                       FILE_ATTRIBUTE_NORMAL | FILE_FLAG_WRITE_THROUGH, nullptr);
-                if (f == INVALID_HANDLE_VALUE)
-                {
-                    throw std::runtime_error("journal_open_failed");
-                }
-                DWORD written{};
-                const bool ok =
-                    WriteFile(f, data.data(), static_cast<DWORD>(data.size()), &written, nullptr) &&
-                    written == data.size() && FlushFileBuffers(f);
-                CloseHandle(f);
-                if (!ok || !MoveFileExW(temporary.c_str(), target.c_str(),
-                                        MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-                {
-                    throw std::runtime_error("journal_commit_failed");
-                }
+                write_journal(root, journal());
                 committed_accounting = accounting;
             }
             auto publish_receipt_projections(const Json& summary, const Json& repairs_json,
@@ -783,35 +751,8 @@ namespace kh3ap::reconciliation
                     }
                 }
             }
-            auto publish() -> void
+            auto build_view() const -> std::shared_ptr<View>
             {
-                publish_chests();
-                if (error.empty() && loaded)
-                {
-                    auto next_reports = hint_reports;
-                    for (const auto& [index, report] : report_receipts)
-                    {
-                        if (active.contains(index))
-                        {
-                            next_reports.insert(report);
-                        }
-                    }
-                    if (next_reports != hint_reports)
-                    {
-                        const auto previous = hint_reports;
-                        hint_reports = std::move(next_reports);
-                        try
-                        {
-                            commit();
-                        }
-                        catch (...)
-                        {
-                            hint_reports = previous;
-                            throw;
-                        }
-                    }
-                }
-                update_window();
                 auto next = std::make_shared<View>();
                 next->ready = initialized && loaded && !dead && error.empty() &&
                               processed_epoch == current_epoch.load();
@@ -849,78 +790,16 @@ namespace kh3ap::reconciliation
                 }
                 next->deathlink_request = text(field(deathlink, "request_id"));
                 next->expanded = expanded;
+                return next;
+            }
+
+            auto publish_delivery_state(const View& next, const DeliveryPlan& plan) -> void
+            {
                 Json::array_t delivery_indices;
-                auto batch = std::make_shared<RuntimeItemGrantBatchRequest>();
-                batch->request_schema = L"kh3ap.item_delivery.v1";
-                batch->process_id = GetCurrentProcessId();
-                batch->delivery_epoch = next->epoch;
-                batch->seed_name = utf8_to_wstring(seed);
-                batch->slot = ap_slot;
-                batch->action_kind = L"runtime_item_grant_batch";
-                batch->reapply_context_key = L"native_delivery:" +
-                                             std::to_wstring(batch->process_id) + L":" +
-                                             std::to_wstring(next->epoch);
-                auto traps = std::make_shared<RuntimeItemGrantBatchRequest>(*batch);
-                traps->action_kind = L"deferred_bad_status_trap";
-                std::string signature = std::to_string(next->epoch) + ":";
-                // Presentation includes pending receipts while dead/blocked too;
-                // preserve that broader gate and share the ready-case schedule.
-                auto plan =
-                    catalog_loaded && loaded && expanded
-                        ? item_delivery::schedule_catalog(delivery_catalog, *expanded, active,
-                                                          forced, repairs, retry_preserved, next->game_over_rewards)
-                        : item_delivery::ScheduledDelivery{};
-                if (catalog_loaded && (next->ready || next->game_over_rewards))
+                if (catalog_loaded && (next.ready || next.game_over_rewards))
                 {
-                    for (auto index : plan.pending)
-                    {
-                        delivery_indices.emplace_back(index);
-                    }
-                    for (auto& grant : plan.grants)
-                    {
-                        const auto& item = delivery_catalog.at(grant.index);
-                        signature += std::to_string(grant.index) + ",";
-                        grant.restore_staged_magic = next->game_over_rewards && inventory_restored &&
-                            inventory_magic.contains(grant.index) && item_delivery::is_magic_reward(grant);
-                        grant.action_kind = next->game_over_rewards ? L"game_over_reward" : batch->action_kind;
-                        grant.reapply_context_key = batch->reapply_context_key;
-                        if (repairs.contains(item.bridge_key))
-                        {
-                            grant.reapply_context_key +=
-                                L":repair:" + std::to_wstring(repair_generation[item.bridge_key]);
-                        }
-                        grant.show_info = !next->game_over_rewards && (!item.local || item.level_up ||
-                                          item.bridge_required || forced.contains(grant.index));
-                        batch->grants.push_back(std::move(grant));
-                    }
-                    for (const auto& trap : plan.traps)
-                    {
-                        if (!submitted_traps.contains(trap.index))
-                        {
-                            traps->grants.push_back(trap);
-                        }
-                    }
+                    delivery_indices.assign(plan.pending.begin(), plan.pending.end());
                 }
-                // Only pending indices are needed by the presentation pass.
-                plan.grants.clear();
-                plan.traps.clear();
-                if (signature != delivery_signature)
-                {
-                    delivery_signature = signature;
-                    ++delivery_revision;
-                }
-                next->delivery_revision = delivery_revision;
-                batch->request_id = L"native-delivery-" + std::to_wstring(GetCurrentProcessId()) +
-                                    L"-" + std::to_wstring(delivery_revision);
-                for (auto& grant : batch->grants)
-                {
-                    grant.request_id = batch->request_id;
-                }
-                if (!batch->grants.empty())
-                {
-                    next->delivery = batch;
-                }
-                publish_view(next);
                 Json::array_t indices, pending_repairs;
                 for (auto index : pending)
                 {
@@ -963,15 +842,15 @@ namespace kh3ap::reconciliation
                            {"process_id", GetCurrentProcessId()},
                            {"seed_name", seed},
                            {"slot", ap_slot},
-                           {"deathlink_request_id", next->deathlink_request},
-                           {"ready", next->ready},
+                           {"deathlink_request_id", next.deathlink_request},
+                           {"ready", next.ready},
                            {"initialized", initialized},
                            {"reason", error.empty() ? !initialized ? "awaiting_receipt_catalog"
                                                       : !loaded    ? "awaiting_load"
                                                       : dead       ? "game_over"
                                                                    : "ready"
                                                     : error},
-                           {"delivery_epoch", next->epoch},
+                           {"delivery_epoch", next.epoch},
                            {"generation", generation},
                            {"active_receipts", receipt_json(active)},
                            {"description_revision", description_revision},
@@ -991,32 +870,8 @@ namespace kh3ap::reconciliation
                                             state["pending_regrant_bridge_keys"], plan.pending);
                 pipe::write(root / channels::runtime_reconciliation_state, encode(state));
                 publish_runtime_status();
-                Json::object_t reports;
-                Json::array_t missing;
-                if (error.empty() && hint_error.empty())
-                {
-                    for (const auto report : hint_reports)
-                    {
-                        const auto key = std::to_string(report);
-                        if (hint_targets.contains(key))
-                        {
-                            reports.emplace(key, hint_targets[key]);
-                        }
-                        else
-                        {
-                            missing.emplace_back(report);
-                        }
-                    }
-                }
                 pipe::write(root / channels::runtime_secret_report_hints,
-                            encode(Json{{"schema", "kh3ap.secret_report_hints.v1"},
-                                        {"owner", "dll"},
-                                        {"process_id", GetCurrentProcessId()},
-                                        {"seed_name", seed},
-                                        {"slot", ap_slot},
-                                        {"reports", std::move(reports)},
-                                        {"missing_report_numbers", std::move(missing)},
-                                        {"error", error.empty() ? hint_error : error}}));
+                            encode(hints.payload(seed, ap_slot, error)));
                 if (catalog_loaded)
                 {
                     pipe::write(root / channels::runtime_item_descriptions, description_payload);
@@ -1036,7 +891,11 @@ namespace kh3ap::reconciliation
                                         {"reason", error},
                                         {"checked_locations", std::move(checked)},
                                         {"goal_complete", check_policy.goal},
-                                        {"delivery_epoch", next->epoch}}));
+                                        {"delivery_epoch", next.epoch}}));
+            }
+
+            auto publish_save_state() -> void
+            {
                 if (!current.is_null())
                 {
                     current["error"] = error;
@@ -1070,23 +929,28 @@ namespace kh3ap::reconciliation
                         }
                         return ledger;
                     });
+            }
+
+            auto publish() -> void
+            {
+                publish_chests();
+                if (error.empty() && loaded)
+                {
+                    hints.reveal(active, [this] { commit(); });
+                }
+                update_window();
+                auto next = build_view();
+                const auto plan = delivery.prepare(*next, {delivery_catalog, forced, repairs,
+                                                          retry_preserved, inventory_magic,
+                                                          catalog_loaded, loaded});
+                publish_view(next);
+                publish_delivery_state(*next, plan);
+                publish_save_state();
                 if (initialized)
                 {
                     pipe::notify_grants();
                 }
-                if (!traps->grants.empty())
-                {
-                    traps->request_id = L"native-delivery-traps-" +
-                                        std::to_wstring(GetCurrentProcessId()) + L"-" +
-                                        std::to_wstring(++delivery_revision);
-                    for (auto& grant : traps->grants)
-                    {
-                        grant.request_id = traps->request_id;
-                        grant.action_kind = traps->action_kind;
-                        submitted_traps.insert(grant.index);
-                    }
-                    native_traps::submit(traps);
-                }
+                delivery.submit_traps(plan.traps);
             }
             auto metadata(const Json& input) -> void
             {
@@ -1199,7 +1063,7 @@ namespace kh3ap::reconciliation
                     }
                     // Template updates must refresh the typed queue even if membership stayed the
                     // same.
-                    delivery_signature.clear();
+                    delivery.invalidate();
                 }
                 catch (...)
                 {
@@ -1217,7 +1081,6 @@ namespace kh3ap::reconciliation
                     }
                     throw;
                 }
-                report_receipts.clear();
                 uint32_t character_mask{};
                 bool spellweaver_received = false;
                 bool seven_wishes_received = false;
@@ -1237,23 +1100,7 @@ namespace kh3ap::reconciliation
                 aqua_style_unlock::publish(spellweaver_received);
                 kairi_style_unlock::publish(seven_wishes_received);
                 ++receipt_catalog_revision;
-                for (const auto& [index, item] : delivery_catalog)
-                {
-                    const auto& token = item.primary.grant.runtime_token;
-                    if (!item.supported || token.size() != report_item_token_chars ||
-                        !token.starts_with(report_item_prefix) || token[report_tens_index] < L'0' ||
-                        token[report_tens_index] > L'9' || token[report_units_index] < L'0' ||
-                        token[report_units_index] > L'9')
-                    {
-                        continue;
-                    }
-                    const auto report = (token[report_tens_index] - L'0') * 10 +
-                                        token[report_units_index] - L'0' - 1;
-                    if (report >= 1 && report <= secret_report_count)
-                    {
-                        report_receipts.emplace(index, report);
-                    }
-                }
+                hints.index_catalog(delivery_catalog);
                 auto waiting = std::move(reobserved);
                 reobserved.clear();
                 for (const auto& [key, observation] : waiting)
@@ -1273,53 +1120,7 @@ namespace kh3ap::reconciliation
                 }
             }
 
-        public:
-            auto configure_hints(const Json& metadata) -> void
-            {
-                if (text(field(metadata, "seed_name")) != seed ||
-                    number(field(metadata, "slot")) != ap_slot)
-                {
-                    throw std::runtime_error("secret_report_metadata_identity_mismatch");
-                }
-                Json::object_t targets;
-                const auto& reports = field(metadata, "reports");
-                if (!reports.is_object())
-                {
-                    throw std::runtime_error("invalid_secret_report_targets");
-                }
-                for (const auto& [key, rows] : reports.get_ref<const Json::object_t&>())
-                {
-                    if (key != "1" && key != "2" && key != "3" && key != "4" && key != "5" &&
-                        key != "6" && key != "7" && key != "8" && key != "9" && key != "10" &&
-                        key != "11" && key != "12" && key != "13")
-                    {
-                        throw std::runtime_error("invalid_secret_report_number");
-                    }
-                    if (!rows.is_array())
-                    {
-                        throw std::runtime_error("invalid_secret_report_targets");
-                    }
-                    std::set<std::pair<int64_t, int64_t>> unique;
-                    for (const auto& row : array(rows))
-                    {
-                        const auto player = number(field(row, "player"));
-                        const auto location = number(field(row, "location"));
-                        if (player <= 0 || location <= 0)
-                        {
-                            throw std::runtime_error("invalid_secret_report_target");
-                        }
-                        unique.emplace(player, location);
-                    }
-                    Json::array_t checked;
-                    for (const auto& [player, location] : unique)
-                    {
-                        checked.emplace_back(Json{{"player", player}, {"location", location}});
-                    }
-                    targets.emplace(key, Json(std::move(checked)));
-                }
-                hint_targets = Json(std::move(targets));
-            }
-            auto recover() -> void
+            auto configure_seed() -> void
             {
                 const auto document = json::read_seed_document(root / "slot_data.json");
                 const auto& value = document->value;
@@ -1343,16 +1144,7 @@ namespace kh3ap::reconciliation
                     }
                     chest_catalog.accept_clears(decode(*data));
                 }
-                // Optional hints must never prevent checks, receipts or save recovery.
-                try
-                {
-                    configure_hints(*json::read_seed_json(root / "runtime_seed_hints.json"));
-                }
-                catch (const std::exception& e)
-                {
-                    hint_error = e.what();
-                    hint_targets = Json::object_t{};
-                }
+                hints.load(root, seed, ap_slot);
                 seed_catalog.configure(value);
                 ingredient_mode = number(field(value, "ingredients"),
                                          number(field(value, "ingredient_checks"), 0));
@@ -1360,6 +1152,11 @@ namespace kh3ap::reconciliation
                 adversary_checks = number(field(value, "adversary_checks"), 0) == 1;
                 classic_mode = number(field(value, "classic_kingdom_checks"), 0);
                 coliseum_mode = number(field(value, "olympus_coliseum_pool"), 0);
+                configure_checks(value);
+            }
+
+            auto configure_checks(const Json& value) -> void
+            {
                 const auto& bridge = field(value, "bridge");
                 if (bridge.contains("locations"))
                 {
@@ -1449,6 +1246,10 @@ namespace kh3ap::reconciliation
                         }
                     }
                 }
+            }
+
+            auto recover_progress() -> void
+            {
                 for (const auto& [file, type] :
                      std::map<std::string, std::string>{{"event_progress.json", "event"},
                                                         {"vbonus_progress.json", "vbonus"},
@@ -1467,38 +1268,10 @@ namespace kh3ap::reconciliation
                         progress(decode(*data), type, false);
                     }
                 }
-                std::error_code ec;
-                if (!std::filesystem::exists(root / journal_file, ec))
-                {
-                    if (ec)
-                    {
-                        throw std::runtime_error("journal_path_unreadable");
-                    }
-                    publish();
-                    return;
-                }
-                if (std::filesystem::file_size(root / journal_file) >
-                    maximum_reconciliation_journal_bytes)
-                {
-                    throw std::runtime_error("journal_size_limit");
-                }
-                std::ifstream file(root / journal_file, std::ios::binary);
-                if (!file)
-                {
-                    throw std::runtime_error("journal_read_failed");
-                }
-                const auto data = read_stream_bounded(file, maximum_reconciliation_journal_bytes);
-                if (!data)
-                {
-                    throw std::runtime_error("journal_read_failed");
-                }
-                const auto j = decode(*data);
-                if (text(field(j, "schema")) != "kh3ap.native_reconciliation.v4" ||
-                    !flag(field(j, "complete")) || text(field(j, "seed_name")) != seed ||
-                    number(field(j, "slot")) != ap_slot)
-                {
-                    throw std::runtime_error("journal_identity_mismatch");
-                }
+            }
+
+            auto restore_accounting(const Json& j) -> void
+            {
                 accounting.restore(field(j, "receipt_accounting"));
                 if (j.contains("gate_openers"))
                 {
@@ -1518,6 +1291,10 @@ namespace kh3ap::reconciliation
                 }
                 ++accounting_revision;
                 committed_accounting = accounting;
+            }
+
+            auto restore_slots(const Json& j) -> void
+            {
                 for (const auto& row : array(field(j, "slots")))
                 {
                     const auto slot = number(field(row, "save_slot"));
@@ -1544,6 +1321,10 @@ namespace kh3ap::reconciliation
                         kh02_invalid_slots[slot] = e.what();
                     }
                 }
+            }
+
+            auto restore_catalog(const Json& j) -> void
+            {
                 for (const auto& row : array(field(j, "catalog")))
                 {
                     const auto index = number(field(row, "index"));
@@ -1560,6 +1341,10 @@ namespace kh3ap::reconciliation
                 {
                     repairs.insert(text(key));
                 }
+            }
+
+            auto restore_checks(const Json& j) -> void
+            {
                 for (const auto& key : array(field(j, "observed_checks")))
                 {
                     check_policy.observed.insert(text(key));
@@ -1578,19 +1363,10 @@ namespace kh3ap::reconciliation
                 {
                     forced.insert(number(i));
                 }
-                if (!field(j, "hint_report_numbers").is_array())
-                {
-                    throw std::runtime_error("journal_hint_reports_missing");
-                }
-                for (const auto& i : array(j["hint_report_numbers"]))
-                {
-                    const auto report = number(i);
-                    if (report < 1 || report > secret_report_count)
-                    {
-                        throw std::runtime_error("invalid_journal_hint_report");
-                    }
-                    hint_reports.insert(report);
-                }
+            }
+
+            auto restore_deathlink(const Json& j) -> void
+            {
                 const auto frozen = field(j, "deathlink");
                 if (!frozen.is_null())
                 {
@@ -1609,7 +1385,23 @@ namespace kh3ap::reconciliation
                         deathlink = frozen;
                     }
                 }
-                initialized = true;
+            }
+
+        public:
+            auto recover() -> void
+            {
+                configure_seed();
+                recover_progress();
+                if (const auto saved = read_journal(root, seed, ap_slot))
+                {
+                    restore_accounting(*saved);
+                    restore_slots(*saved);
+                    restore_catalog(*saved);
+                    restore_checks(*saved);
+                    hints.restore(*saved);
+                    restore_deathlink(*saved);
+                    initialized = true;
+                }
                 publish();
             }
             auto fail(std::string reason) -> void
@@ -2205,7 +1997,7 @@ namespace kh3ap::reconciliation
                 for (const auto& i : array(field(ack, "indices")))
                 {
                     const auto index = number(i);
-                    if (!submitted_traps.contains(index))
+                    if (!delivery.submitted(index))
                     {
                         throw std::runtime_error("trap_ack_receipt_mismatch");
                     }

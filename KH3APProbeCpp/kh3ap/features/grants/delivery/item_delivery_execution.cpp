@@ -1,7 +1,7 @@
 #include "kh3ap/app/config.h"
 #include "kh3ap/features/player/characters/character_swap.h"
 #include "kh3ap/bridge/transport/bridge_channels.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include "kh3ap/bridge/session/deathlink.h"
 #include "kh3ap/features/world/space/space_service.h"
 #include "kh3ap/features/grants/delivery/item_delivery_internal.h"

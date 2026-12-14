@@ -2,7 +2,7 @@
 #include "ultima_weapon_shard_policy.h"
 #include "kh3ap/features/grants/trap_catalog.h"
 #include "kh3ap/features/grants/game_over_policy.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include "kh3ap/features/player/characters/alternate_abilities.h"
 #include "kh3ap/features/player/characters/character_swap.h"
 #include "kh3ap/features/player/characters/character_unlocks.h"

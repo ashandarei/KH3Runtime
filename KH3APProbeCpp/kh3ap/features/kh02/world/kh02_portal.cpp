@@ -20,7 +20,7 @@
 #include <Unreal/UClass.hpp>
 #include <Unreal/UFunction.hpp>
 #include <Unreal/FFrame.hpp>
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include <Unreal/FWeakObjectPtr.hpp>
 #include <Unreal/World.hpp>
 #include <Unreal/Property/FBoolProperty.hpp>

@@ -2,7 +2,7 @@
 #include "kh3ap/features/kh02/ui/kh02_hud_reflection.h"
 #include "kh02_hud_treasure_policy.h"
 #include "kh3ap/features/kh02/challenges/kh02_challenge_policy.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include <Unreal/NameTypes.hpp>
 
 namespace

@@ -8,7 +8,7 @@
 #include "kh3ap/features/treasure/music_chest/music_chest_pause.h"
 #include "kh3ap/bridge/transport/bridge_channels.h"
 #include "kh3ap/bridge/transport/bridge_io_helpers.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include "kh3ap/bridge/utilities.h"
 #include "kh3ap/core/objects/uobject_validity.h"
 #include "kh3ap/core/reflection/reflection_core.h"

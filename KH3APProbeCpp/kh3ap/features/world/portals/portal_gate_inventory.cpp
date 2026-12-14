@@ -4,7 +4,7 @@
 #include "kh3ap/features/world/portals/portal_reflection.h"
 #include "kh3ap/features/world/portals/portal_gate_inventory.h"
 #include "kh3ap/features/world/space/space_access.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include <DynamicOutput/DynamicOutput.hpp>
 #include <limits>
 

@@ -33,7 +33,7 @@
 #include "kh3ap/features/kh02/progress/kh02_progress_policy.h"
 #include "kh3ap/core/objects/asset_load_helpers.h"
 #include "kh3ap/core/objects/actor_discovery.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include "kh3ap/bridge/utilities.h"
 #include <Unreal/UObject.hpp>
 #include <Unreal/UClass.hpp>

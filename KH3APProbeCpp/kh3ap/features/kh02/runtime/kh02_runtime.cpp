@@ -15,7 +15,7 @@
 #include "kh3ap/core/reflection/reflected_function_call.h"
 #include <Unreal/UClass.hpp>
 #include "kh3ap/features/kh02/progress/kh02_progress_policy.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #endif
 #include <Unreal/UObject.hpp>
 #include <nlohmann/json.hpp>

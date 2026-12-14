@@ -10,7 +10,7 @@
 #include "kh3ap/features/player/context/current_player.h"
 #include "kh3ap/core/objects/asset_load_helpers.h"
 #include "kh3ap/bridge/transport/pipe_transport.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include <DynamicOutput/DynamicOutput.hpp>
 #include <Unreal/AActor.hpp>
 #include <Unreal/World.hpp>

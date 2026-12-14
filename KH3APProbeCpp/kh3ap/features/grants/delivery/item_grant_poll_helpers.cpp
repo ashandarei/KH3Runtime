@@ -16,7 +16,7 @@
 #include "kh3ap/bridge/serialization/json_fields.h"
 #include "kh3ap/bridge/serialization/request_parser.h"
 #include "kh3ap/bridge/transport/pipe_transport.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 
 #include "kh3ap/features/kh02/story/kh02_story.h"
 #include "kh3ap/features/grants/grant_tokens.h"

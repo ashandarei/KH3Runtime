@@ -2,7 +2,7 @@
 #include <polyhook2/Detour/x64Detour.hpp>
 #include "kh3ap/features/journal/adversary_service.h"
 #include "kh3ap/features/journal/adversary_journal_catalog.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include "kh3ap/bridge/transport/bridge_channels.h"
 #include "kh3ap/bridge/utilities.h"
 #include "kh3ap/bridge/transport/bridge_io_helpers.h"

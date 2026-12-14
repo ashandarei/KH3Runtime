@@ -665,8 +665,11 @@ if(WIN32)
         target_sources(${name}_test PRIVATE "${_bridge}/serialization/json.cpp")
     endforeach()
     target_sources(delivery_worker_test PRIVATE ${_json_sources}
-        "${_bridge}/catalog/catalog.cpp" "${_bridge}/rewards/reconciliation.cpp"
-        "${_bridge}/rewards/reconciliation_protocol.cpp" "${_bridge}/serialization/request_parser.cpp")
+        "${_bridge}/catalog/catalog.cpp" "${_bridge}/rewards/reconciliation/reconciliation.cpp"
+        "${_bridge}/rewards/reconciliation/delivery_planner.cpp"
+        "${_bridge}/rewards/reconciliation/journal.cpp"
+        "${_bridge}/rewards/reconciliation/report_hints.cpp"
+        "${_bridge}/rewards/reconciliation/protocol.cpp" "${_bridge}/serialization/request_parser.cpp")
     target_include_directories(level_lock_test PRIVATE hook_stubs)
     target_sources(level_lock_test PRIVATE "${KH3AP_ROOT}/features/enemies/level_lock_service.cpp")
     target_sources(space_access_test PRIVATE ${_json_sources}
@@ -675,8 +678,11 @@ if(WIN32)
     # External clients can exercise real IPC without linking UE4SS or launching KH3.
     add_executable(pipe_transport_host pipe_transport_host.cpp ${_json_sources}
         "${_bridge}/catalog/catalog.cpp" "${_bridge}/transport/pipe_transport.cpp"
-        "${_bridge}/rewards/trap_queue.cpp" "${_bridge}/rewards/reconciliation.cpp"
-        "${_bridge}/rewards/reconciliation_protocol.cpp" "${_bridge}/checks/lucky_marks.cpp"
+        "${_bridge}/rewards/trap_queue.cpp" "${_bridge}/rewards/reconciliation/reconciliation.cpp"
+        "${_bridge}/rewards/reconciliation/delivery_planner.cpp"
+        "${_bridge}/rewards/reconciliation/journal.cpp"
+        "${_bridge}/rewards/reconciliation/report_hints.cpp"
+        "${_bridge}/rewards/reconciliation/protocol.cpp" "${_bridge}/checks/lucky_marks.cpp"
         "${_bridge}/checks/level_checks.cpp" "${_bridge}/session/deathlink.cpp"
         "${_bridge}/transport/local_socket.cpp" "${_bridge}/serialization/request_parser.cpp")
     target_include_directories(pipe_transport_host PRIVATE "${KH3AP_PROBE_ROOT}")

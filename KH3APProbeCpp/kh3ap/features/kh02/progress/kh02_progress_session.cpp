@@ -5,7 +5,7 @@
 #include "kh3ap/features/kh02/challenges/kh02_challenge_tracker.h"
 #include "kh3ap/features/kh02/challenges/kh02_challenge_reconciliation.h"
 #include "kh3ap/features/kh02/progress/kh02_story_checkpoints.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include <algorithm>
 #include <stdexcept>
 #include <utility>

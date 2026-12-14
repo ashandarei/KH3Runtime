@@ -3,7 +3,7 @@
 #include "kh3ap/app/config.h"
 #include "kh3ap/bridge/transport/bridge_channels.h"
 #include "kh3ap/app/bridge_dispatch_internal.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 
 #include "kh3ap/bridge/transport/pipe_transport.h"
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS

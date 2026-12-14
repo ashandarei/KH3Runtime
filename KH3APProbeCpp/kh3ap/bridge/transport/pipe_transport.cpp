@@ -10,7 +10,7 @@
 #include "kh3ap/bridge/transport/local_socket.h"
 #include "kh3ap/bridge/serialization/request_parser.h"
 #include "kh3ap/bridge/rewards/trap_queue.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include "kh3ap/bridge/checks/lucky_marks.h"
 #include "kh3ap/bridge/checks/level_checks.h"
 #include "kh3ap/bridge/session/deathlink.h"

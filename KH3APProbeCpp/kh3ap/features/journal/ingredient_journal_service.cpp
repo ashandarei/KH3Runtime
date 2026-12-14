@@ -23,7 +23,7 @@
 #include "kh3ap/core/objects/uobject_validity.h"
 #include "kh3ap/core/objects/uobject_weak.h"
 #include "kh3ap/core/events/event_work.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include "kh3ap/core/conditional_profile_scope.h"
 #include "kh3ap/core/platform/game_build.h"
 #include "kh3ap/bridge/utilities.h"
