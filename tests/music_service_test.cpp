@@ -976,17 +976,36 @@ static void test_level_objects_and_live_context()
     assert(fake_runtime::settings.assets[L"m_BGMField"]==original);
 }
 
+static void test_shuffle_song_titles()
+{
+    for (const auto& world : bgm_shuffle_worlds())
+    {
+        for (const auto track : world.fields) assert(!catalog_song_title(track).empty());
+        for (const auto track : world.battles) assert(!catalog_song_title(track).empty());
+    }
+    for (const auto& group : bgm_shuffle_groups())
+    {
+        for (const auto track : group.tracks) assert(!catalog_song_title(track).empty());
+    }
+    assert(native_song_title(L"BGM_he_field_2") == L"Mount Olympus");
+    assert(native_song_title(L"BGM_gumi_field_3") == L"The Star Fortress");
+    assert(native_song_title(L"BGM_battle_rg22") == L"Vector to the Heavens -Xion-");
+    assert(native_song_title(L"BGM_kg872_Battle") == L"Hearts as One");
+    assert(native_song_title(L"BGM_kg_BattleAreaD1") == L"Hearts as One");
+    assert(native_song_title(L"BGM_XIII_bat_boss_3") == native_song_title(L"BGM_hless_bat_boss_2"));
+}
+
 static void test_now_playing_tracks_audible_music()
 {
     Fixture f;
     auto& s=*f.service;
     f.boss.state=sead_bgm::slot_state_stop;
     assert(s.tick()); // Vanilla also publishes its actual track.
-    assert(s.now_playing==L"Mount Olympus");
+    assert(s.now_playing==L"Olympus Coliseum -The Shining Summit-");
     // Idle frames preserve the title with no new slot mapping read.
     fake_runtime::slot_mapping_reads=0;
     assert(!s.tick());
-    assert(s.now_playing==L"Mount Olympus" && fake_runtime::slot_mapping_reads==0);
+    assert(s.now_playing==L"Olympus Coliseum -The Shining Summit-" && fake_runtime::slot_mapping_reads==0);
 
     f.field.track=L"/Game/Sound/BGM/BGM_ra_field_2.BGM_ra_field_2";
     s.update_now_playing();
@@ -1018,6 +1037,7 @@ static void test_now_playing_tracks_audible_music()
 
 int main()
 {
+    test_shuffle_song_titles();
     test_now_playing_tracks_audible_music();
     test_garden_cold_entry_and_mode_changes();
     test_garden_vanilla_start_and_custom_failure();
