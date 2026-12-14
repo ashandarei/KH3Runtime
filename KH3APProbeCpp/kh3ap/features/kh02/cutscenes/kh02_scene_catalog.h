@@ -5,6 +5,11 @@
 
 namespace kh3ap
 {
+    inline constexpr auto kh02_opening_movie_skip(std::wstring_view event) -> bool
+    {
+        return event == L"/Game/Zutscene/Localization/en/dw/cutscene_dw02_dw010.cutscene_dw02_dw010_C:OnEventSkip";
+    }
+
     inline auto kh02_scene_package_actor(std::wstring_view path, std::wstring_view package) -> bool
     {
         return path.starts_with(package) && path.size() > package.size() && path[package.size()] == L'.';

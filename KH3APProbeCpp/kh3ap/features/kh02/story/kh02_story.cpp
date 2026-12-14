@@ -1398,7 +1398,7 @@ namespace kh3ap
     auto Kh02Story::defers_cutscene_skip(UObject* script, UObject* world) -> bool
     {
         auto* self = Impl::compat_instance;
-        return self && world == kh02_current_story_world() && self->movie_bridge.defers_cutscene_skip(script, world);
+        return self && world == kh02_current_story_world() && self->movie_bridge.preparing_for_scene(script, world);
     }
 
     void Kh02Story::refresh_sora_experience(UObject* pawn)

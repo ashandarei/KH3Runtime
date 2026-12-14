@@ -19,6 +19,12 @@ int main()
     {
         assert(kh02_islands_entry_checkpoint(checkpoint) == checkpoint);
     }
+    constexpr auto dw010 = L"/Game/Zutscene/Localization/en/dw/cutscene_dw02_dw010.cutscene_dw02_dw010_C:";
+    assert(kh02_opening_movie_skip(std::wstring(dw010) + L"OnEventSkip"));
+    assert(!kh02_opening_movie_skip(std::wstring(dw010) + L"ExecuteUbergraph_cutscene_dw02_dw010"));
+    assert(!kh02_opening_movie_skip(
+        L"/Game/Zutscene/Localization/en/dw/cutscene_dw02_dw011.cutscene_dw02_dw011_C:OnEventSkip"));
+    assert(!kh02_opening_movie_skip(L""));
     const auto opening = kh02_scene_binding(L"/Game/Zutscene/Localization/en/dw/cutscene_dw02_dw011.dw011", L"dw011");
     assert(opening.accepted() && opening.opening && opening.scene && !opening.camera);
     assert(std::wstring_view(opening.group) == L"TresInterpGroup_22");

@@ -26,6 +26,12 @@ int main()
         state.reset_request();
         state.resume();
         assert(state.resume_requested);
+        // Manual Skip can cancel the opening before the decoder presents a frame.
+        state.stop();
+        assert(state.phase == Phase::stopped);
+        assert(!state.preparing() && !state.needs_tick() && !state.completed());
+        state.reset_request();
+        assert(!state.resume_requested);
     }
     state.phase = Phase::stream_playing;
     assert(!state.preparing());

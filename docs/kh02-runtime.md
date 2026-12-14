@@ -24,6 +24,23 @@ string dispatch wraps those operations only in diagnostics-enabled builds.
 Chapter music, movie playback and field presentation have separate owners;
 an optional audio failure cannot prevent the opening's gameplay handoff.
 
+### Castle Town opening
+
+The pause menu can accept Skip for DW010 while the movie is still loading.
+The menu fades out first, then DW010's `OnEventSkip` checks `IsVideoPlaying`
+before calling `StopVideo`. That check includes a pending movie only when
+the callback and the movie belong to the same DW010 script in the current
+world. This lets the original script cancel decoding and advance to DW011.
+Other callers see actual playback. Preloaded movies without an owner stay
+ineligible.
+
+To exercise the loading window, start a fresh process with auto-skip off,
+enter a fresh chapter through the Garden and select Skip as soon as each
+of the first two scenes allows it. Check that DW010 stops before frame zero,
+DW011 is visible, and checkpoint 102 returns to gameplay with field music.
+Repeat with the second Skip delayed until the movie is visible. A repeat
+visit alone can miss the loading window.
+
 ## Chapter state and source contracts
 
 Source levels, scripts, events, Matinees and actor bindings retain progression
