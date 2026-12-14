@@ -1,42 +1,40 @@
 # Thebes first-entry camera
 
-`he_03_camera_ms010` owns the six-second first-entry Matinee and its trailing
-`back_camera` rotation/zoom. The existing Save Point/Moogle Shop help bypasses
-only suppress the later panels; they do not prevent this camera from starting.
+The `he_03_camera_ms010` entrance sequence runs after
+the skyline movie (`he104`). Its `ms010s` Matinee director owns the layer 0
+fade from opacity 1 at time 0 to 0 at 2/3 second. The six-second shot also
+runs the camera handoff and signals completion to the level script.
 
-The object-creation observer patches the exact camera class before BeginPlay.
-Its `he_03_gameflow_Evt_ms010_start` event now enters the original ubergraph at
-987 (the `he_03_ms010s_REvt_ms010s_End` remote callback) instead of 1044 (the
-Matinee validity check and Play call). The camera graph and gameflow remain
-intact. This preserves the gameflow's cinematic cleanup, tutorial flags and
-autosave, without starting the Matinee or spawning the temporary back camera.
+The former object-creation patch redirected `he_03_gameflow_Evt_ms010_start`
+from Play (1044) to the completion event (987), even with auto-skip off.
+On a fresh EGS run after a manual skip, that event returned true with
+`InterpPosition` still at 0. The normal gameplay camera was active, loading
+was closed, Sora was controllable and `gameflow_HE` was 30, but the foreground
+remained opaque black.
 
-The patch requires the exact function paths, 22-byte entry and 1151-byte graph,
-linked graph/callback names, callback instruction shape and expected original
-destination. Unexpected layouts are rejected without writing. It is idempotent,
-reapplied on class reload and uses no timer, per-frame discovery or retained
-UObject pointer.
+The camera shortcut now starts KH3's non-blocking `BPTresStartFadeIn` on the
+foreground layer for the authored duration, then calls the original completion
+in the same event. This preserves the reveal without playing the Matinee,
+spawning `back_camera` or waiting six seconds for control. The shortcut only
+runs when the level invokes the entrance event. The automatic movie skipper
+and the Save Point and Moogle Shop help bypasses are separate.
 
-## Validation
+The patch checks the linked native function parameters, the library object,
+the 22-byte wrapper and the original completion event in the 1151-byte graph.
+An unknown layout keeps native playback. Repeated observation accepts only
+the exact prefixed wrapper. The focused policy test also accepts an optional
+pair of unmodified, linked entry and graph captures.
 
-On local EGS, 2026-11-13:
+## Regression check
 
-- The native policy suite passed (169 tests). The focused test also passed
-  against passively captured, linked retail bytecode.
-- Built and installed the diagnostics DLL; installed hashes matched.
-- Restarted through the client's Epic launch mechanism and loaded slot 0.
-  The log recorded `OlympusIntroCamera result=applied` before BeginPlay.
-  Passive readback confirmed entry destination 987. Thebes returned playable.
-- Reloading Thebes reapplied the patch. Replays at progress 0 and the sourced
-  `HE_THEBES_VISIT1` value 30 returned playable, but did not execute the camera
-  entry in this existing save (its callback result remained false). These are
-  load/patch checks, not proof of a complete fresh-story first-visit replay.
-  The temporary progress change was restored to its original value, 30.
-- During the subsequent player session, passive readback observed entry 987,
-  the completion RemoteEvent returning true, and a null spawned-camera local.
-  This confirms the patched entry executed without creating its back camera.
-
-Local investigation and live evidence are in the workspace's
-`build/thebes-intro-camera/` directory; no retail asset or bytecode fixture is
-stored in this repository. The optional policy-test arguments accept an entry
-and graph capture for local validation.
+1. With automatic skipping off, start a fresh Olympus visit, clear the
+   Cliff Ascent fight and climb the wall to reach `gameflow_HE=21`.
+2. Cross the arch and use the native pause menu to skip `he103` and
+   `he104` as the skyline appears. Do not jump directly to Thebes or
+   reload its autosave, since either can miss the first-entry sequence.
+3. Without moving toward the statue, verify that foreground opacity returns
+   to zero, the HUD and normal camera return, `ms010s` stays at time zero
+   and the completion event returns true. Check `gameflow_HE=30` and an
+   inactive battle. Control readiness alone also passes on a black screen.
+4. Repeat with automatic skipping enabled and no manual skips. Verify both
+   scene requests and that the separate PRE_FG cover also clears.

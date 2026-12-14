@@ -68,6 +68,10 @@ namespace kh3ap
         {
             return requested_;
         }
+        bool owns_presentation(uint64_t scene, bool enabled) const
+        {
+            return enabled && active_ && requested_ && scene == scene_;
+        }
         uint64_t scene() const
         {
             return scene_;

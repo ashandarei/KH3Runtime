@@ -445,6 +445,30 @@ namespace kh3ap::character_pawn_pool
     {
         Operation operation;
         bool finished{};
+        bool source_collision_suspended{};
+
+        ~Impl()
+        {
+            if (finished || !source_collision_suspended)
+            {
+                return;
+            }
+            // Factory rejection (including failure while waking the destination)
+            // must not leave the still-possessed player without collision.
+            try
+            {
+                const auto& source = operation.source;
+                if (valid(source) && object(source.controller.Get(), L"Pawn") == source.pawn.Get() &&
+                    object(source.local_player.Get(), L"PlayerController") == source.controller.Get())
+                {
+                    boolean(source.pawn.Get(), L"SetActorEnableCollision", L"bNewActorEnableCollision", true);
+                }
+            }
+            catch (...)
+            {
+                // Preserve the original factory failure during unwinding.
+            }
+        }
     };
     UObject* parked_pawn(int target)
     {
@@ -478,11 +502,22 @@ namespace kh3ap::character_pawn_pool
             impl_->operation.destination = std::move(standby);
             standby = {};
             place(impl_->operation.destination.pawn.Get(), outgoing);
-            wake(impl_->operation.destination);
         }
         else
         {
             destroy_pair(standby);
+        }
+        // Shared trigger volumes can track the local hero with a single bool.
+        // End the outgoing overlap before either wake or native spawn begins
+        // the incoming one. Parking afterwards would otherwise clear it again.
+        if (query(outgoing, L"GetActorEnableCollision"))
+        {
+            impl_->source_collision_suspended = true;
+            boolean(outgoing, L"SetActorEnableCollision", L"bNewActorEnableCollision", false);
+        }
+        if (impl_->operation.destination.parked)
+        {
+            wake(impl_->operation.destination);
         }
         operation = &impl_->operation;
     }

@@ -13,6 +13,8 @@ namespace kh3ap
         void arm(RC::Unreal::UObject* source);
         void cover_auto_skip(RC::Unreal::UObject* world);
         void tick(bool skip_pending);
+        bool active() const { return pending || cover_deadline.has_value(); }
+        void cancel();
 
     private:
         void reset();
