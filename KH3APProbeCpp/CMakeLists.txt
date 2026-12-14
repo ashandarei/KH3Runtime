@@ -91,6 +91,7 @@ add_library(${TARGET} SHARED
     kh3ap/features/colors/color_material_ops.cpp
     kh3ap/features/colors/color_palette.cpp
     kh3ap/features/colors/color_service.cpp
+    kh3ap/features/colors/color_scene.cpp
     kh3ap/features/colors/service/application.cpp
     kh3ap/features/colors/service/discovery.cpp
     kh3ap/features/colors/service/links.cpp

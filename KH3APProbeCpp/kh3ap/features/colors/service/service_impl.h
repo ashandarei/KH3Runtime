@@ -4,6 +4,7 @@
 #include "kh3ap/features/colors/color_service.h"
 #include "kh3ap/features/colors/color_apply_state.h"
 #include "kh3ap/features/colors/color_gummi.h"
+#include "kh3ap/features/colors/color_scene.h"
 #include "kh3ap/features/colors/color_timing.h"
 
 #include <array>
@@ -27,6 +28,7 @@ namespace kh3ap
 
         RuntimeColorServiceConfig config;
         RuntimeColorApplyState state{};
+        RuntimeColorScene scene_{};
 
         // Cosmetics use their own short debounce; inventory grants retain
         // their longer stability window. AnimInstance/render readiness below

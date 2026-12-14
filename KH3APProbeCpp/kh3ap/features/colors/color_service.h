@@ -1,5 +1,7 @@
 #pragma once
 
+#include "kh3ap/core/settings/color_randomization_mode.h"
+
 #include <array>
 #include <chrono>
 #include <functional>
@@ -39,13 +41,8 @@ namespace kh3ap
         // characters. Empty (no seed metadata) falls back to a fixed
         // identity so colours stay stable rather than varying per launch.
         std::function<std::wstring()> seed_identity_resolver{};
-        // Selects the harmony mode. Unset means Coordinated.
-        std::function<RuntimeColorHarmonyMode()> harmony_mode_resolver{};
-        // Whether the feature runs at all, from the color_randomization
-        // setting - seeded by the yaml option, overridden by the in-game AP
-        // Options row. Unset means enabled, so nothing that constructs this
-        // service without an opinion silently loses its colours.
-        std::function<bool()> enabled_resolver{};
+        // Chaos shares Wild's character palette and adds a scene pass.
+        std::function<ColorRandomizationMode()> mode_resolver{};
     };
 
     // Native replacement for the retired Blueprint/map/anim-notify color

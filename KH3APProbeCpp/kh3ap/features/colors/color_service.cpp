@@ -69,6 +69,7 @@ namespace kh3ap
 
     auto RuntimeColorService::on_map_jump() -> void
     {
+        impl_->scene_.reset();
         impl_->state.reset_for_map_jump();
         impl_->mesh_dump_logged_.clear();
         impl_->last_attempt_at_.clear();
@@ -150,6 +151,10 @@ namespace kh3ap
             impl_->gummi_.tick(impl_->seed_identity(), impl_->harmony_mode(), now);
         }
         impl_->tick_pawns(now);
+        if (impl_->last_mode_ == ColorRandomizationMode::Chaos && !character_swap::handoff_pending())
+        {
+            impl_->scene_.tick();
+        }
     }
 
     void RuntimeColorService::Impl::tick_pawns(std::chrono::steady_clock::time_point now)
@@ -208,6 +213,11 @@ namespace kh3ap
         if (reference_pawn)
         {
             discover_pawns(reference_pawn, now);
+            if (last_mode_ == ColorRandomizationMode::Chaos && scene_.needs_world() &&
+                world_is_allowed(reference_pawn, now))
+            {
+                scene_.start(reference_pawn, seed_identity());
+            }
         }
         if (color_ready)
         {

@@ -11,6 +11,7 @@ namespace kh3ap
         Off = 0,
         Coordinated = 1,
         Wild = 2,
+        Chaos = 3,
     };
 
     constexpr auto color_randomization_mode_id(ColorRandomizationMode mode) -> int32_t
@@ -22,7 +23,7 @@ namespace kh3ap
         -> std::optional<ColorRandomizationMode>
     {
         if (value < color_randomization_mode_id(ColorRandomizationMode::Off) ||
-            value > color_randomization_mode_id(ColorRandomizationMode::Wild))
+            value > color_randomization_mode_id(ColorRandomizationMode::Chaos))
         {
             return std::nullopt;
         }
