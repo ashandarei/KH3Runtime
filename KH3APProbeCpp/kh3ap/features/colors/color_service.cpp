@@ -11,7 +11,7 @@
 #include "kh3ap/features/grants/grant_pawn_state.h"
 #include "kh3ap/features/grants/grant_safety.h"
 #include "kh3ap/features/grants/grant_state.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 
 #include <DynamicOutput/DynamicOutput.hpp>
 #include <UnrealDef.hpp>

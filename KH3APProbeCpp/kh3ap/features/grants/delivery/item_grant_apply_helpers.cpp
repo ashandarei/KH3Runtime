@@ -4,7 +4,7 @@
 #include "kh3ap/features/grants/game_over_policy.h"
 #include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include "kh3ap/features/player/characters/alternate_abilities.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/player/characters/character_unlocks.h"
 #include "kh3ap/features/grants/delivery/item_grant_apply_helpers.h"
 #include "kh3ap/features/world/space/space_service.h"

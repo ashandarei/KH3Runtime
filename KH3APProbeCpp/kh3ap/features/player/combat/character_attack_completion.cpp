@@ -1,5 +1,5 @@
 #include "kh3ap/features/player/combat/character_attack_completion.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/player/player_animation_support.h"
 #include "kh3ap/core/reflection/reflection_core.h"
 #include "kh3ap/features/kh02/core/kh02_data_table.h"

@@ -9,7 +9,7 @@
 #include "kh3ap/features/music/shuffle/bgm_shuffle_table.h"
 #include "kh3ap/features/colors/color_service.h"
 #include "kh3ap/features/colors/color_material_ops.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/music/events/sead_bgm.h"
 #include "kh3ap/features/music/music_object_registry.h"
 #include "kh3ap/bridge/transport/bridge_io_helpers.h"

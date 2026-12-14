@@ -276,12 +276,14 @@ add_library(${TARGET} SHARED
     kh3ap/features/world/space/space_notifications.cpp
     kh3ap/features/world/space/space_rewards.cpp
     kh3ap/features/world/space/space_battle_markers.cpp
-    kh3ap/features/player/characters/character_swap.cpp
-    kh3ap/features/player/characters/character_swap_encounters.cpp
-    kh3ap/features/player/characters/character_swap_selection.cpp
-    kh3ap/features/player/characters/character_swap_travel.cpp
+    kh3ap/features/player/characters/swap/swap.cpp
+    kh3ap/features/player/characters/swap/factory.cpp
+    kh3ap/features/player/characters/swap/completion.cpp
+    kh3ap/features/player/characters/swap/encounters.cpp
+    kh3ap/features/player/characters/swap/selection.cpp
+    kh3ap/features/player/characters/swap/travel.cpp
     kh3ap/features/player/characters/character_loadouts.cpp
-    kh3ap/features/player/characters/character_swap_stats.cpp
+    kh3ap/features/player/characters/swap/stats.cpp
     kh3ap/features/player/combat/swap/character_combat_swap.cpp
     kh3ap/features/player/combat/swap/attacks.cpp
     kh3ap/features/player/combat/swap/movement.cpp
@@ -294,9 +296,9 @@ add_library(${TARGET} SHARED
     kh3ap/features/player/characters/character_cinematic_binding.cpp
     kh3ap/features/player/characters/character_profile.cpp
     kh3ap/features/player/characters/character_pawn_pool.cpp
-    kh3ap/features/player/characters/character_swap_assets.cpp
+    kh3ap/features/player/characters/swap/assets.cpp
     kh3ap/features/player/characters/character_chest_voice.cpp
-    kh3ap/features/player/characters/character_swap_effects.cpp
+    kh3ap/features/player/characters/swap/effects.cpp
     kh3ap/features/player/combat/kairi_shining_hud.cpp
     kh3ap/features/player/characters/character_exploration.cpp
     kh3ap/features/player/characters/character_reactions.cpp

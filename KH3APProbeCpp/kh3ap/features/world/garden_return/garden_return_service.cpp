@@ -12,13 +12,13 @@
 #include "kh3ap/features/player/characters/character_unlocks.h"
 #include "kh3ap/core/platform/game_build.h"
 #include "kh3ap/features/player/characters/character_profile.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/player/combat/character_shotlock.h"
 #include "kh3ap/features/player/combat/character_style.h"
 #include "kh3ap/features/player/combat/aqua_style_unlock.h"
 #include "kh3ap/features/player/characters/character_pawn_pool.h"
-#include "kh3ap/features/player/characters/character_swap_assets.h"
-#include "kh3ap/features/player/characters/character_swap_effects.h"
+#include "kh3ap/features/player/characters/swap/assets.h"
+#include "kh3ap/features/player/characters/swap/effects.h"
 #include "kh3ap/features/player/combat/kairi_shining_hud.h"
 #include "kh3ap/features/player/movement/character_traversal.h"
 #include "kh3ap/features/player/movement/character_barrel_spin.h"
@@ -77,7 +77,7 @@
 #include <sstream>
 #include <vector>
 #include <tuple>
-#include "kh3ap/features/player/characters/character_swap_timing.h"
+#include "kh3ap/features/player/characters/swap/timing.h"
 
 using namespace RC;
 using namespace RC::Unreal;

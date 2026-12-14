@@ -1,5 +1,5 @@
-#include "kh3ap/features/player/characters/character_swap.h"
-#include "kh3ap/features/player/characters/character_swap_internal.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
+#include "kh3ap/features/player/characters/swap/internal.h"
 #include "kh3ap/core/input/options_input_ownership.h"
 #include "kh3ap/core/input/controller_input.h"
 #include "kh3ap/features/kh02/runtime/kh02_world_context.h"
@@ -7,16 +7,15 @@
 #include "kh3ap/features/player/characters/character_exploration.h"
 #include "kh3ap/features/player/characters/character_camera.h"
 #include "kh3ap/features/player/characters/character_pawn_pool.h"
-#include "kh3ap/features/player/characters/character_swap_assets.h"
-#include "kh3ap/features/player/characters/character_swap_effects.h"
-#include "kh3ap/features/player/characters/character_swap_stats.h"
-#include "kh3ap/features/player/characters/character_swap_timing.h"
+#include "kh3ap/features/player/characters/swap/assets.h"
+#include "kh3ap/features/player/characters/swap/effects.h"
+#include "kh3ap/features/player/characters/swap/stats.h"
+#include "kh3ap/features/player/characters/swap/timing.h"
 #include "kh3ap/features/player/characters/character_unlocks.h"
 #include "kh3ap/features/player/combat/character_magic.h"
 #include "kh3ap/features/player/combat/character_shotlock.h"
 #include "kh3ap/features/player/combat/character_union_cross.h"
 #include "kh3ap/features/player/combat/kairi_shining_hud.h"
-#include "kh3ap/features/player/combat/combat_target_handoff.h"
 #include "kh3ap/features/player/movement/character_traversal.h"
 #include "kh3ap/features/player/movement/character_rails.h"
 #include "kh3ap/features/ui/options_menu.h"
@@ -143,7 +142,7 @@ namespace kh3ap::character_swap
 
         void tick_selection(Clock::time_point now)
         {
-            if (session.selection_preload_pending && !session.pending)
+            if (session.selection_preload_pending && !session.handoff.pending())
             {
                 session.selection_preload_pending = false;
                 request_asset_preload(selected_character());
@@ -201,7 +200,7 @@ namespace kh3ap::character_swap
                 }
                 auto* pawn = player();
                 const bool controlled_alternate = owns_swap_pawn(pawn) && !sora_variant(pawn);
-                if (has_doom(pawn) || (session.pending && !controlled_alternate))
+                if (has_doom(pawn) || (session.handoff.pending() && !controlled_alternate))
                 {
                     return;
                 }
@@ -218,7 +217,7 @@ namespace kh3ap::character_swap
                 ascension.clear();
                 session.travel_character_id = -1;
                 // Keep the incoming pawn's assets pinned until its handoff settles.
-                session.selection_preload_pending = session.pending;
+                session.selection_preload_pending = session.handoff.pending();
                 if (!session.selection_preload_pending)
                 {
                     request_asset_preload(choices[selected].id);
@@ -263,7 +262,7 @@ namespace kh3ap::character_swap
                                {
                                    return true;
                                }
-                               if (session.pending)
+                               if (session.handoff.pending())
                                {
                                    return true;
                                }
@@ -279,9 +278,7 @@ namespace kh3ap::character_swap
                                }
                                catch (...)
                                {
-                                   session.party_handoff.reset();
-                                   combat_target_handoff::cancel();
-                                   session.pending = false;
+                                   cancel_handoff();
                                    return false;
                                }
                            });
@@ -290,7 +287,7 @@ namespace kh3ap::character_swap
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
     bool diagnostic_select(int player_id, bool preload, bool persist)
     {
-        if (manual_swaps_blocked() || session.pending || session.owned_hero.Get() ||
+        if (manual_swaps_blocked() || session.handoff.pending() || session.owned_hero.Get() ||
             !character_unlocks::available(player_id))
         {
             return false;

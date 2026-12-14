@@ -2,7 +2,7 @@
 #include "kh3ap/features/player/characters/character_profile.h"
 #include "kh3ap/features/player/combat/kairi_shining_hud.h"
 #include <polyhook2/Detour/x64Detour.hpp>
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/player/player_animation_support.h"
 #include "kh3ap/core/reflection/reflection_core.h"
 #include "kh3ap/core/objects/uobject_weak.h"

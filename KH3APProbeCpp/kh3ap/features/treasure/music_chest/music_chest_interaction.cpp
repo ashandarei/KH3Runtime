@@ -3,7 +3,7 @@
 #include <utility>
 #include "kh3ap/features/treasure/chest_commands.h"
 #include "kh3ap/features/treasure/chest_character_policy.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/treasure/music_chest/music_chest_internal.h"
 #include "kh3ap/features/treasure/music_chest/music_chest_pause.h"
 #include "kh3ap/bridge/transport/bridge_channels.h"

@@ -4,7 +4,7 @@
 #include "kh3ap/features/player/context/current_player.h"
 #include "kh3ap/core/reflection/reflected_function_call.h"
 #include "kh3ap/features/music/events/music_update_events.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/player/characters/character_reactions.h"
 #include "kh3ap/bridge/transport/bridge_channels.h"
 #include <polyhook2/Detour/x64Detour.hpp>

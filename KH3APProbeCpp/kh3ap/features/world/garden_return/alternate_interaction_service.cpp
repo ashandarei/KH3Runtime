@@ -6,7 +6,7 @@
 #include "kh3ap/features/player/player_state_ids.h"
 #include "kh3ap/features/player/characters/character_profile.h"
 #include "kh3ap/features/player/characters/character_layout.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/player/movement/character_traversal.h"
 #include "kh3ap/features/player/movement/character_barrel_spin.h"
 #include "kh3ap/features/ingredients/ingredient_tracker.h"

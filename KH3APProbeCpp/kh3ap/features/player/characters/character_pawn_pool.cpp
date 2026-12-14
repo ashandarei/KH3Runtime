@@ -1,7 +1,7 @@
 #include "kh3ap/core/objects/actor_owning_world.h"
 #include "kh3ap/features/player/characters/character_profile.h"
 #include "kh3ap/features/player/characters/character_pawn_pool.h"
-#include "kh3ap/features/player/characters/character_swap_stats.h"
+#include "kh3ap/features/player/characters/swap/stats.h"
 #include <polyhook2/Detour/x64Detour.hpp>
 #include "kh3ap/core/reflection/reflected_property_cache.h"
 #include "kh3ap/core/reflection/reflection_core.h"

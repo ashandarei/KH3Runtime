@@ -1,6 +1,6 @@
 #include <polyhook2/Detour/x64Detour.hpp>
 #include "kairi_glide.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/player/characters/character_profile.h"
 #include "kh3ap/features/player/characters/character_layout.h"
 #include "kh3ap/features/grants/vbonus/vbonus_grant_internal.h"

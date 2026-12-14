@@ -6,7 +6,7 @@
 #include "kh3ap/hooks/native_detour_lifetime.h"
 #include "alternate_weapon_catalog.h"
 #include "character_record_lookup_stub.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/kh02/story/kh02_story.h"
 #include "kh3ap/features/kh02/runtime/kh02_world_context.h"
 #include "kh3ap/features/kh02/rewards/kh02_item_slots.h"

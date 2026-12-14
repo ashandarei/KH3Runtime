@@ -1,5 +1,5 @@
 #include "kh3ap/app/config.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/bridge/transport/bridge_channels.h"
 #include "kh3ap/features/moogle_shop/workshop_events.h"
 #include "kh3ap/features/grants/delivery/item_delivery_internal.h"

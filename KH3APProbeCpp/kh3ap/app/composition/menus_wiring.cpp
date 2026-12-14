@@ -1,7 +1,7 @@
 #include "kh3ap/features/player/context/current_player.h"
 #include "kh3ap/core/settings/pak_seed_settings.h"
 #include "kh3ap/core/settings/seed_slot_options.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/app/composition/service_graph.h"
 #include "kh3ap/app/composition/bindings.h"
 #include "kh3ap/app/composition/settings.h"

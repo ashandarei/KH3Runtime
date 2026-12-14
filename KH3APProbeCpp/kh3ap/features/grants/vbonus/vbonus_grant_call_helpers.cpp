@@ -1,4 +1,4 @@
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/grants/vbonus/vbonus_grant_internal.h"
 #include "kh3ap/features/grants/abilities/essential_auto_equip_policy.h"
 #include "kh3ap/features/world/space/space_service.h"

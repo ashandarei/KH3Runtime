@@ -2,7 +2,7 @@
 #include <polyhook2/Detour/x64Detour.hpp>
 #include "kh3ap/features/player/combat/character_union_cross.h"
 #include "kh3ap/features/player/characters/character_profile.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/player/characters/character_reactions.h"
 #include "kh3ap/features/player/combat/character_magic.h"
 #include "kh3ap/features/player/combat/magic_command_ids.h"

@@ -14,7 +14,7 @@
 #include "kh3ap/features/player/controller_abilities/controller_ability_service.h"
 #include "kh3ap/features/ui/map_overlay/minimap_context_service.h"
 #include "kh3ap/features/world/portals/portal_service.h"
-#include "kh3ap/features/player/characters/character_swap_effects.h"
+#include "kh3ap/features/player/characters/swap/effects.h"
 #include "kh3ap/features/player/combat/character_style.h"
 #include "kh3ap/features/player/combat/kairi_shining_hud.h"
 #include "kh3ap/features/player/characters/character_pawn_pool.h"

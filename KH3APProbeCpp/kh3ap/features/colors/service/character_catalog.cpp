@@ -1,6 +1,6 @@
 #include "kh3ap/features/colors/service/character.h"
 #include "kh3ap/core/objects/uobject_validity.h"
-#include "kh3ap/features/player/characters/character_swap_assets.h"
+#include "kh3ap/features/player/characters/swap/assets.h"
 #include "kh3ap/features/player/state/sora_pawn_catalog.h"
 
 #include <Unreal/UClass.hpp>

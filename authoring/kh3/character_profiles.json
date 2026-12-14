@@ -15,7 +15,7 @@
   "sites": [
     {
       "id": "stat_hp",
-      "source": "KH3APProbeCpp/kh3ap/features/player/characters/character_swap_stats.cpp",
+      "source": "KH3APProbeCpp/kh3ap/features/player/characters/swap/stats.cpp",
       "egs": {
         "rva": "0x704500",
         "bytes": "4883ec08440fbf496c44034950488b8138010000"
@@ -27,7 +27,7 @@
     },
     {
       "id": "hp_break_max_hp",
-      "source": "KH3APProbeCpp/kh3ap/features/player/characters/character_swap_stats.cpp",
+      "source": "KH3APProbeCpp/kh3ap/features/player/characters/swap/stats.cpp",
       "egs": {
         "rva": "0x744960",
         "bytes": "80b95d08000012750a8b811c06000085c07f12"
@@ -39,7 +39,7 @@
     },
     {
       "id": "apply_bad_status",
-      "source": "KH3APProbeCpp/kh3ap/features/player/characters/character_swap_stats.cpp",
+      "source": "KH3APProbeCpp/kh3ap/features/player/characters/swap/stats.cpp",
       "egs": {
         "rva": "0x7492b0",
         "bytes": "4055535741564157488d6c24d14881ecc0000000"
@@ -51,7 +51,7 @@
     },
     {
       "id": "clear_bad_status",
-      "source": "KH3APProbeCpp/kh3ap/features/player/characters/character_swap_stats.cpp",
+      "source": "KH3APProbeCpp/kh3ap/features/player/characters/swap/stats.cpp",
       "egs": {
         "rva": "0x748fc0",
         "bytes": "40534883ec20488bd984d2740c3a915d080000"
@@ -63,7 +63,7 @@
     },
     {
       "id": "stat_strength",
-      "source": "KH3APProbeCpp/kh3ap/features/player/characters/character_swap_stats.cpp",
+      "source": "KH3APProbeCpp/kh3ap/features/player/characters/swap/stats.cpp",
       "egs": {
         "rva": "0x7046c0",
         "bytes": "40534883ec20488974243848897c2440"
@@ -75,7 +75,7 @@
     },
     {
       "id": "stat_magic",
-      "source": "KH3APProbeCpp/kh3ap/features/player/characters/character_swap_stats.cpp",
+      "source": "KH3APProbeCpp/kh3ap/features/player/characters/swap/stats.cpp",
       "egs": {
         "rva": "0x704a90",
         "bytes": "48895c24104889742418574883ec2048"
@@ -87,7 +87,7 @@
     },
     {
       "id": "stat_defense",
-      "source": "KH3APProbeCpp/kh3ap/features/player/characters/character_swap_stats.cpp",
+      "source": "KH3APProbeCpp/kh3ap/features/player/characters/swap/stats.cpp",
       "egs": {
         "rva": "0x704d10",
         "bytes": "48895c2410574883ec20488bf9e8bef6"
@@ -846,7 +846,7 @@
     },
     {
       "id": "character_form_record_lookup",
-      "source": "KH3APProbeCpp/kh3ap/features/player/characters/character_swap.cpp",
+      "source": "KH3APProbeCpp/kh3ap/features/player/characters/swap/factory.cpp",
       "egs": {
         "rva": "0x110d580",
         "bytes": "40534883ec20440fb6da488bd9458bd3"
@@ -1563,7 +1563,7 @@
     },
     {
       "id": "mickey_hud_close",
-      "source": "KH3APProbeCpp/kh3ap/features/player/characters/character_swap_encounters.cpp",
+      "source": "KH3APProbeCpp/kh3ap/features/player/characters/swap/encounters.cpp",
       "egs": {
         "rva": "0x18e3a60",
         "bytes": "48895c2408574883ec20488b9960010000488bf94885db0f"
@@ -1576,7 +1576,7 @@
     },
     {
       "id": "mickey_hud_restore_mode",
-      "source": "KH3APProbeCpp/kh3ap/features/player/characters/character_swap_encounters.cpp",
+      "source": "KH3APProbeCpp/kh3ap/features/player/characters/swap/encounters.cpp",
       "egs": {
         "rva": "0x18e3b74",
         "bytes": "c787bc01000000000000"
@@ -1685,7 +1685,7 @@
     },
     {
       "id": "camp_use_item",
-      "source": "KH3APProbeCpp/kh3ap/features/player/characters/character_swap_stats.cpp",
+      "source": "KH3APProbeCpp/kh3ap/features/player/characters/swap/stats.cpp",
       "egs": {
         "rva": "0x1138230",
         "bytes": "48895c240848896c24104889742418574154415541564157"

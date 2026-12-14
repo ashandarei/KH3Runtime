@@ -1,5 +1,5 @@
 #include "kh3ap/core/objects/actor_owning_world.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/core/platform/game_build.h"
 #include "kh02_shared_unlocks.h"
 #include "kh3ap/features/kh02/runtime/kh02_world_context.h"

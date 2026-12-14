@@ -1,6 +1,6 @@
 #include "kh3ap/core/objects/actor_owning_world.h"
 #include "kh3ap/features/player/characters/character_controller_input_policy.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/player/movement/character_traversal.h"
 #include "kh3ap/features/player/characters/character_camera.h"
 #include "kh3ap/features/player/movement/character_rails.h"

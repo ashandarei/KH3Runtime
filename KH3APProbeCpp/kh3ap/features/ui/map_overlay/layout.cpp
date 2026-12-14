@@ -1,5 +1,5 @@
 #include "kh3ap/features/ui/map_overlay/service_impl.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/core/gfx/gfx_reflection_helpers.h"
 #include <DynamicOutput/DynamicOutput.hpp>
 #include <algorithm>

@@ -1,4 +1,4 @@
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/ui/goa_options_menu.h"
 #include "kh3ap/core/input/controller_preferences_service.h"
 #include "kh3ap/core/settings/goa_settings_service.h"

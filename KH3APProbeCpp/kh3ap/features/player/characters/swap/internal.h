@@ -1,10 +1,11 @@
 #pragma once
 
 #include "kh3ap/core/performance_build.h"
+#include "kh3ap/features/player/characters/swap/handoff.h"
 #include "kh3ap/core/reflection/reflected_function_call.h"
 #include "kh3ap/features/player/characters/character_ascension_state.h"
 #include "kh3ap/features/player/characters/character_party.h"
-#include "kh3ap/features/player/characters/character_swap_stats.h"
+#include "kh3ap/features/player/characters/swap/stats.h"
 #include "kh3ap/features/player/characters/character_trap_state.h"
 #include "kh3ap/features/player/player_ids.h"
 #include <chrono>
@@ -25,7 +26,6 @@ namespace kh3ap::character_swap::detail
     using Clock = std::chrono::steady_clock;
 
     inline constexpr auto character_swap_prepare_timeout = std::chrono::seconds(30);
-    inline constexpr auto character_swap_handoff_timeout = std::chrono::seconds(10);
     inline constexpr auto library = L"/Script/TresGame.Default__TresGameBlueprintLibrary";
     inline constexpr int king_mickey_id = static_cast<int>(PlayerId::KingMickey);
     inline constexpr auto max_character_swap_parameter_bytes = 256;
@@ -58,20 +58,20 @@ namespace kh3ap::character_swap::detail
         CharacterSwapStats stats;
         int active_character_id{-1};
         int travel_character_id{-1};
-        bool pending{}, return_requested{};
+        SwapHandoff handoff;
+        bool return_requested{};
         bool selection_preload_pending{};
-        bool cinematic_return_pending{};
         FWeakObjectPtr cinematic_actor;
         FWeakObjectPtr native_cinematic_world;
         bool rebind_pending{};
-        Clock::time_point deadline{};
+        Clock::time_point rebind_deadline{};
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
         Clock::time_point swap_started{};
 #endif
 
         auto has_pending_work() const -> bool
         {
-            return pending || return_requested || rebind_pending;
+            return handoff.pending() || return_requested || rebind_pending;
         }
     };
 
@@ -86,6 +86,10 @@ namespace kh3ap::character_swap::detail
     bool sora_variant(UObject* pawn);
     bool has_doom(UObject* pawn);
     bool ready(UObject* pawn, bool allow_chest_animation = false);
+    void keep_island_floor(Clock::time_point now);
+    bool island_floor_pending();
+    void cancel_handoff();
+    void finish_party_handoff(UObject* pawn);
     bool begin(UObject* pawn, int target, bool cinematic = false);
     UObject* finish_pending_swap(Clock::time_point now);
 

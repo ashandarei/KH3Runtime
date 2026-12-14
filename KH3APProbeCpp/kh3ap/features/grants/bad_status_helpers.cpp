@@ -3,7 +3,7 @@
 #include "bad_status_runtime.h"
 #include "trap_catalog.h"
 #include "grant_safety.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/player/characters/character_profile.h"
 #include "kh3ap/features/player/player_ids.h"
 #include "kh3ap/features/player/player_state_ids.h"

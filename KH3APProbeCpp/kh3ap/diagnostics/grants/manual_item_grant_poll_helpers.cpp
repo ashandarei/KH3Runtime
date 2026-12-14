@@ -7,7 +7,7 @@
 #include "kh3ap/features/grants/grant_state.h"
 #include "kh3ap/features/grants/grant_tokens.h"
 #include "kh3ap/features/grants/trap_catalog.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/player/objects/object_cache.h"
 #include "kh3ap/features/player/objects/object_resolver.h"
 #include "kh3ap/core/reflection/reflection_core.h"

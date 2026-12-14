@@ -1,5 +1,5 @@
 #include "alternate_abilities.h"
-#include "character_swap.h"
+#include "swap/swap.h"
 #include "character_loadout_state.h"
 #include "kh3ap/app/enums.h"
 #include "kh3ap/bridge/utilities.h"

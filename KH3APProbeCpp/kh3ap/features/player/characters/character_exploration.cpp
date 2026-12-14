@@ -8,7 +8,7 @@
 #include "kh3ap/features/player/movement/character_floating.h"
 #include "kh3ap/features/player/movement/character_rails.h"
 #include <polyhook2/Detour/x64Detour.hpp>
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/player/combat/character_shotlock.h"
 #include "kh3ap/features/player/combat/character_underwater_combat.h"
 #include "kh3ap/features/player/movement/alternate_wall_run.h"

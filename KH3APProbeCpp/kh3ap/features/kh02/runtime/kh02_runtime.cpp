@@ -7,7 +7,7 @@
 #include "kh3ap/core/input/sora_control_readiness.h"
 #include "kh3ap/core/events/character_level_events.h"
 #include "kh3ap/core/events/world_context_events.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/kh02/transport/kh02_asset_companion.h"
 #include "kh3ap/features/kh02/story/kh02_story.h"
 #include "kh3ap/core/reflection/reflection_core.h"

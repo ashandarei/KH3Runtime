@@ -1,7 +1,7 @@
 #include "kh3ap/features/story/world_fixes/toy_box_ufo_damage.h"
 #include "kh3ap/core/objects/uobject_validity.h"
 #include "kh3ap/core/reflection/reflection_core.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include <Unreal/NameTypes.hpp>
 #include <Unreal/Property/FBoolProperty.hpp>
 #include <Unreal/UClass.hpp>

@@ -1,5 +1,5 @@
 #include "kh3ap/core/platform/game_build.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/player/combat/aqua_style_unlock.h"
 #include "kh3ap/features/player/combat/kairi_style_unlock.h"
 #include "kh3ap/features/player/combat/character_style_unlock_policy.h"

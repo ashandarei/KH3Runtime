@@ -1,7 +1,7 @@
 #include "swap_impl.h"
 #include "swap_state.h"
 #include "kh3ap/core/objects/actor_owning_world.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/player/player_ids.h"
 #include "kh3ap/features/grants/bad_status_runtime.h"
 #include "kh3ap/features/grants/trap_catalog.h"

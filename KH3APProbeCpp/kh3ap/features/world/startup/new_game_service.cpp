@@ -1,6 +1,6 @@
 #include "kh3ap/features/player/player_action_commands.h"
 #include "kh3ap/core/platform/game_build.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/bridge/transport/bridge_channels.h"
 #include "kh3ap/bridge/transport/pipe_transport.h"
 #include "kh3ap/features/world/startup/new_game_service.h"

@@ -5,7 +5,7 @@
 
 #include "kh3ap/features/grants/grant_internal_call_depth.h"
 #include "kh3ap/features/grants/vbonus/vbonus_grant_call_helpers.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/core/events/keyblade_inventory_events.h"
 #include "kh3ap/features/player/objects/object_resolver.h"
 #include "kh3ap/core/reflection/reflection_core.h"

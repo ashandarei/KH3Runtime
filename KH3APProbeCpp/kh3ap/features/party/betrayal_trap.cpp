@@ -7,7 +7,7 @@
 #include "kh3ap/features/grants/grant_safety.h"
 #include "kh3ap/core/reflection/reflected_function_call.h"
 #include "kh3ap/features/kh02/runtime/kh02_world_context.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/colors/color_events.h"
 #include "kh3ap/features/player/player_ids.h"
 #include <Unreal/AActor.hpp>
