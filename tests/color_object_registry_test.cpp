@@ -1,4 +1,5 @@
 #include "kh3ap/features/colors/color_object_registry.h"
+#include "kh3ap/features/colors/color_scene_registry.h"
 #include "kh3ap/core/objects/uobject_validity.h"
 #include "kh3ap/core/objects/uobject_weak.h"
 #include <Unreal/UObjectGlobals.hpp>
@@ -110,6 +111,24 @@ int main() {
     snapshot=objects::snapshot(true);
     assert(snapshot.unfinished&&snapshot.ships==std::vector<UObject*>{&ship}&&snapshot.editors.size()==1&&snapshot.tables.empty()&&snapshot.worlds.size()==1);
     table.flags=0;snapshot=objects::snapshot(true);assert(!snapshot.unfinished&&snapshot.tables.size()==1);
+    UClass mesh,volume;
+    mesh.name=FName(L"StaticMeshComponent",0);
+    volume.name=FName(L"PostProcessVolume",0);
+    UObject wall,lighting,expired;
+    add(wall,mesh);add(lighting,volume);add(expired,mesh);
+    const auto before_scene=objects::gummi_generation();
+    objects::constructed(&wall);objects::constructed(&expired);remove(expired);
+    assert(objects::scene_pending());
+    auto scene=objects::take_scene_objects(true);
+    assert(scene.size()==1 && scene.front().weak.Get()==&wall && !scene.front().volume);
+    assert(!objects::scene_pending() && objects::take_scene_objects(false).empty());
+    objects::constructed(&lighting);
+    scene=objects::take_scene_objects(false);
+    assert(scene.size()==1 && scene.front().weak.Get()==&lighting && scene.front().volume);
+    assert(objects::take_scene_objects(true).size()==2);
+    remove(wall);
+    assert(objects::take_scene_objects(true).size()==1);
+    assert(objects::generation()==pawn_generation && objects::gummi_generation()==before_scene);
     remove(ship);assert(objects::snapshot(true).ships.empty());
     for(int i=0;i<10000;++i)assert(objects::snapshot().bootstrap_scans==1);
     assert(UObjectGlobals::enumerations==1);

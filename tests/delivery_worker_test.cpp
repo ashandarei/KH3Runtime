@@ -455,11 +455,19 @@ int main()
     until([] { std::lock_guard lock{test_mutex}; return std::count_if(notifications.begin(), notifications.end(),
         [](const Json& notice) { return notice["event"].get_ref<const std::string&>() == "runtime_loot"; }) >= 6; });
     const auto first_message = reconciliation::view()->message;
-    assert(first_message && first_message->message == L"AP: Found Samus's Missile Tank (p)");
+    assert(first_message && first_message->message == L"AP: Found Samus's Missile Tank");
+    assert(first_message->information_text == L"AP: Found Samus's <color(#AF99EF)>Missile Tank<color>");
+    {
+        std::lock_guard lock{test_mutex};
+        assert(std::any_of(notifications.begin(), notifications.end(), [](const Json& notice) {
+            return notice.value("message", "") == "AP: Found Samus's Missile Tank";
+        }));
+    }
     reconciliation::message_completed(first_message->request_id, second->epoch - 1);
     reconciliation::message_completed(first_message->request_id, second->epoch);
     until([&] { const auto message = reconciliation::view()->message; return message && message->request_id != first_message->request_id; });
     assert(reconciliation::view()->message->message == L"AP: Found Energy Tank");
+    assert(reconciliation::view()->message->information_text == L"AP: Found <color(#00EEEE)>Energy Tank<color>");
     reconciliation::file_open(L"synthetic/KHIII_slot0.bin", GENERIC_READ, 12, ticks);
     until([&] { return reconciliation::view()->ready && reconciliation::view()->epoch > second->epoch; });
     assert(!reconciliation::view()->message); // Old-epoch messages cannot cross a load.

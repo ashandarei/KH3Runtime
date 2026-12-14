@@ -129,15 +129,9 @@ namespace kh3ap
             // The live setting, not the yaml value: the yaml only
             // seeds it, and the in-game AP Options row overrides
             // and persists from there.
-            .harmony_mode_resolver = [this]() -> kh3ap::RuntimeColorHarmonyMode
+            .mode_resolver = [this]()
             {
-                return m_goa_settings.status().color_randomization_mode == ColorRandomizationMode::Wild
-                           ? kh3ap::RuntimeColorHarmonyMode::Wild
-                           : kh3ap::RuntimeColorHarmonyMode::Coordinated;
-            },
-            .enabled_resolver = [this]() -> bool
-            {
-                return m_goa_settings.status().color_randomization_mode != ColorRandomizationMode::Off;
+                return m_goa_settings.status().color_randomization_mode;
             },
         }};
     }

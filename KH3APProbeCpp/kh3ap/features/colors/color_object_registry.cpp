@@ -1,4 +1,5 @@
 #include "kh3ap/features/colors/color_object_registry.h"
+#include "kh3ap/features/colors/color_scene_registry.h"
 #include "kh3ap/core/objects/uobject_validity.h"
 #include "kh3ap/core/objects/uobject_weak.h"
 #include <Unreal/UObject.hpp>
@@ -24,18 +25,24 @@ namespace kh3ap::color_objects
     using namespace RC::Unreal;
     namespace
     {
-        enum class Kind { Pawn, Ship, Editor, Table, World, Other };
+        enum class Kind { Pawn, Ship, Editor, Table, World, StaticMesh, SkeletalMesh, Volume, Other };
         constexpr auto templates = static_cast<EObjectFlags>(RF_ClassDefaultObject | RF_ArchetypeObject);
         constexpr auto loading = static_cast<EObjectFlags>(RF_NeedLoad | RF_NeedPostLoad | RF_NeedPostLoadSubobjects);
         struct Registry final : FUObjectDeleteListener
         {
             struct Pending { UObject* object; FUObjectItem* slot; Kind kind; };
             struct Entry { FWeakObjectPtr weak; Kind kind; };
-            std::array<FName, 5> classes{};
+            std::array<FName, 8> classes{};
             std::array<FName, 2> excluded_pawn_classes{};
             std::mutex mutex;
             std::unordered_map<const UObjectBase*, Pending> pending;
             std::unordered_map<const UObjectBase*, Entry> tracked;
+            // Separate queues keep thousands of scenery components out of
+            // every pawn and Gummi snapshot. The delete listener protects
+            // pending entries until their weak serials can be assigned.
+            std::unordered_map<const UObjectBase*, Pending> scene_queue;
+            std::unordered_map<const UObjectBase*, SceneObject> scene_seen;
+            std::atomic<bool> scene_dirty{};
             std::atomic<bool> enabled{};
             uint64_t bootstrap_scans{}, generation{}, gummi_generation{};
 
@@ -69,6 +76,15 @@ namespace kh3ap::color_objects
                 if (tracked.contains(object) || pending.contains(object)) return;
                 if (auto* slot = object->GetObjectItem())
                 {
+                    if (kind >= Kind::StaticMesh)
+                    {
+                        if (!scene_seen.contains(object) &&
+                            scene_queue.try_emplace(object, Pending{object, slot, kind}).second)
+                        {
+                            scene_dirty.store(true, std::memory_order_release);
+                        }
+                        return;
+                    }
                     pending.emplace(object, Pending{object, slot, kind});
                     changed(kind);
                 }
@@ -77,6 +93,8 @@ namespace kh3ap::color_objects
             {
                 // No reads of a dying UObject and no weak allocation on GC threads.
                 const std::lock_guard lock{mutex};
+                scene_queue.erase(object);
+                scene_seen.erase(object);
                 if (auto it=pending.find(object);it!=pending.end()) { changed(it->second.kind);pending.erase(it); }
                 if (auto it=tracked.find(object);it!=tracked.end()) { changed(it->second.kind);tracked.erase(it); }
             }
@@ -86,6 +104,8 @@ namespace kh3ap::color_objects
                 UObjectArray::RemoveUObjectDeleteListener(this);
                 const std::lock_guard lock{mutex};
                 pending.clear(); tracked.clear();
+                scene_queue.clear();
+                scene_seen.clear();
             }
         };
         // The shared process-lifetime create listener never targets a
@@ -100,7 +120,9 @@ namespace kh3ap::color_objects
         // Classification visits the most specific class before its parents,
         // keeping Gummi ships separate from character discovery.
         state.classes = {FName{L"Pawn", FNAME_Add}, FName{L"TresCreateGummiShipActor", FNAME_Add},
-            FName{L"TresGummiEditorManager", FNAME_Add}, FName{L"DataTable", FNAME_Add}, FName{L"World", FNAME_Add}};
+            FName{L"TresGummiEditorManager", FNAME_Add}, FName{L"DataTable", FNAME_Add}, FName{L"World", FNAME_Add},
+            FName{L"StaticMeshComponent", FNAME_Add}, FName{L"SkeletalMeshComponent", FNAME_Add},
+            FName{L"PostProcessVolume", FNAME_Add}};
         state.excluded_pawn_classes = {FName{L"TresWeaponBase", FNAME_Add},
             FName{L"SpectatorPawn", FNAME_Add}};
         UObjectArray::AddUObjectDeleteListener(&state);
@@ -115,6 +137,43 @@ namespace kh3ap::color_objects
     auto constructed(UObject* object) -> void { registry().enqueue(object); }
     auto generation() -> uint64_t { auto& state=registry(); const std::lock_guard lock{state.mutex}; return state.generation; }
     auto gummi_generation() -> uint64_t { auto& state=registry(); const std::lock_guard lock{state.mutex}; return state.gummi_generation; }
+
+    auto scene_pending() -> bool
+    {
+        return registry().scene_dirty.load(std::memory_order_acquire);
+    }
+
+    auto take_scene_objects(bool replay) -> std::vector<SceneObject>
+    {
+        auto& state = registry();
+        const std::lock_guard lock{state.mutex};
+        std::vector<SceneObject> result;
+        result.reserve(state.scene_queue.size() + (replay ? state.scene_seen.size() : 0));
+        if (replay)
+        {
+            for (const auto& [key, entry] : state.scene_seen)
+            {
+                result.push_back(entry);
+            }
+        }
+        for (const auto& [key, pending] : state.scene_queue)
+        {
+            if (pending.slot->GetUObject() != pending.object || !is_uobject_valid_fast(pending.object))
+            {
+                continue;
+            }
+            const auto weak = make_uobject_weak(pending.object);
+            if (weak.Get() == pending.object)
+            {
+                SceneObject entry{weak, pending.kind == Kind::Volume};
+                state.scene_seen.emplace(key, entry);
+                result.push_back(entry);
+            }
+        }
+        state.scene_queue.clear();
+        state.scene_dirty.store(false, std::memory_order_release);
+        return result;
+    }
 
     auto snapshot(bool gummi) -> Snapshot
     {

@@ -11,9 +11,6 @@ namespace kh3ap::reconciliation
     using namespace protocol;
     namespace
     {
-        constexpr auto item_progression_mask = 1;
-        constexpr auto item_skip_balancing_mask = 8;
-        constexpr auto item_priority_mask = item_progression_mask | item_skip_balancing_mask;
         constexpr auto ingredient_items_mode = 1;
         constexpr auto ingredient_spots_mode = 2;
         constexpr std::array table_channels{
@@ -73,8 +70,6 @@ namespace kh3ap::reconciliation
                 {
                     name = text(field(row, "ap_location_name"));
                 }
-                const auto& classification = field(row, "assigned_item_classification");
-                const auto classification_text = text(classification);
                 locations[key] = {
                     .name = name,
                     .item = text(field(row, "assigned_item_name")),
@@ -82,13 +77,9 @@ namespace kh3ap::reconciliation
                     .type = text(field(row, "type")),
                     .source_id = text(field(row, "source_id")),
                     .foreign = flag(field(row, "is_foreign_item")),
-                    .priority =
-                        classification.is_number()
-                            ? (number(classification) & item_priority_mask) != 0
-                            : classification_text.find("progression") != std::string::npos ||
-                                  classification_text.find("advancement") != std::string::npos,
                     .always_on = text(field(row, "world")) == "Always On" ||
-                                 name.starts_with("Always On - ")};
+                                 name.starts_with("Always On - "),
+                    .classification = number(field(row, "assigned_item_classification"), 0)};
                 progress_keys[{locations[key].type, locations[key].source_id}] = key;
                 progress_keys[{locations[key].type, key}] = key;
                 // Placed Melody chests share the chest completion channel and

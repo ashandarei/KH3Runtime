@@ -78,7 +78,10 @@ namespace kh3ap::reconciliation
                                         .message = utf8_to_wstring(message),
                                         .bridge_key = utf8_to_wstring(key),
                                         .location_name = utf8_to_wstring(location.name),
-                                        .item_name = utf8_to_wstring(location.item)});
+                                        .item_name = utf8_to_wstring(location.item),
+                                        .information_text = status == "applied" && location.foreign
+                                            ? utf8_to_wstring(runtime_loot::foreign_message(location, true))
+                                            : std::wstring{}});
         }
         pipe::write(session.root / channels::runtime_notification_event,
                     encode(Json{{"schema", "kh3ap.notification.v1"},

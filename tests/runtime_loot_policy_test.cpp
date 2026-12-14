@@ -45,11 +45,33 @@ int main()
         assert(recovered_data.resolve() == std::set<std::string>{riku_key});
     }
     runtime_loot::Policy policy;
-    runtime_loot::Location foreign{.name = "Boss", .item = "Missile Tank", .recipient = "Samus", .foreign = true, .priority = true};
-    assert(runtime_loot::foreign_message(foreign) == "AP: Found Samus's Missile Tank (p)");
-    foreign.priority = false; foreign.recipient.clear();
+    runtime_loot::Location foreign{.name = "Boss", .item = "Missile Tank", .recipient = "Samus", .foreign = true, .classification = 1};
+    assert(runtime_loot::foreign_message(foreign) == "AP: Found Samus's Missile Tank");
+    for (const auto flags : {1, 3, 5, 7, 9})
+    {
+        foreign.classification = flags;
+        assert(runtime_loot::foreign_message(foreign, true) == "AP: Found Samus's <color(#AF99EF)>Missile Tank<color>");
+    }
+    for (const auto flags : {2, 6})
+    {
+        foreign.classification = flags;
+        assert(runtime_loot::foreign_message(foreign, true) == "AP: Found Samus's <color(#6D8BE8)>Missile Tank<color>");
+    }
+    foreign.classification = 4;
+    assert(runtime_loot::foreign_message(foreign, true) == "AP: Found Samus's <color(#FA8072)>Missile Tank<color>");
+    foreign.classification = 0;
+    foreign.recipient.clear();
     assert(runtime_loot::foreign_message(foreign) == "AP: Found Missile Tank");
+    assert(runtime_loot::foreign_message(foreign, true) == "AP: Found <color(#00EEEE)>Missile Tank<color>");
+    foreign.recipient = "P<br>";
+    foreign.item = "<color(red)>X";
+    assert(runtime_loot::foreign_message(foreign, true) == "AP: Found P[br]'s <color(#00EEEE)>[color(red)]X<color>");
+    assert(runtime_loot::foreign_message(foreign) == "AP: Found P<br>'s <color(red)>X");
+    foreign.item.clear();
+    assert(runtime_loot::foreign_message(foreign, true).empty());
+    foreign.item = "Missile Tank";
     foreign.foreign = false;
+    assert(runtime_loot::foreign_message(foreign, true).empty());
     assert(runtime_loot::foreign_message(foreign).empty());
     runtime_loot::Observation event{.key = "VBonus:Vbonus_016", .type = "vbonus", .epoch = 1};
     assert(policy.observe(event, foreign) == runtime_loot::Decision::fresh);

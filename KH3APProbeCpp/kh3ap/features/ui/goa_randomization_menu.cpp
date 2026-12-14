@@ -259,8 +259,9 @@ namespace kh3ap
                 {STR("0"), STR("OFF")},
                 {STR("1"), STR("COORDINATED")},
                 {STR("2"), STR("WILD")},
+                {STR("3"), STR("CHAOS")},
             },
-            // The row index IS the mode: 0 off, 1 coordinated, 2 wild,
+            // The row index IS the mode: 0 off, 1 coordinated, 2 wild, 3 chaos,
             // in the same order as the choices above.
             [&goa_settings]() -> std::size_t
             {
@@ -279,20 +280,15 @@ namespace kh3ap
             [&goa_settings]()
             {
                 const auto mode = goa_settings.status().color_randomization_mode;
-                return std::format(
-                    STR("Character colors are {}. Select this row to choose "
-                        "OFF, COORDINATED or WILD; changes apply to the "
-                        "current characters."),
-                    mode == ColorRandomizationMode::Off
-                        ? STR("OFF")
-                        : (mode == ColorRandomizationMode::Wild ? STR("WILD")
-                                                               : STR("COORDINATED")));
+                constexpr std::array names{STR("OFF"), STR("COORDINATED"), STR("WILD"), STR("CHAOS")};
+                return std::format(STR("Palettesanity is {}. Changes apply in the current room."),
+                                   names.at(static_cast<std::size_t>(mode)));
             },
             []()
             {
-                return std::wstring{STR("COORDINATED gives each character one outfit hue and "
-                                        "keeps faces recognisable. WILD repaints everything, "
-                                        "faces included.")};
+                return std::wstring{STR("COORDINATED keeps outfits related. WILD randomizes each "
+                                        "part, including faces. CHAOS also recolors scenery, props "
+                                        "and lighting.")};
             });
 
         menu.on_host_ready(

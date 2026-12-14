@@ -153,13 +153,14 @@ namespace kh3ap
         {
             text_property = find_first_function_param_by_class(function_object, {STR("StructProperty"), STR("TextProperty")});
         }
+        const auto& banner = request.information_text.empty() ? request.message : request.information_text;
         const bool wrote_text =
                 write_tres_loc_text_function_param(
                         text_property,
                         params.data(),
-                        request.message,
+                        banner,
                         runtime_state.ap_message_param_storage()) ||
-                write_name_or_string_function_param(text_property, params.data(), request.message);
+                write_name_or_string_function_param(text_property, params.data(), banner);
         if (!wrote_text)
         {
             if (failure_reason)

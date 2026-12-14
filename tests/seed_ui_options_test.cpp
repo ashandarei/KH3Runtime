@@ -49,8 +49,9 @@ int main() {
     assert(!seed_keyblade_levels_start_at_max(JsonObject{"{}"}));
     const ColorRandomizationMode color_modes[]{ColorRandomizationMode::Off,
                                                ColorRandomizationMode::Coordinated,
-                                               ColorRandomizationMode::Wild};
-    for (const int mode : {0, 1, 2}) {
+                                               ColorRandomizationMode::Wild,
+                                               ColorRandomizationMode::Chaos};
+    for (const int mode : {0, 1, 2, 3}) {
         const json::Value metadata = {
             {"color_randomization", 99},
             {"slot_data", {{"color_randomization", mode},
@@ -59,7 +60,7 @@ int main() {
         assert(seed_color_randomization_default(JsonObject{json::write(metadata)}) == color_modes[mode]);
         assert(color_randomization_mode_id(color_modes[mode]) == mode);
     }
-    for (const auto value : {"-1", "3", "true", "null", "\"wild\"", "4294967296", "-4294967296"}) {
+    for (const auto value : {"-1", "4", "true", "null", "\"wild\"", "4294967296", "-4294967296"}) {
         assert(seed_color_randomization_default(JsonObject{
             std::string{"{\"slot_data\":{\"color_randomization\":"} + value + "}}"}) == ColorRandomizationMode::Coordinated);
     }

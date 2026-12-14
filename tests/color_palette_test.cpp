@@ -1,4 +1,5 @@
 #include "kh3ap/features/colors/color_palette.h"
+#include "kh3ap/features/colors/color_scene_palette.h"
 #include <array>
 #include <cassert>
 #include <cmath>
@@ -7,6 +8,22 @@
 int main()
 {
     using namespace kh3ap;
+    using namespace scene_palette;
+    for (auto name : {L"Base Color", L"Emissive Color", L"0_Diffuse_Hue", L"1a_Diffuse_HSB", L"SkyColor"})
+        assert(color_parameter(name));
+    for (auto name : {L"UV_Repeat", L"ColorMaskChannel", L"atama_WP", L"ColorOffset", L"ActorScale"})
+        assert(!color_parameter(name));
+    const Vector source{0.6f, 0.7f, 0.8f, 0.25f};
+    const auto tint = recolor(L"seed", L"wall", L"Base Color", source);
+    assert(tint && (*tint)[3] == source[3]);
+    assert(tint == recolor(L"seed", L"wall", L"Base Color", source));
+    assert(tint != recolor(L"seed#reroll1", L"wall", L"Base Color", source));
+    assert(!recolor(L"seed", L"wall", L"Color", Vector{}));
+    const auto hsb = recolor(L"seed", L"wall", L"1_Diffuse_HSB", source);
+    assert(hsb && (*hsb)[0] < 1.f && (*hsb)[1] == 0.9f && (*hsb)[2] == source[2] && (*hsb)[3] == source[3]);
+    const auto shadows = gain(L"seed", L"room", L"ColorGainShadows");
+    assert(shadows != gain(L"seed", L"room", L"ColorGainHighlights"));
+    assert(shadows[3] == 1.0f);
     constexpr std::array slots{PaletteSlot::Nuno, PaletteSlot::Leather,
         PaletteSlot::Metal, PaletteSlot::Custom, PaletteSlot::Hair,
         PaletteSlot::HairTips, PaletteSlot::HairSS, PaletteSlot::Base,

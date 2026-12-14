@@ -28,13 +28,15 @@ namespace kh3ap
 
     [[nodiscard]] auto RuntimeColorService::Impl::enabled() const -> bool
     {
-        return !config.enabled_resolver || config.enabled_resolver();
+        return current_mode() != ColorRandomizationMode::Off;
     }
 
     [[nodiscard]] auto RuntimeColorService::Impl::harmony_mode() const -> RuntimeColorHarmonyMode
     {
-        return config.harmony_mode_resolver ? config.harmony_mode_resolver()
-                                            : RuntimeColorHarmonyMode::Coordinated;
+        const auto mode = current_mode();
+        return mode == ColorRandomizationMode::Wild || mode == ColorRandomizationMode::Chaos
+                   ? RuntimeColorHarmonyMode::Wild
+                   : RuntimeColorHarmonyMode::Coordinated;
     }
 
     auto RuntimeColorService::Impl::apply_reroll(std::chrono::steady_clock::time_point now) -> void
@@ -49,6 +51,7 @@ namespace kh3ap
         }
         last_reroll_at_ = now;
         ++reroll_counter_;
+        scene_.reset();
         reapply_in_place(now);
         Output::send<LogLevel::Normal>(
             STR("[KH3APProbeCpp] Color reroll requested counter={} seed={}\n"), reroll_counter_,
@@ -73,6 +76,7 @@ namespace kh3ap
     auto RuntimeColorService::Impl::restore_all_colored(std::chrono::steady_clock::time_point now)
         -> void
     {
+        scene_.reset();
         UClass* const mesh_component_class = resolve_mesh_component_class();
         if (!mesh_component_class)
         {
@@ -142,13 +146,7 @@ namespace kh3ap
 
     [[nodiscard]] auto RuntimeColorService::Impl::current_mode() const -> ColorRandomizationMode
     {
-        if (!enabled())
-        {
-            return ColorRandomizationMode::Off;
-        }
-        return harmony_mode() == RuntimeColorHarmonyMode::Wild
-                   ? ColorRandomizationMode::Wild
-                   : ColorRandomizationMode::Coordinated;
+        return config.mode_resolver ? config.mode_resolver() : ColorRandomizationMode::Coordinated;
     }
 
     auto RuntimeColorService::Impl::try_apply(const RuntimeColorPendingPawn& entry,
