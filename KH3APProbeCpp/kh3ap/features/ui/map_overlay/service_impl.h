@@ -10,7 +10,7 @@
 #include "kh3ap/features/ui/map_overlay/minimap_projection_cache.h"
 #include "kh3ap/core/events/keyblade_inventory_events.h"
 #include "kh3ap/features/treasure/chest_discovery_queue.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include <Unreal/FWeakObjectPtr.hpp>
 #include <array>
 #include <chrono>

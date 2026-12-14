@@ -1,5 +1,5 @@
 #include "kh3ap/features/enemies/level_lock_service.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include "kh3ap/core/events/character_level_events.h"
 #include "kh3ap/core/events/world_context_events.h"
 #include "kh3ap/core/input/sora_control_readiness.h"

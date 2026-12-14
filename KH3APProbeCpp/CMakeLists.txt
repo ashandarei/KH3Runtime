@@ -104,8 +104,22 @@ add_library(${TARGET} SHARED
     kh3ap/bridge/transport/bridge_paths.cpp
     kh3ap/bridge/transport/pipe_transport.cpp
     kh3ap/bridge/rewards/trap_queue.cpp
-    kh3ap/bridge/rewards/reconciliation.cpp
-    kh3ap/bridge/rewards/reconciliation_protocol.cpp
+    kh3ap/bridge/rewards/reconciliation/reconciliation.cpp
+    kh3ap/bridge/rewards/reconciliation/delivery_planner.cpp
+    kh3ap/bridge/rewards/reconciliation/receipt_catalog.cpp
+    kh3ap/bridge/rewards/reconciliation/check_progress.cpp
+    kh3ap/bridge/rewards/reconciliation/publisher.cpp
+    kh3ap/bridge/rewards/reconciliation/save_slots.cpp
+    kh3ap/bridge/rewards/reconciliation/notifications.cpp
+    kh3ap/bridge/rewards/reconciliation/deathlink_fence.cpp
+    kh3ap/bridge/rewards/reconciliation/receipt_batch.cpp
+    kh3ap/bridge/rewards/reconciliation/worker.cpp
+    kh3ap/bridge/rewards/reconciliation/inventory.cpp
+    kh3ap/bridge/rewards/reconciliation/journal.cpp
+    kh3ap/bridge/rewards/reconciliation/rollback.cpp
+    kh3ap/bridge/rewards/reconciliation/save_transactions.cpp
+    kh3ap/bridge/rewards/reconciliation/report_hints.cpp
+    kh3ap/bridge/rewards/reconciliation/protocol.cpp
     kh3ap/bridge/checks/lucky_marks.cpp
     kh3ap/bridge/checks/level_checks.cpp
     kh3ap/bridge/session/deathlink.cpp
@@ -273,12 +287,14 @@ add_library(${TARGET} SHARED
     kh3ap/features/world/space/space_notifications.cpp
     kh3ap/features/world/space/space_rewards.cpp
     kh3ap/features/world/space/space_battle_markers.cpp
-    kh3ap/features/player/characters/character_swap.cpp
-    kh3ap/features/player/characters/character_swap_encounters.cpp
-    kh3ap/features/player/characters/character_swap_selection.cpp
-    kh3ap/features/player/characters/character_swap_travel.cpp
+    kh3ap/features/player/characters/swap/swap.cpp
+    kh3ap/features/player/characters/swap/factory.cpp
+    kh3ap/features/player/characters/swap/completion.cpp
+    kh3ap/features/player/characters/swap/encounters.cpp
+    kh3ap/features/player/characters/swap/selection.cpp
+    kh3ap/features/player/characters/swap/travel.cpp
     kh3ap/features/player/characters/character_loadouts.cpp
-    kh3ap/features/player/characters/character_swap_stats.cpp
+    kh3ap/features/player/characters/swap/stats.cpp
     kh3ap/features/player/combat/swap/character_combat_swap.cpp
     kh3ap/features/player/combat/swap/attacks.cpp
     kh3ap/features/player/combat/swap/movement.cpp
@@ -291,9 +307,9 @@ add_library(${TARGET} SHARED
     kh3ap/features/player/characters/character_cinematic_binding.cpp
     kh3ap/features/player/characters/character_profile.cpp
     kh3ap/features/player/characters/character_pawn_pool.cpp
-    kh3ap/features/player/characters/character_swap_assets.cpp
+    kh3ap/features/player/characters/swap/assets.cpp
     kh3ap/features/player/characters/character_chest_voice.cpp
-    kh3ap/features/player/characters/character_swap_effects.cpp
+    kh3ap/features/player/characters/swap/effects.cpp
     kh3ap/features/player/combat/kairi_shining_hud.cpp
     kh3ap/features/player/characters/character_exploration.cpp
     kh3ap/features/player/characters/character_reactions.cpp

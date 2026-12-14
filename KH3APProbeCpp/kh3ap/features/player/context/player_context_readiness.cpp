@@ -7,7 +7,7 @@
 #include "kh3ap/features/music/events/music_update_events.h"
 #include "kh3ap/features/player/context/context_helpers.h"
 #include "kh3ap/features/player/objects/object_resolver.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/core/objects/uobject_weak.h"
 #include "kh3ap/core/reflection/reflected_property_cache.h"
 #include "kh3ap/features/grants/ap_ignored_map.h"

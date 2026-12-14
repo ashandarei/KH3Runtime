@@ -6,7 +6,7 @@
 #include "kh3ap/features/world/portals/final_door_policy.h"
 #include "kh3ap/features/world/space/space_access.h"
 #include "kh3ap/core/objects/asset_load_helpers.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include <Unreal/AActor.hpp>
 #include <Unreal/World.hpp>
 #include <Unreal/FFrame.hpp>

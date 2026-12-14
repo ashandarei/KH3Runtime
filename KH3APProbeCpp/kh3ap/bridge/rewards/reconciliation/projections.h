@@ -1,5 +1,5 @@
 #pragma once
-#include "kh3ap/bridge/rewards/reconciliation_protocol.h"
+#include "kh3ap/bridge/rewards/reconciliation/protocol.h"
 #include "kh3ap/bridge/rewards/receipt_accounting.h"
 #include "kh3ap/bridge/transport/pipe_transport.h"
 #include <optional>

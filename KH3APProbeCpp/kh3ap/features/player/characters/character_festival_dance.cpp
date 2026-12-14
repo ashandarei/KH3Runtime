@@ -1,7 +1,7 @@
 #include <polyhook2/Detour/x64Detour.hpp>
 #include "kh3ap/features/player/characters/character_festival_dance.h"
 #include "kh3ap/features/player/characters/character_profile.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/core/objects/actor_owning_world.h"
 #include "kh3ap/core/reflection/reflection_core.h"
 #include <Unreal/UObject.hpp>

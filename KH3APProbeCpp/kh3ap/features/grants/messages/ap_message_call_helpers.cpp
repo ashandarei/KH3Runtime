@@ -9,7 +9,7 @@
 #include "kh3ap/core/reflection/reflection_core.h"
 #include "kh3ap/app/state.h"
 #include "kh3ap/bridge/utilities.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include "kh3ap/features/grants/delivery/item_delivery_binding.h"
 #include "kh3ap/bridge/serialization/json_fields.h"
 #define NOMINMAX

@@ -12,7 +12,7 @@
 #include "kh3ap/core/reflection/reflection_core.h"
 #include "kh3ap/features/grants/grant_internal_call_depth.h"
 #include "kh3ap/features/grants/grant_pawn_state.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/kh02/runtime/kh02_world_context.h"
 
 #include <DynamicOutput/DynamicOutput.hpp>

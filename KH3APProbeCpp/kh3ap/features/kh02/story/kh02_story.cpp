@@ -99,7 +99,7 @@
 #include "kh3ap/core/objects/actor_discovery.h"
 #include "kh3ap/core/objects/uobject_weak.h"
 #include "kh3ap/bridge/utilities.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include "kh3ap/features/kh02/progress/kh02_progress_policy.h"
 #include "kh3ap/core/input/controller_input.h"
 #include "kh3ap/core/input/sora_control_readiness.h"
@@ -1398,7 +1398,7 @@ namespace kh3ap
     auto Kh02Story::defers_cutscene_skip(UObject* script, UObject* world) -> bool
     {
         auto* self = Impl::compat_instance;
-        return self && world == kh02_current_story_world() && self->movie_bridge.defers_cutscene_skip(script, world);
+        return self && world == kh02_current_story_world() && self->movie_bridge.preparing_for_scene(script, world);
     }
 
     void Kh02Story::refresh_sora_experience(UObject* pawn)

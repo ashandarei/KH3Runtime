@@ -1,5 +1,5 @@
 #include "kh3ap/features/player/movement/character_barrel_spin.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/player/movement/character_traversal.h"
 #include "kh3ap/core/reflection/reflection_core.h"
 #include "kh3ap/core/reflection/reflected_function_call.h"

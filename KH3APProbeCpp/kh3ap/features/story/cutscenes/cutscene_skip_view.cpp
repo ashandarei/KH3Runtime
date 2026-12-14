@@ -252,8 +252,21 @@ namespace kh3ap
         source_name.clear();
     }
 
+    void CutsceneSkipView::cancel()
+    {
+        reset();
+        if (cover_deadline)
+        {
+            // Release just our marked PRE_FG cover if disabled mid-skip.
+            cover_deadline = std::chrono::steady_clock::now();
+            cover_next_check = {};
+            update_cover(false);
+        }
+    }
+
     void CutsceneSkipView::arm(UObject* source)
     {
+        reset();
         if (!is_uobject_valid_fast(source) ||
             !cutscene_skip_view_scene(source->GetClassPrivate()->GetPathName()))
         {
@@ -264,7 +277,6 @@ namespace kh3ap
         {
             return;
         }
-        reset();
         source_actor = make_uobject_weak(source);
         source_world = make_uobject_weak(world);
         source_name = source->GetPathName();

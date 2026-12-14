@@ -1,6 +1,6 @@
 #include "kh3ap/features/music/events/music_update_events.h"
 #include "kh3ap/features/party/betrayal_trap.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/player/context/current_player.h"
 #include "kh3ap/features/world/portals/portal_service.h"
 #include "kh3ap/app/composition/service_graph.h"

@@ -4,7 +4,7 @@
 #include "kh3ap/bridge/transport/bridge_channels.h"
 #include "kh3ap/bridge/session/deathlink.h"
 #include "kh3ap/bridge/session/deathlink_policy.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include "kh3ap/bridge/transport/pipe_transport.h"
 #include "kh3ap/bridge/transport/bounded_read.h"
 #include "kh3ap/bridge/serialization/json.h"

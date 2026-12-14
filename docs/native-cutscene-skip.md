@@ -26,8 +26,15 @@ Readiness checks run at most every 50 ms while that transaction is unfinished,
 with a 15-second deadline. Idle updates do not discover scene/UI objects. An
 issued request is never repeated after a timeout. Actor/world loss cancels an
 unissued request; a change after dispatch is recorded as a transition, not as
-proof of playable arrival. The existing bounded Monstropolis fade handoff repair
-remains available for its two specifically identified scenes.
+proof of playable arrival.
+
+With automatic skipping disabled, the shared pause hook still reports cinematic
+state to character swaps. Diagnostics also identify scenes for manual pause-menu
+tests. Neither observer initiates a skip or arms fade work. Only an accepted
+automatic request for the current scene can place the marked PRE_FG cover or
+arm the bounded Monstropolis foreground repair. Disabling the option cancels
+pending work and releases a remaining cover only if it still has our marker.
+The [Thebes entrance camera](olympus-intro-camera.md) is a separate level event.
 
 Native profiles validate executable identity, code signatures, the UI manager
 and pause-panel vtables, and manager ownership. The coordinator RVAs are

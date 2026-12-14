@@ -5,7 +5,7 @@
 #include "kh3ap/features/journal/ingredient_journal_catalog.h"
 #include "kh3ap/features/journal/adversary_journal_catalog.h"
 #include "kh3ap/features/journal/chest_journal_catalog.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include "kh3ap/features/kh02/runtime/kh02_entry_service.h"
 #include "kh3ap/features/world/portals/portal_service.h"
 #include "kh3ap/features/ingredients/ingredient_spots.h"

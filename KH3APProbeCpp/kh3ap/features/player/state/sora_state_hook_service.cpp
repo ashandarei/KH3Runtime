@@ -16,7 +16,7 @@
 #include "kh3ap/features/player/characters/character_exploration.h"
 #include "kh3ap/features/player/characters/character_camera.h"
 #include "kh3ap/features/player/movement/character_rails.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/grants/battle_level/battle_level_sync_service.h"
 #include "kh3ap/features/player/context/context_helpers.h"
 #include "kh3ap/features/player/state/sora_level_monitor_state.h"

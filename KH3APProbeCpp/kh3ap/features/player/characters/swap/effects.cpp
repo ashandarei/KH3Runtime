@@ -1,5 +1,5 @@
 #include "kh3ap/core/objects/actor_owning_world.h"
-#include "kh3ap/features/player/characters/character_swap_effects.h"
+#include "kh3ap/features/player/characters/swap/effects.h"
 #include "kh3ap/features/player/player_animation_support.h"
 #include "kh3ap/features/player/characters/character_idle.h"
 #include "kh3ap/core/objects/asset_load_helpers.h"

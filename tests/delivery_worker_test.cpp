@@ -1,4 +1,4 @@
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include "kh3ap/features/kh02/progress/kh02_check_policy.h"
 #include "kh3ap/features/kh02/progress/kh02_progress_codec.h"
 #include "kh3ap/features/kh02/progress/kh02_gameflow_policy.h"
@@ -182,6 +182,20 @@ int main()
     until([] { return reconciliation::view()->delivery != nullptr; });
     const auto initial = reconciliation::view();
     assert(initial->ready && initial->active.contains(0) && initial->active.contains(2));
+    const auto verify_batch = [](const reconciliation::View& view)
+    {
+        const auto& batch = *view.delivery;
+        const auto process = std::to_wstring(GetCurrentProcessId());
+        assert(batch.delivery_epoch == view.epoch);
+        assert(batch.request_id == L"native-delivery-" + process + L"-" + std::to_wstring(view.delivery_revision));
+        assert(batch.reapply_context_key == L"native_delivery:" + process + L":" + std::to_wstring(view.epoch));
+        for (const auto& grant : batch.grants)
+        {
+            assert(grant.request_id == batch.request_id);
+            assert(grant.reapply_context_key == batch.reapply_context_key);
+        }
+    };
+    verify_batch(*initial);
     assert(initial->delivery->grants.size() == 2);
     assert(initial->delivery->grants[0].index == 1 && initial->delivery->grants[0].runtime_token.ends_with(L"::2"));
     assert(initial->delivery->grants[1].index == 3 && initial->delivery->grants[1].runtime_token.ends_with(L"::4"));
@@ -205,6 +219,11 @@ int main()
     until([] { std::lock_guard lock{test_mutex}; return trap_request != nullptr; });
     std::shared_ptr<const RuntimeItemGrantBatchRequest> admitted;
     { std::lock_guard lock{test_mutex}; admitted = trap_request; }
+    assert(admitted->delivery_epoch == initial->epoch);
+    assert(admitted->request_id == L"native-delivery-traps-" + std::to_wstring(GetCurrentProcessId()) +
+           L"-" + std::to_wstring(initial->delivery_revision + 1));
+    assert(admitted->grants.size() == 1 && admitted->grants.front().index == 4);
+    assert(admitted->grants.front().request_id == admitted->request_id);
     Json ack{{"process_id", GetCurrentProcessId()}, {"seed_name", "test"}, {"slot", 1}, {"status", "accepted"},
         {"request_id", std::string(admitted->request_id.begin(), admitted->request_id.end())}, {"indices", Json::array_t{4}}};
     reconciliation::observe("runtime_trap_queue_ack.json", encode(ack));
@@ -240,6 +259,9 @@ int main()
     reconciliation::file_open(L"synthetic/KHIII_slot0.bin", GENERIC_READ, 3, ticks);
     until([&] { return reconciliation::view()->epoch > initial->epoch && reconciliation::view()->ready; });
     const auto restored = reconciliation::view();
+    verify_batch(*restored);
+    assert(restored->delivery->request_id != initial->delivery->request_id);
+    assert(restored->delivery->reapply_context_key != initial->delivery->reapply_context_key);
     assert(restored->active.contains(1) && restored->active.contains(4) && !restored->active.contains(3));
     assert(restored->delivery->grants.size() == 1 && restored->delivery->grants[0].runtime_token.ends_with(L"::4"));
     const int64_t stale[] = {3}; complete_receipts(stale, initial->epoch);
@@ -739,6 +761,16 @@ int main()
         assert(published.at("runtime_secret_report_hints.json")["missing_report_numbers"].get_ref<const Json::array_t&>() == Json::array_t{Json(13)});
     }
     reconciliation::stop();
+    // A foreign journal must fail before the worker restores any saved receipts.
+    const auto foreign_root = root / "foreign-journal";
+    std::filesystem::create_directory(foreign_root);
+    std::ofstream(foreign_root / "slot_data.json") << R"({"kh3_seed":{"seed_name":"other","slot":1}})";
+    std::filesystem::copy_file(hint_root / reconciliation::journal_file, foreign_root / reconciliation::journal_file);
+    reconciliation::start(foreign_root);
+    until([] { return reconciliation::view()->error == "journal_identity_mismatch"; });
+    assert(!reconciliation::view()->ready && !reconciliation::view()->delivery);
+    reconciliation::stop();
+
     // A failed journal commit cannot advertise a newly revealed report.
     const auto failed_hint_root = root / "failed-hints";
     std::filesystem::create_directory(failed_hint_root);
@@ -963,6 +995,32 @@ int main()
     until([] { std::lock_guard lock{test_mutex}; return published.at("item_delivery.json")["native_delivery_ready"] == false &&
         !published.at("runtime_save_receipts.json")["error"].get<std::string>().empty(); });
     reconciliation::stop();
+    // A duplicate late in a catalog must discard earlier rows from that update.
+    reconciliation::start(projection_root);
+    reconciliation::observe("runtime_receipt_catalog.json", encode(renamed_catalog));
+    reconciliation::file_open(L"synthetic/KHIII_slot0.bin", GENERIC_READ, 82, ticks);
+    until([] { const auto view = reconciliation::view(); return view->ready && view->expanded; });
+    const auto committed_view = reconciliation::view();
+    const auto read_catalog_journal = [&] {
+        std::ifstream stream(projection_root / reconciliation::journal_file);
+        return std::string(std::istreambuf_iterator<char>{stream}, {});
+    };
+    const auto committed_journal = read_catalog_journal();
+    assert(!committed_journal.empty());
+    auto duplicate_catalog = renamed_catalog;
+    duplicate_catalog["items"][0]["location_name"] = "Uncommitted location";
+    const auto duplicate_row = duplicate_catalog["items"][0];
+    duplicate_catalog["items"].push_back(duplicate_row);
+    reconciliation::observe("runtime_receipt_catalog.json", encode(duplicate_catalog));
+    until([] { return reconciliation::view()->error == "invalid_receipt_catalog"; });
+    reconciliation::stop();
+    assert(reconciliation::view()->expanded == committed_view->expanded);
+    assert(reconciliation::view()->active == committed_view->active);
+    assert(read_catalog_journal() == committed_journal);
+    {
+        std::lock_guard lock{test_mutex};
+        assert(published.at("runtime_item_descriptions.json")["items"]["0"]["location_name"] == "Updated location");
+    }
     // KH0.2 completion uses the same worker, durable check journal and receipt
     // scheduler. These synthetic callbacks never inspect or create game saves.
     const auto kh02_root = root / "kh02-checks";
@@ -1413,6 +1471,34 @@ int main()
         const auto autosaved = reconciliation::character_loadouts_for_load(reconciliation::epoch());
         assert(autosaved && autosaved->saved_character_loadouts && *autosaved->saved_character_loadouts == *first);
         assert(autosaved->sora_earned_experience == 4'000);
+
+        // An autosave freezes before its file opens. A second, manual write
+        // can finish first without changing the pending autosave's snapshot.
+        const auto epoch = reconciliation::epoch();
+        reconciliation::auto_save_begin(ticks);
+        reconciliation::record_sora_award(0, 500, true, epoch);
+        reconciliation::file_open(L"synthetic/KHIII_slot0.bin", GENERIC_WRITE, 950, ticks);
+        reconciliation::capture_character_loadouts(equipment);
+        reconciliation::file_open(L"synthetic/KHIII_slot0.bin", GENERIC_WRITE, 950, ticks);
+        reconciliation::file_open(L"synthetic/KHIII_slot94.bin", GENERIC_WRITE, 951, ticks);
+        reconciliation::file_closed(951, true);
+        reconciliation::file_closed(950, true);
+        reconciliation::file_closed(950, true);
+
+        // A failed open consumes the prepared autosave. An uncorrelated
+        // slot-zero write must not replace the previous durable checkpoint.
+        reconciliation::auto_save_begin(ticks);
+        reconciliation::file_open(L"synthetic/KHIII_slot0.bin", GENERIC_WRITE, 952, ticks, false);
+        reconciliation::file_open(L"synthetic/KHIII_slot0.bin", GENERIC_WRITE, 953, ticks);
+        reconciliation::file_closed(953, true);
+        reconciliation::file_open(L"synthetic/KHIII_slot0.bin", GENERIC_READ, 954, ticks);
+        const auto automatic = reconciliation::character_loadouts_for_load(reconciliation::epoch());
+        assert(automatic && automatic->sora_earned_experience == 4'000);
+        assert(!automatic->saved_character_loadouts);
+        reconciliation::file_open(L"synthetic/KHIII_slot94.bin", GENERIC_READ, 955, ticks);
+        const auto manual = reconciliation::character_loadouts_for_load(reconciliation::epoch());
+        assert(manual && manual->sora_earned_experience == 4'500);
+        assert(manual->saved_character_loadouts && *manual->saved_character_loadouts == *equipment);
     }
     reconciliation::stop();
     std::filesystem::remove_all(root);

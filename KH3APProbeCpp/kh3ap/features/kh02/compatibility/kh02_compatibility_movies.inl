@@ -95,6 +95,14 @@ void parse_movies()
     }
 }
 
+auto can_skip_preparing_movie() const -> bool
+{
+    const auto* event = frame->PreviousFrame;
+    return event && event->Object == frame->Object && is_uobject_valid_fast(event->Node) &&
+           kh02_opening_movie_skip(event->Node->GetPathName()) &&
+           story->movie_bridge.preparing_for_scene(frame->Object, kh02_current_story_world());
+}
+
 void execute_movies()
 {
     if (adapter == Adapter::WaitVideoEnd)
@@ -105,7 +113,10 @@ void execute_movies()
     {
         if (return_value)
         {
-            *static_cast<uint8_t*>(return_value) = story->movie_bridge.playing();
+            // DW010's OnEventSkip uses this query to decide whether to call
+            // StopVideo. Let it cancel its own decoder even before frame zero.
+            // The authored skip then advances the scene and restores the view.
+            *static_cast<uint8_t*>(return_value) = story->movie_bridge.playing() || can_skip_preparing_movie();
         }
     }
     if (adapter == Adapter::StopVideo)

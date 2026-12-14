@@ -18,7 +18,7 @@
 #include "kh3ap/bridge/serialization/json_fields.h"
 #include "kh3ap/bridge/checks/check_checkpoint.h"
 #include "kh3ap/bridge/catalog/catalog.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include "kh3ap/features/kh02/treasure/kh02_chest_persistence.h"
 #include "kh3ap/core/objects/asset_load_helpers.h"
 #include "kh3ap/core/conditional_profile_scope.h"

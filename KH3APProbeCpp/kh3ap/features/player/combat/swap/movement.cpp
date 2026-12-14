@@ -4,7 +4,7 @@
 #include "kh3ap/core/objects/actor_owning_world.h"
 #include "kh3ap/features/player/movement/character_traversal.h"
 #include "kh3ap/features/player/characters/character_exploration.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/player/characters/character_profile.h"
 #include "kh3ap/features/player/player_state_ids.h"
 #include "kh3ap/features/player/characters/character_idle.h"

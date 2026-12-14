@@ -11,7 +11,7 @@
 #include "kh3ap/features/enemies/enemy_clear_service.h"
 #include "kh3ap/features/world/ui_control/ui_control_service.h"
 #include "kh3ap/features/world/space/space_service.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/player/characters/character_profile.h"
 #include "kh3ap/bridge/transport/bridge_paths.h"
 

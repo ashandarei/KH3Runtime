@@ -6,7 +6,7 @@
 #include "kh3ap/core/input/sora_control_readiness.h"
 #include "kh3ap/core/objects/uobject_validity.h"
 #include "kh3ap/bridge/utilities.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include "kh3ap/features/kh02/progress/kh02_progress_policy.h"
 #include "kh3ap/features/kh02/progress/kh02_gameflow_policy.h"
 #include <Unreal/AActor.hpp>

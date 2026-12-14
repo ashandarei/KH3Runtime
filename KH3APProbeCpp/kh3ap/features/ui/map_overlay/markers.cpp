@@ -3,7 +3,7 @@
 #include <optional>
 #include <utility>
 #include "kh3ap/features/ui/map_overlay/service_impl.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/ui/map_overlay/map_chest_movie.h"
 #include "kh3ap/core/objects/actor_discovery.h"
 #include "kh3ap/core/objects/asset_load_helpers.h"

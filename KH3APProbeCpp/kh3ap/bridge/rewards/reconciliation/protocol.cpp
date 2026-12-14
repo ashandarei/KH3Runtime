@@ -1,4 +1,4 @@
-#include "kh3ap/bridge/rewards/reconciliation_protocol.h"
+#include "kh3ap/bridge/rewards/reconciliation/protocol.h"
 #include <cmath>
 #include <cstdio>
 #include <stdexcept>

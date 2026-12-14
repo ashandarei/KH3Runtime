@@ -7,7 +7,7 @@
 #include "kh3ap/features/kh02/runtime/kh02_world_context.h"
 #include "kh3ap/core/events/character_level_events.h"
 #include "kh3ap/core/objects/uobject_validity.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include <algorithm>
 #include <stdexcept>
 

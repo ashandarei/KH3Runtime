@@ -3,7 +3,7 @@
 #include "kh3ap/features/grants/grant_safety.h"
 #include "kh3ap/features/grants/trap_catalog.h"
 #include "kh3ap/features/party/party_helpers.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 
 #include <UnrealDef.hpp>
 

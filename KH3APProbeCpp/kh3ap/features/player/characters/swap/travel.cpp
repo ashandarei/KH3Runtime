@@ -1,5 +1,5 @@
-#include "kh3ap/features/player/characters/character_swap.h"
-#include "kh3ap/features/player/characters/character_swap_internal.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
+#include "kh3ap/features/player/characters/swap/internal.h"
 #include "kh3ap/core/input/sora_control_readiness.h"
 #include "kh3ap/core/objects/actor_owning_world.h"
 #include "kh3ap/core/objects/uobject_weak.h"
@@ -10,8 +10,8 @@
 #include "kh3ap/features/player/characters/character_cinematic_binding.h"
 #include "kh3ap/features/player/characters/character_exploration.h"
 #include "kh3ap/features/player/characters/character_pawn_pool.h"
-#include "kh3ap/features/player/characters/character_swap_assets.h"
-#include "kh3ap/features/player/characters/character_swap_effects.h"
+#include "kh3ap/features/player/characters/swap/assets.h"
+#include "kh3ap/features/player/characters/swap/effects.h"
 #include "kh3ap/features/player/characters/character_travel_policy.h"
 #include "kh3ap/features/player/characters/character_unlocks.h"
 #include "kh3ap/features/player/combat/character_ground_slam.h"
@@ -89,7 +89,7 @@ namespace kh3ap::character_swap
         void trace_cinematic(std::wstring_view stage, UObject* actor)
         {
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
-            if (session.active_character_id < 0 && !session.pending)
+            if (session.active_character_id < 0 && !session.handoff.pending())
             {
                 return;
             }
@@ -107,7 +107,7 @@ namespace kh3ap::character_swap
                 to_utf8(std::format(
                     L"pid={} stage={} active={} pending={} actor={} actor_world={} "
                     L"viewport_world={} owned={}\n",
-                    GetCurrentProcessId(), stage, session.active_character_id, session.pending,
+                    GetCurrentProcessId(), stage, session.active_character_id, session.handoff.pending(),
                     name(actor),
                     name(is_uobject_valid_fast(actor) ? actor_owning_world(actor) : nullptr),
                     name(kh02_current_world()), name(session.owned_hero.Get()))));
@@ -197,7 +197,7 @@ namespace kh3ap::character_swap
 
         bool adopt_travel_pawn()
         {
-            if (session.travel_character_id < 0 || session.pending || kh02_current_story_world() ||
+            if (session.travel_character_id < 0 || session.handoff.pending() || kh02_current_story_world() ||
                 RuntimeSpaceService::is_space_active() ||
                 !character_unlocks::available(session.travel_character_id))
             {
@@ -228,7 +228,7 @@ namespace kh3ap::character_swap
             session.owned_hero = make_uobject_weak(pawn);
             session.active_character_id = session.travel_character_id;
             session.rebind_pending = true;
-            session.deadline = Clock::now() + character_swap_prepare_timeout;
+            session.rebind_deadline = Clock::now() + character_swap_prepare_timeout;
             return true;
         }
 
@@ -307,7 +307,7 @@ namespace kh3ap::character_swap
                 character_cinematic_binding::can_bind(matinee))
             {
                 auto* incoming = player();
-                if (!session.pending && sora_variant(incoming))
+                if (!session.handoff.pending() && sora_variant(incoming))
                 {
                     begin(incoming, session.travel_character_id, true);
                     incoming = player();
@@ -319,7 +319,7 @@ namespace kh3ap::character_swap
                 }
             }
             auto* outgoing = current_hero();
-            if (!outgoing || session.pending || !owns_swap_pawn(outgoing))
+            if (!outgoing || session.handoff.pending() || !owns_swap_pawn(outgoing))
             {
                 return;
             }
@@ -341,8 +341,7 @@ namespace kh3ap::character_swap
             {
                 return;
             }
-            session.pending = true;
-            session.cinematic_return_pending = true;
+            session.handoff.start_cinematic(Clock::now());
             // These level Matinees restore input through gameflow. The next
             // readiness check can resume the ally without a movie notification.
             if (!native_level_matinee)
@@ -350,7 +349,6 @@ namespace kh3ap::character_swap
                 session.native_cinematic_world = make_uobject_weak(world);
             }
             session.cinematic_actor = make_uobject_weak(matinee);
-            session.deadline = Clock::now() + character_swap_handoff_timeout;
             session.rebind_pending = false;
             session.return_requested = false;
             session.target_id = session.sora_id;
@@ -370,8 +368,7 @@ namespace kh3ap::character_swap
                 if (is_uobject_valid_fast(incoming) && id(incoming) == session.target_id &&
                     owns_swap_pawn(incoming))
                 {
-                    session.party_handoff->finish(incoming);
-                    session.party_handoff.reset();
+                    finish_party_handoff(incoming);
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
                     RuntimeEnemyClearService::handoff_protection(session.diagnostic_outgoing,
                                                                  incoming);
@@ -385,11 +382,7 @@ namespace kh3ap::character_swap
             }
             catch (...)
             {
-                session.party_handoff.reset();
-                combat_target_handoff::cancel();
-                session.pending = false;
-                session.cinematic_return_pending = false;
-                session.cinematic_actor = {};
+                cancel_handoff();
                 throw;
             }
         }
@@ -437,7 +430,7 @@ namespace kh3ap::character_swap
                 // player; restoring afterward strands the hero on foot.
                 try
                 {
-                    if (!session.pending && session.travel_character_id >= 0 &&
+                    if (!session.handoff.pending() && session.travel_character_id >= 0 &&
                         sora_variant(pawn) && session.native_cinematic_world.Get() != kh02_current_world() &&
                         !ascension_locked() &&
                         character_unlocks::available(session.travel_character_id))
@@ -581,7 +574,7 @@ namespace kh3ap::character_swap
                 session.rebind_pending = false;
                 return false;
             }
-            if (now > session.deadline)
+            if (now > session.rebind_deadline)
             {
                 session.rebind_pending = false;
                 ascension.restore_pending = false;
@@ -689,7 +682,7 @@ namespace kh3ap::character_swap
             session.focus = character_integer_value(pawn, L"GetFocusPoint");
             session.target_id = id(pawn);
             session.handoff_pawn = make_uobject_weak(pawn);
-            session.pending = true;
+            session.handoff.start_gameplay();
             return true;
         }
     } // namespace detail
@@ -754,11 +747,11 @@ namespace kh3ap::character_swap
             return;
         }
         adopt_travel_pawn();
-        if (!session.pending &&
+        if (!session.handoff.pending() &&
             (session.active_character_id >= 0 || session.travel_character_id >= 0))
         {
             session.rebind_pending = true;
-            session.deadline = Clock::now() + character_swap_prepare_timeout;
+            session.rebind_deadline = Clock::now() + character_swap_prepare_timeout;
         }
     }
 
@@ -784,7 +777,7 @@ namespace kh3ap::character_swap
         session.travel_character_id = -1;
         session.rebind_pending = false;
         session.return_requested = false;
-        if (session.pending)
+        if (session.handoff.pending())
         {
             return false;
         }
@@ -806,7 +799,7 @@ namespace kh3ap::character_swap
         {
             return pawn;
         }
-        if (session.pending || !owns_swap_pawn(pawn) || pawn != current_hero())
+        if (session.handoff.pending() || !owns_swap_pawn(pawn) || pawn != current_hero())
         {
             return nullptr;
         }
@@ -922,12 +915,12 @@ namespace kh3ap::character_swap
         {
             return;
         }
-        if (session.travel_character_id < 0 || session.pending)
+        if (session.travel_character_id < 0 || session.handoff.pending())
         {
             return;
         }
         session.rebind_pending = true;
-        session.deadline = Clock::now() + character_swap_prepare_timeout;
+        session.rebind_deadline = Clock::now() + character_swap_prepare_timeout;
     }
 
     void notify_cinematic_started(UObject* source)
@@ -936,9 +929,9 @@ namespace kh3ap::character_swap
         if (is_uobject_valid_fast(source) &&
             actor_owning_world(source) == kh02_current_world())
         {
-            if (session.pending && session.target_id == session.travel_character_id)
+            if (session.handoff.pending() && session.target_id == session.travel_character_id)
             {
-                session.cinematic_return_pending = true;
+                session.handoff.cinematic_started(Clock::now());
             }
             adopt_travel_pawn();
         }

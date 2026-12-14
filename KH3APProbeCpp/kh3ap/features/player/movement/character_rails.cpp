@@ -3,7 +3,7 @@
 #include <polyhook2/Detour/x64Detour.hpp>
 #include "kh3ap/features/player/movement/character_rails.h"
 #include "kh3ap/features/player/characters/character_profile.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/player/movement/character_traversal.h"
 #include "kh3ap/features/player/player_ids.h"
 #include "kh3ap/features/player/player_state_ids.h"

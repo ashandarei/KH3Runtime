@@ -2,7 +2,7 @@
 #include "kh3ap/features/player/combat/character_shortcuts.h"
 #include "kh3ap/features/player/combat/character_magic.h"
 #include "kh3ap/features/player/characters/character_profile.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/app/composition/bindings.h"
 #include "kh3ap/features/player/player_ids.h"
 #include "kh3ap/bridge/transport/bridge_io_helpers.h"

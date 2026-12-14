@@ -9,7 +9,7 @@
 #include "kh3ap/features/world/garden_return/garden_return_service.h"
 #include "kh3ap/features/world/space/save_space_service.h"
 #include "kh3ap/features/ingredients/ingredient_service.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/journal/adversary_service.h"
 #include "kh3ap/features/story/minigames/minigame_reward_service.h"
 #include "kh3ap/features/story/minigames/olympus_coliseum_completion_service.h"

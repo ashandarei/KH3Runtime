@@ -71,10 +71,6 @@ namespace kh3ap
 
         void observe(UObject* source, UObject* world, int type)
         {
-            if (type == 0)
-            {
-                view_.arm(source);
-            }
             // The native pause type is the eligibility signal. Encounter
             // camera scenes (for example he_02_camera_ms001) live under
             // /Game/Levels, not /Game/Cutscene, but expose the same native Skip.
@@ -116,6 +112,16 @@ namespace kh3ap
 
         void tick()
         {
+            if (!transaction_.active() && !view_.active())
+            {
+                return;
+            }
+            if (!enabled())
+            {
+                transaction_.cancel();
+                view_.cancel();
+                return;
+            }
             view_.tick(transaction_.active());
             if (!transaction_.active())
             {
@@ -172,7 +178,13 @@ namespace kh3ap
             }
             if (result == NativeCutsceneSkipResult::Requested)
             {
-                view_.cover_auto_skip(world);
+                // A normal pause-menu exit is not proof that we issued a
+                // skip. Only the confirmed request owns presentation work.
+                if (transaction_.owns_presentation(revision, enabled()))
+                {
+                    view_.arm(actor_.Get());
+                    view_.cover_auto_skip(world);
+                }
                 record(L"requested", L"native_fade_and_skip_requested", revision, name);
             }
             else if (result == NativeCutsceneSkipResult::Busy)
@@ -229,6 +241,15 @@ namespace kh3ap
         }
         // Only capture here; never recursively advance a Blueprint from its
         // TresSetPauseMenuType post callback. Tick runs on the game thread.
+#if !KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
+        // Swaps still consume the native pause type. Only diagnostic builds
+        // need passive scene identities for the manual pause-menu test client.
+        if (!impl_->enabled())
+        {
+            impl_->scene_open_ = false;
+            return type;
+        }
+#endif
         impl_->observe(context, world, type);
         return type;
     }

@@ -4,7 +4,7 @@
 #include "kh3ap/features/player/movement/character_airstep.h"
 #include "kh3ap/features/player/movement/character_airstep_gate_stub.h"
 #include "kh3ap/features/player/characters/character_profile.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/core/reflection/reflection_core.h"
 #include "kh3ap/core/objects/uobject_weak.h"
 #include <Unreal/UObject.hpp>

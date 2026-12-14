@@ -3,7 +3,7 @@
 Shared grant safety, pawn state and lifecycle live at this feature's root.
 `delivery/` owns binding/execution/receipt state; `abilities/`, `vbonus/`,
 `keyblades/`, `messages/`, `events/` and `battle_level/` own specific operations.
-The [bridge reconciliation worker](../../bridge/rewards/reconciliation.cpp)
+The [bridge reconciliation worker](../../bridge/rewards/reconciliation/reconciliation.cpp)
 owns scheduling and durable receipt membership.
 
 ## Seed and receipt ownership

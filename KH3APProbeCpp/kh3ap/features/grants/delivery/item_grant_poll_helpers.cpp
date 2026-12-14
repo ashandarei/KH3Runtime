@@ -1,5 +1,5 @@
 #include "kh3ap/app/config.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/bridge/transport/bridge_channels.h"
 #include "kh3ap/features/moogle_shop/workshop_events.h"
 #include "kh3ap/features/grants/delivery/item_delivery_internal.h"
@@ -16,7 +16,7 @@
 #include "kh3ap/bridge/serialization/json_fields.h"
 #include "kh3ap/bridge/serialization/request_parser.h"
 #include "kh3ap/bridge/transport/pipe_transport.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 
 #include "kh3ap/features/kh02/story/kh02_story.h"
 #include "kh3ap/features/grants/grant_tokens.h"

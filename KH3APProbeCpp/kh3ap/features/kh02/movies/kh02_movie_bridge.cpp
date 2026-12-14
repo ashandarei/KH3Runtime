@@ -632,11 +632,10 @@ namespace kh3ap
         return impl->playback.phase == Kh02MoviePlaybackState::Phase::stream_playing;
     }
 
-    auto Kh02MovieBridge::defers_cutscene_skip(UObject* script, UObject* world) const -> bool
+    auto Kh02MovieBridge::preparing_for_scene(UObject* script, UObject* world) const -> bool
     {
-        // DW010's original OnEventSkip returns while IsVideoPlaying is false.
-        // Keep the native fade/request unissued until its asynchronous movie is
-        // playing. Prewarms and other scene/world owners must not delay a skip.
+        // Only the bound story script owns a pending movie. A prewarm has no
+        // scene owner and must not affect either manual or automatic Skip.
         return impl->story_movie && !impl->prewarmed && is_uobject_valid_fast(script) && is_uobject_valid_fast(world) &&
                impl->continuations.source() == script && impl->world.Get() == world && impl->playback.preparing();
     }

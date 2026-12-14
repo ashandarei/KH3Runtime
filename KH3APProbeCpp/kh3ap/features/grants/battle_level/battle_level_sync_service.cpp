@@ -21,7 +21,7 @@
 #include "kh3ap/features/grants/battle_level/battle_level_progress.h"
 #include "kh3ap/core/settings/goa_settings_service.h"
 #include "kh3ap/features/player/objects/object_resolver.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/core/reflection/reflection_core.h"
 #include "kh3ap/features/player/state/shared_sora_progression.h"
 #include "kh3ap/features/player/state/sora_level_monitor_state.h"

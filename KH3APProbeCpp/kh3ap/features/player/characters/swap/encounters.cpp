@@ -1,5 +1,5 @@
-#include "kh3ap/features/player/characters/character_swap.h"
-#include "kh3ap/features/player/characters/character_swap_internal.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
+#include "kh3ap/features/player/characters/swap/internal.h"
 #include "kh3ap/bridge/rewards/trap_queue.h"
 #include "kh3ap/core/objects/actor_owning_world.h"
 #include "kh3ap/core/objects/uobject_weak.h"
@@ -55,7 +55,7 @@ namespace kh3ap::character_swap
             {
                 session.travel_character_id = ascension.restore_character;
                 session.rebind_pending = true;
-                session.deadline = Clock::now() + character_swap_prepare_timeout;
+                session.rebind_deadline = Clock::now() + character_swap_prepare_timeout;
             }
             RC::Output::send<RC::LogLevel::Normal>(
                 STR("[KH3APProbeCpp] Character Ascension ended restore={}\n"),
@@ -231,14 +231,14 @@ namespace kh3ap::character_swap
             try
             {
                 auto* pawn = player();
-                if (!sora_variant(pawn) && !session.pending && owns_swap_pawn(pawn))
+                if (!sora_variant(pawn) && !session.handoff.pending() && owns_swap_pawn(pawn))
                 {
                     begin(pawn, session.sora_id, true);
                 }
                 if (auto* sora = player(); sora_variant(sora))
                 {
                     ascension_handoff_pending = false;
-                    if (session.pending && session.target_id == session.sora_id)
+                    if (session.handoff.pending() && session.target_id == session.sora_id)
                     {
                         // Commit resources before the boss's scripted
                         // transformation can change them on Sora.
@@ -337,7 +337,7 @@ namespace kh3ap::character_swap
                 session.rebind_pending = false;
                 if (sora_variant(pawn))
                 {
-                    session.pending = false;
+                    cancel_handoff();
                     session.owned_hero = {};
                     session.active_character_id = -1;
                     clear_trap();
@@ -347,7 +347,7 @@ namespace kh3ap::character_swap
                     session.swap_world = trap_world;
                     session.owned_hero = make_uobject_weak(pawn);
                     session.active_character_id = king_mickey_id;
-                    session.pending = false;
+                    cancel_handoff();
                 }
             }
             if (trap.phase == CharacterTrapState::Phase::Preparing)
@@ -356,7 +356,7 @@ namespace kh3ap::character_swap
                 {
                     clear_trap();
                 }
-                else if (!session.pending && !swap_preparation_pending(king_mickey_id) &&
+                else if (!session.handoff.pending() && !swap_preparation_pending(king_mickey_id) &&
                          sora_variant(pawn) && ready(pawn) &&
                          runtime_trap_application_state_status(pawn, king_mickey_trap_method).ready)
                 {
@@ -369,15 +369,15 @@ namespace kh3ap::character_swap
             }
             else if (trap.phase == CharacterTrapState::Phase::Starting)
             {
-                if (!session.pending && id(current_hero()) == king_mickey_id)
+                if (!session.handoff.pending() && id(current_hero()) == king_mickey_id)
                 {
                     activate_trap(now);
                 }
-                else if (now > trap_prepare_deadline && !session.pending)
+                else if (now > trap_prepare_deadline && !session.handoff.pending())
                 {
                     clear_trap();
                 }
-                else if (!session.pending && !RuntimeGardenReturnService::character_trap_swap_pending())
+                else if (!session.handoff.pending() && !RuntimeGardenReturnService::character_trap_swap_pending())
                 {
                     // The queued swap was rejected at dispatch. Keep the receipt pending
                     // and retry within the same preparation deadline.
@@ -388,12 +388,12 @@ namespace kh3ap::character_swap
             // state edge to observe. Sample only during the ten-second effect
             // and use the normal return transaction to restore Sora and the HUD.
             if (trap.due(now) ||
-                (trap.check_water(now) && !session.pending && pawn && pawn == session.owned_hero.Get() &&
+                (trap.check_water(now) && !session.handoff.pending() && pawn && pawn == session.owned_hero.Get() &&
                  owns_swap_pawn(pawn) && party_native::invoke_named_bool_getter(pawn, L"BP_IsInnerWater") == true))
             {
                 trap.phase = CharacterTrapState::Phase::Returning;
             }
-            if (trap.phase == CharacterTrapState::Phase::Returning && !session.pending)
+            if (trap.phase == CharacterTrapState::Phase::Returning && !session.handoff.pending())
             {
                 if (sora_variant(pawn))
                 {
@@ -415,7 +415,7 @@ namespace kh3ap::character_swap
         {
             // Retry can recreate the player in the same UWorld. Recheck the
             // native phase while the encounter resets.
-            if (ascension_locked() && !ascension_entering && !session.pending)
+            if (ascension_locked() && !ascension_entering && !session.handoff.pending())
             {
                 request_ascension_recheck();
             }
@@ -429,7 +429,7 @@ namespace kh3ap::character_swap
                     session.owned_hero = {};
                     session.active_character_id = -1;
                     session.travel_character_id = -1;
-                    session.pending = false;
+                    cancel_handoff();
                     clear_trap();
                 }
                 return true;
@@ -468,7 +468,7 @@ namespace kh3ap::character_swap
                     {
                         ascension_recheck_pending = false;
                     }
-                    else if (now >= next_ascension_recheck && !session.pending && !ascension_entering)
+                    else if (now >= next_ascension_recheck && !session.handoff.pending() && !ascension_entering)
                     {
                         next_ascension_recheck = now + ascension_recheck_interval;
                         try
@@ -486,7 +486,7 @@ namespace kh3ap::character_swap
                         }
                     }
                 }
-                else if (ascension_handoff_pending && !session.pending)
+                else if (ascension_handoff_pending && !session.handoff.pending())
                 {
                     try
                     {
@@ -522,7 +522,7 @@ namespace kh3ap::character_swap
 
     bool start_king_mickey_trap(UObject* pawn, int64_t receipt_index)
     {
-        if (manual_swaps_blocked() || session.pending || !sora_variant(pawn) || !ready(pawn) || in_final_world() ||
+        if (manual_swaps_blocked() || session.handoff.pending() || !sora_variant(pawn) || !ready(pawn) || in_final_world() ||
             !runtime_trap_application_state_status(pawn, king_mickey_trap_method).ready)
         {
             return false;

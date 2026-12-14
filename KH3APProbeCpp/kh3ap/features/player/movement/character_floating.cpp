@@ -4,7 +4,7 @@
 #include "kh3ap/features/player/characters/character_profile.h"
 #include "kh3ap/features/player/player_ids.h"
 #include "kh3ap/features/player/player_state_ids.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/player/characters/character_camera.h"
 #include "kh3ap/features/player/combat/character_ground_slam.h"
 #include "kh3ap/core/objects/uobject_weak.h"

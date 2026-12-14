@@ -29,6 +29,7 @@ include("${KH3AP_PROBE_ROOT}/../cmake/kh3-json-dependency.cmake")
 set(_kh3_policy_tests
     character_bonus_policy
     swap_position
+    character_swap_handoff
     arm_pose_blend
     character_cinematic_policy
     cutscene_skip_transaction

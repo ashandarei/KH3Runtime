@@ -1,7 +1,7 @@
 #include "kh3ap/features/player/characters/character_controller_input_policy.h"
 #include "kh3ap/features/enemies/bosses/master_xehanort_dm.h"
 #include "kh3ap/features/grants/fast_deathlink.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/player/characters/character_unlocks.h"
 #include "kh3ap/features/player/keyblades/keyblade_options_helpers.h"
 #include "kh3ap/bridge/serialization/json_fields.h"

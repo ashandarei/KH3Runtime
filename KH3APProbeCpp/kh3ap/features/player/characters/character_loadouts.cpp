@@ -3,7 +3,7 @@
 #include "character_profile.h"
 #include "kh3ap/core/platform/steam_parity_profile.h"
 #include "kh3ap/hooks/native_detour_lifetime.h"
-#include "kh3ap/bridge/rewards/reconciliation.h"
+#include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include "kh3ap/core/objects/uobject_weak.h"
 #include "kh3ap/core/objects/uobject_validity.h"
 #include <polyhook2/Detour/x64Detour.hpp>

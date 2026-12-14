@@ -8,7 +8,7 @@
 // PolyHook must precede Unreal headers to avoid their assembler macro names.
 #include <polyhook2/Detour/x64Detour.hpp>
 
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/player/characters/character_chest_voice.h"
 #include "kh3ap/features/player/characters/character_reaction_animations.h"
 #include "kh3ap/features/player/characters/character_reactions.h"

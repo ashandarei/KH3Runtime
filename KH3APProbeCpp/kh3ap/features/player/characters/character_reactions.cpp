@@ -5,7 +5,7 @@
 #include <Unreal/FFrame.hpp>
 #include "character_reactions.h"
 #include "character_reaction_policy.h"
-#include "character_swap.h"
+#include "swap/swap.h"
 #include "kh3ap/features/player/movement/character_traversal.h"
 #include "kh3ap/features/player/movement/character_barrel_spin.h"
 #include "kh3ap/features/kh02/runtime/kh02_world_context.h"

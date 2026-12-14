@@ -1,4 +1,4 @@
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/grants/messages/ap_message_gate.h"
 
 #include "kh3ap/bridge/utilities.h"

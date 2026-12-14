@@ -5,7 +5,7 @@
 #include "kh3ap/features/world/space/space_profile.h"
 #include "kh3ap/features/world/space/space_policy.h"
 #include "kh3ap/features/kh02/story/kh02_story.h"
-#include "kh3ap/features/player/characters/character_swap.h"
+#include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/world/garden_return/garden_return_policy.h"
 #include "kh3ap/core/reflection/reflection_core.h"
 #include "kh3ap/core/gfx/gfx_reflection_helpers.h"
