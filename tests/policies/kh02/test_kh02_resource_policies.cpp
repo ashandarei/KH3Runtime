@@ -1,6 +1,7 @@
 #include "kh3ap/features/kh02/cutscenes/kh02_subtitle_timeline.h"
 #include "kh3ap/features/kh02/movies/kh02_movie_frame_queue.h"
 #include "kh3ap/features/kh02/movies/kh02_movie_request_plan.h"
+#include "kh3ap/features/kh02/story/kh02_music_handoff.h"
 #include "kh3ap/features/kh02/ui/kh02_information_operand.h"
 #include <array>
 #include <cassert>
@@ -9,6 +10,23 @@
 int main()
 {
     using namespace kh3ap;
+    static_assert(std::wstring_view(kh02_music_slot(L"BGM_devilwave1")) == L"Boss");
+    static_assert(std::wstring_view(kh02_music_slot(L"BGM_devilwave2")) == L"Boss");
+    static_assert(std::wstring_view(kh02_music_slot(L"BGM_yami_field")) == L"Field");
+    static_assert(std::wstring_view(kh02_music_slot(L"BGM_yami_battle")) == L"Battle");
+    static_assert(kh02_resume_depths_field(9, 410, L""));
+    static_assert(!kh02_resume_depths_field(9, 401, L""));
+    static_assert(!kh02_resume_depths_field(9, 410, L"active"));
+    static_assert(!kh02_resume_depths_field(10, 520, L""));
+    constexpr auto tower = L"/Game/Zound/BGM/Rebellis/BGM_yami_boss.BGM_yami_boss";
+    constexpr auto field = L"/Game/Zound/BGM/Rebellis/BGM_yami_field.BGM_yami_field";
+    constexpr auto depths = L"dw_09_gameflow_C";
+    static_assert(kh02_depths_event_handoff(depths, tower, field, L""));
+    static_assert(kh02_depths_event_handoff(depths, tower, field, tower));
+    static_assert(!kh02_depths_event_handoff(depths, tower, field, L"unrelated_event"));
+    static_assert(!kh02_depths_event_handoff(depths, L"", field, L""));
+    static_assert(!kh02_depths_event_handoff(depths, tower, tower, L""));
+    static_assert(!kh02_depths_event_handoff(L"dw_02_gameflow_C", tower, field, L""));
     const std::array cues{Kh02SubtitleCue{1.f, 2.f, L"first"}, Kh02SubtitleCue{2.f, 2.f, L"second"}};
     assert(kh02_subtitle_at(cues, 0.f) == -1);
     assert(kh02_subtitle_at(cues, 1.f) == 0);

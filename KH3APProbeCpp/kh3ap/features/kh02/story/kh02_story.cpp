@@ -323,7 +323,7 @@ namespace kh3ap
                  }
                  return {{"matinee", path(opening)}, {"position", real(opening, L"InterpPosition")}};
              },
-             [this](uint64_t now) { return music.release_arrival_menu(now); },
+             [this](uint64_t now) { return music.release_arrival_menu(now, chapter.flags.value(L"gameflow_DW")); },
              [this](UObject* pawn)
              {
                  Kh02InventoryMenu::install_shared();

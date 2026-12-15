@@ -3,6 +3,7 @@
 #include "kh3ap/core/events/revision_hooks.h"
 #include "kh3ap/features/party/party_member_service.h"
 #include "kh3ap/features/party/party_helpers.h"
+#include "kh3ap/features/party/party_tree_cleanup.h"
 #include "kh3ap/features/party/party_runtime_constants.h"
 #include "kh3ap/bridge/transport/bridge_channels.h"
 #include "kh3ap/bridge/utilities.h"
@@ -143,6 +144,7 @@ namespace kh3ap
         (void)refresh_unlocks_from_bridge();
         random_.seed(stable_seed(seed_identity));
 
+        party_tree::install_cleanup_guard();
         navigation_hooks_ = std::make_unique<RuntimeNativeRevisionHooks>();
         const bool navigation_ready = install_party_navigation_notifications(*navigation_hooks_);
         const bool teleport_ready = teleport_wake_.install(

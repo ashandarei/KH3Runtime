@@ -2,6 +2,7 @@
 
 #include "kh3ap/features/player/player_action_commands.h"
 #include <cstdint>
+#include <string_view>
 
 namespace RC::Unreal
 {
@@ -10,6 +11,14 @@ namespace RC::Unreal
 
 namespace kh3ap::kh02_wayfinder
 {
+    // The ordinary Mickey team command has no usable action or label in
+    // the Depths. Light Chain is a separate scripted Destiny Islands offer.
+    constexpr bool suppress_offer(int command, std::wstring_view world)
+    {
+        return command == player_action_command_value(PlayerActionCommand::FR_MICKEY) &&
+               world == L"/Game/Maps/APKH02Mirrors/APKH02Depths.APKH02Depths";
+    }
+
     constexpr bool is_finish(int command)
     {
         return command == player_action_command_value(PlayerActionCommand::FINISH_A2);

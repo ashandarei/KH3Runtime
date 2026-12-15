@@ -24,7 +24,7 @@ namespace kh3ap
         void retire_opening();
         void release_opening_event();
         void release_scene_field();
-        auto release_arrival_menu(uint64_t now_ms) -> nlohmann::json;
+        auto release_arrival_menu(uint64_t now_ms, int progress) -> nlohmann::json;
         void play_source(RC::Unreal::UObject* caller, RC::Unreal::UObject* sound, float seek_seconds,
                          float fade_seconds, bool opening_field_handoff, const std::function<void()>& on_handoff);
         void stop_source(RC::Unreal::UObject* caller, RC::Unreal::UObject* sound, float fade_seconds);
