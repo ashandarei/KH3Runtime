@@ -8,6 +8,7 @@
 #include "kh3ap/features/player/movement/character_rails.h"
 #include "kh3ap/features/player/movement/character_traversal.h"
 #include "kh3ap/features/player/combat/character_underwater_combat.h"
+#include "kh3ap/features/player/combat/character_weapon_collisions.h"
 #include "kh3ap/features/player/combat/character_union_cross.h"
 #include "kh3ap/features/player/combat/character_ground_slam.h"
 #include "kh3ap/features/player/characters/character_idle.h"
@@ -326,6 +327,7 @@ namespace kh3ap::character_swap_assets
             }
             assets.push_back({player_animation_support::sora_animation_set_path, false});
             assets.push_back({player_animation_support::sora_attack_data_path, false});
+            assets.push_back({character_weapon_collisions::base_weapon_path, true});
             assets.push_back({character_magic::sora_magic_set_path, false});
             assets.push_back({character_underwater_combat::animation_set_path, false});
             assets.push_back({character_union_cross::animation_set_path, false});
