@@ -8,6 +8,7 @@ namespace kh3ap::character_exploration
 {
     bool prepare();
     bool prepare_pawn(RC::Unreal::UObject* pawn);
+    void prepare_portrait(RC::Unreal::UObject* sora);
     void refresh_portrait(RC::Unreal::UObject* pawn);
     void refresh_unlocks(RC::Unreal::UObject* hero, bool mp_enabled);
     // A completed session may finish inventory work after returning to Idle.
