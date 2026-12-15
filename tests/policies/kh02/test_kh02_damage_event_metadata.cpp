@@ -10,6 +10,16 @@ int main()
     using kh3ap::kh02_classify_damage_event;
     using kh3ap::Kh02DamageEventMetadata;
 
+    using kh3ap::kh02_wayfinder::suppress_offer;
+    constexpr auto depths = L"/Game/Maps/APKH02Mirrors/APKH02Depths.APKH02Depths";
+    constexpr auto islands = L"/Game/Maps/APKH02Mirrors/APKH02DestinyIslands.APKH02DestinyIslands";
+    static_assert(suppress_offer(196, depths));
+    static_assert(!suppress_offer(196, islands));
+    static_assert(!suppress_offer(196, L""));
+    static_assert(!suppress_offer(197, islands));
+    static_assert(!suppress_offer(197, depths));
+    static_assert(!suppress_offer(237, depths));
+
     // Wayfinder has its own Finish command and boss-specific damage row.
     using kh3ap::kh02_wayfinder::is_finish;
     static_assert(is_finish(168));

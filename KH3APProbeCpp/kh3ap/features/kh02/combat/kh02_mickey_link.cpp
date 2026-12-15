@@ -2,6 +2,7 @@
 #include "kh3ap/features/player/player_action_commands.h"
 #include "kh3ap/features/player/player_ids.h"
 #include "kh3ap/features/player/characters/character_layout.h"
+#include "kh3ap/features/player/characters/character_profile.h"
 #include <polyhook2/Detour/x64Detour.hpp>
 #include "kh3ap/features/kh02/core/kh02_profile.h"
 #include "kh02_mickey_link.h"
@@ -32,6 +33,7 @@ namespace kh3ap
 
     namespace
     {
+        constexpr int mickey_command = player_action_command_value(PlayerActionCommand::FR_MICKEY);
         constexpr int light_chain_command = player_action_command_value(PlayerActionCommand::FR_MICKEYCHAIN);
         constexpr int popping_holy_command = player_action_command_value(PlayerActionCommand::FR_POPPINGHOLY);
         constexpr int sora_player_id = player_id_value(PlayerId::Sora);
@@ -55,6 +57,7 @@ namespace kh3ap
         constexpr uint8_t light_chain_category = 18;
         constexpr int maximum_command_rows = 256;
         constexpr int maximum_command_capacity = 1024;
+        using Offer = void (*)(UObject*, int, float, UObject*);
         using Dispatch = bool (*)(void*, int, UObject*);
         using FriendEligibility = bool (*)(UObject*, int, void*);
         using Clock = std::chrono::steady_clock;
@@ -90,6 +93,11 @@ namespace kh3ap
         Kh02ContextRefresh refresh;
         Kh02Localization localization;
         std::unique_ptr<PLH::x64Detour> hook;
+        std::unique_ptr<PLH::x64Detour> offer_hook;
+        uint64_t original_offer{};
+#if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
+        uint64_t suppressed_offers{};
+#endif
         std::unique_ptr<PLH::x64Detour> friend_hook;
         std::unique_ptr<PLH::x64Detour> finish_hook;
         uint64_t original_finish{};
@@ -160,6 +168,24 @@ namespace kh3ap
                 }
             }
             reinterpret_cast<void (*)(UObject*)>(self->original_finish)(state);
+        }
+
+        static void offer_command(UObject* controller, int command, float timer, UObject* info)
+        {
+            auto* self = active;
+            if (command == mickey_command)
+            {
+                auto* world = actor_owning_world(controller);
+                if (is_uobject_valid_fast(world) && world == kh02_current_story_world() &&
+                    kh02_wayfinder::suppress_offer(command, world->GetPathName()))
+                {
+#if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
+                    ++self->suppressed_offers;
+#endif
+                    return;
+                }
+            }
+            reinterpret_cast<Offer>(self->original_offer)(controller, command, timer, info);
         }
 
         static bool friend_eligible(UObject* manager, int command, void* output)
@@ -252,6 +278,20 @@ namespace kh3ap
                 hook.reset();
                 phase = "link_friend_hook_failed";
                 return false;
+            }
+            // Filter before the controller adds an unusable timed entry to
+            // the HUD. This site is shared by native and Blueprint offers.
+            constexpr auto offer_site = character_native::Site::style_offer_command;
+            if (character_native::verify_sites({offer_site}))
+            {
+                offer_hook =
+                    std::make_unique<PLH::x64Detour>(base + character_native::rva(offer_site),
+                                                     reinterpret_cast<uintptr_t>(&offer_command), &original_offer);
+                if (!offer_hook->hook())
+                {
+                    offer_hook.reset();
+                    phase = "mickey_offer_hook_failed";
+                }
             }
             // Keep normal Light Chain available even if Finish is unsupported.
             if (kh02_native::verify_sites({Site::style_finish_start, Site::style_bind_update, Site::wayfinder_update,
@@ -482,6 +522,7 @@ namespace kh3ap
                               {"finish_supported", impl->finish_hook != nullptr},
                               {"finish_prepared", impl->wayfinder_pawn.Get() != nullptr},
                               {"finishes", impl->finishes},
+                              {"suppressed_offers", impl->suppressed_offers},
                               {"selections", impl->selections},
                               {"native_accepts", impl->native_accepts},
                               {"native_rejections", impl->native_rejections}}
@@ -490,7 +531,10 @@ namespace kh3ap
 
     auto Kh02MickeyLink::offer(UObject* pawn) -> bool
     {
-        if (!in_islands(pawn) || !Kh02Story::native_save_ready(pawn))
+        auto* world = actor_owning_world(pawn);
+        const bool depths = is_uobject_valid_fast(world) && world == kh02_current_story_world() &&
+                            kh02_wayfinder::suppress_offer(mickey_command, world->GetPathName());
+        if ((!in_islands(pawn) && !depths) || !Kh02Story::native_save_ready(pawn))
         {
             return false;
         }
@@ -506,12 +550,11 @@ namespace kh3ap
             {
                 continue;
             }
-            // The final boss offers a situation command on the controller;
-            // Mickey's generic Aqua offer path always substitutes Wayfinder.
+            // Exercise the real timed HUD offer for each encounter.
             auto* controller = party_native::read_object_like_property(pawn, L"Controller");
             ReflectedFunctionCall offer(controller, L"NotifySetActionCommand", "kh02_link_offer",
                                         reflected_parameter_limit_bytes);
-            offer.integer(L"inCommand", light_chain_command);
+            offer.integer(L"inCommand", depths ? mickey_command : light_chain_command);
             offer.number(L"inTimer", diagnostic_offer_seconds);
             offer.object(L"pUICommandInfo", nullptr);
             offer.run();

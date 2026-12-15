@@ -14,6 +14,7 @@
 #include "kh3ap/features/player/movement/alternate_wall_run.h"
 #include "kh3ap/features/player/movement/character_traversal.h"
 #include "kh3ap/features/player/movement/character_barrel_spin.h"
+#include "kh3ap/core/gfx/gfx_reflection_helpers.h"
 #include "kh3ap/core/reflection/reflection_core.h"
 #include "kh3ap/core/objects/uobject_weak.h"
 #include "kh3ap/features/kh02/runtime/kh02_world_context.h"
@@ -361,6 +362,42 @@ namespace kh3ap::character_exploration
                        state_field->GetElementSize() == sizeof(uint8_t) &&
                        *state_field->ContainerPtrToValuePtr<uint8_t>(current) == player_state_ids::idle
                    ? pawn : nullptr;
+    }
+
+    void prepare_portrait(UObject* sora)
+    {
+        auto* controller = object(sora, L"Controller");
+        if (!controller || object(controller, L"Pawn") != sora)
+        {
+            return;
+        }
+        auto* part = resolve_status(controller);
+        auto* root = object(object(part, L"m_pMoviePlayer"), L"Root");
+        static FWeakObjectPtr prepared_root;
+        if (!root || prepared_root.Get() == root)
+        {
+            return;
+        }
+
+        // Resolve Sora's actual Scaleform clip before the first swap on this HUD.
+        // Resolving only poPcFace lets the movie stick on Aqua after repeated
+        // Toy Box swaps, even when native status already has Sora's face asset.
+        constexpr GfxProbeFunctionPaths gfx{L"/Script/ScaleformUI.GFxObject:GetMemberValue",
+                                             L"/Script/ScaleformUI.GFxObject:Invoke"};
+        auto* face = root;
+        for (const auto* member : {L"sttsPc", L"pcHp", L"pcHpPack", L"poPcFace"})
+        {
+            face = try_gfx_get_member_value_object(gfx, face, member);
+            if (!face)
+            {
+                return;
+            }
+        }
+        if (try_gfx_get_member_value_number(gfx, face, L"numChildren").value_or(0) > 0 &&
+            try_gfx_invoke_get_child_at(gfx, face, 0))
+        {
+            prepared_root = make_uobject_weak(root);
+        }
     }
 
     void refresh_portrait(UObject* pawn)

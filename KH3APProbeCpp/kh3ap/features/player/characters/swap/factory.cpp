@@ -14,6 +14,7 @@
 #include "kh3ap/features/player/characters/swap/assets.h"
 #include "kh3ap/features/player/characters/swap/effects.h"
 #include "kh3ap/features/player/characters/character_camera.h"
+#include "kh3ap/features/player/characters/character_exploration.h"
 #include "kh3ap/features/player/characters/character_reactions.h"
 #include "kh3ap/features/player/characters/character_travel_policy.h"
 #include "kh3ap/features/player/movement/character_traversal.h"
@@ -315,6 +316,7 @@ namespace kh3ap::character_swap::detail
                 {
                     return false;
                 }
+                character_exploration::prepare_portrait(pawn);
                 alternate_wall_run::capture_sora(pawn);
                 character_traversal::capture_sora(pawn);
                 character_camera::capture_sora(

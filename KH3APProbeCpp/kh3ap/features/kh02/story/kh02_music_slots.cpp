@@ -49,6 +49,17 @@ namespace kh3ap
         throw std::runtime_error("kh02_music_slot_missing");
     }
 
+    auto Kh02MusicSlots::start_missing_field(std::wstring_view track) -> bool
+    {
+        auto* field = field_slot();
+        const auto state = sead_bgm::slot_state(field);
+        if (track.empty() || !state || (*state != sead_bgm::slot_state_invalid && *state != sead_bgm::slot_state_stop))
+        {
+            return false;
+        }
+        return sead_bgm::set_path(field, track) && sead_bgm::play(field);
+    }
+
     void Kh02MusicSlots::prepare_battle(std::wstring_view battle)
     {
         // KH3 fills these slots during world loading, before the source script
@@ -118,7 +129,7 @@ namespace kh3ap
         }
     }
 
-    auto Kh02MusicSlots::release_opening_event() -> Json
+    auto Kh02MusicSlots::release_source_event() -> Json
     {
         auto* event = slot(L"Event");
         const auto state = sead_bgm::slot_state(event);
@@ -135,8 +146,8 @@ namespace kh3ap
             throw std::runtime_error("kh02_opening_event_music_stop");
         }
         // The source fade can clear Event's sound before retiring its slot.
-        // Stop that slot after the original opening scripts unload, allowing
-        // their queued Field request to resume through SEAD's normal policy.
+        // Stop that slot after the source scene releases control, allowing
+        // the queued Field request to resume through SEAD's normal policy.
         return {{"track", to_utf8(track)},
                 {"state_before", state.value_or(unknown_bgm_state)},
                 {"stop_requested", pending}};

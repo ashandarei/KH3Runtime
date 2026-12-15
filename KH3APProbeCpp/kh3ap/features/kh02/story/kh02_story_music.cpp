@@ -1,9 +1,12 @@
 #include "kh02_music_slots.h"
+#include "kh02_music_handoff.h"
+#include "kh3ap/features/music/events/sead_bgm.h"
 #include "kh02_story_music.h"
 #include "kh3ap/core/reflection/reflection_core.h"
 #include "kh3ap/core/objects/uobject_weak.h"
 #include "kh3ap/bridge/utilities.h"
 #include <Unreal/UObject.hpp>
+#include <Unreal/UClass.hpp>
 #include <Unreal/FWeakObjectPtr.hpp>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
@@ -34,6 +37,7 @@ namespace kh3ap
         FWeakObjectPtr music_world;
         Kh02MusicSlots slots;
         std::wstring field_track;
+        int music_area{};
         Json music_proof = Json::object(), music_requests = Json::array();
 
         void prepare_music_slots(std::wstring_view battle = L"/Game/Zound/BGM/Rebellis/BGM_yami_battle.BGM_yami_battle")
@@ -60,7 +64,7 @@ namespace kh3ap
         {
             if (!music_proof.contains("opening_event_released"))
             {
-                music_proof["opening_event_released"] = slots.release_opening_event();
+                music_proof["opening_event_released"] = slots.release_source_event();
             }
         }
 
@@ -100,6 +104,7 @@ namespace kh3ap
             slots.prepare_settings(w, field_path, battle, music_proof["settings"]);
             field_track = field_path.value_or(std::wstring{});
             prepare_music_slots(battle);
+            music_area = area;
             music_world = make_uobject_weak(w);
         }
 
@@ -124,6 +129,15 @@ namespace kh3ap
                 return;
             }
             const auto name = sound->GetName();
+            if (music_area == 9 && name == L"BGM_yami_field" && is_uobject_valid_fast(script))
+            {
+                auto* event = slots.slot(L"Event");
+                if (kh02_depths_event_handoff(script->GetClassPrivate()->GetName(), slots.source_track(),
+                                              sound->GetPathName(), sead_bgm::current_track(event)))
+                {
+                    music_proof["depths_event_released"] = slots.release_source_event();
+                }
+            }
             if (opening_field_handoff && name == L"BGM_yami_field")
             {
                 // The original DW011 completion selects the field cue after
@@ -134,10 +148,7 @@ namespace kh3ap
                 slots.restore_field(w, sound->GetPathName());
                 music_proof["opening_field_restored"] = true;
             }
-            const wchar_t* slot = name == L"BGM_yami_battle" ? L"Battle"
-                                  : name == L"BGM_yami_boss" || name == L"BGM_genei_aqua" || name == L"BGM_devilwave1"
-                                      ? L"Boss"
-                                      : L"Field";
+            const auto* slot = kh02_music_slot(name);
             slots.play(sound, slot, seek_time, fade_time);
             if (music_requests.size() < event_history_limit)
             {
@@ -172,9 +183,16 @@ namespace kh3ap
             return out;
         }
 
-        auto release_arrival_menu(uint64_t now) -> Json
+        auto release_arrival_menu(uint64_t now, int progress) -> Json
         {
             auto release = slots.release_arrival_menu(now);
+            // Loading the post-Tower autosave skips DW026 and its PlayBGM.
+            // Restore Field once at arrival, leaving native playback alone.
+            if (is_uobject_valid_fast(music_world.Get()) &&
+                kh02_resume_depths_field(music_area, progress, slots.source_track()))
+            {
+                release["depths_field_started"] = slots.start_missing_field(field_track);
+            }
             music_proof["arrival_menu_release"] = release;
             return release;
         }
@@ -219,9 +237,9 @@ namespace kh3ap
         impl->music_proof["scene_field_event_released"] = impl->slots.release_scene_field(impl->field_track);
     }
 
-    auto Kh02StoryMusic::release_arrival_menu(uint64_t now) -> Json
+    auto Kh02StoryMusic::release_arrival_menu(uint64_t now, int progress) -> Json
     {
-        return impl->release_arrival_menu(now);
+        return impl->release_arrival_menu(now, progress);
     }
 
     void Kh02StoryMusic::play_source(UObject* caller, UObject* sound, float seek, float fade, bool handoff,
