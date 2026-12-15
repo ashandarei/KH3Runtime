@@ -1,5 +1,6 @@
 #include "kh3ap/core/objects/actor_owning_world.h"
 #include "kh02_postboss_handoff.h"
+#include "kh3ap/features/kh02/combat/kh02_enemy_audio.h"
 #include <DynamicOutput/DynamicOutput.hpp>
 #include "kh02_story_progress.h"
 #include "kh02_story_recovery.h"
@@ -235,6 +236,7 @@ namespace kh3ap
         Kh02MirrorGameplaySession mirror;
 
         Kh02StoryTargets story_targets;
+        Kh02EnemyAudio enemy_audio;
         Kh02PhantomEquipment phantom_equipment;
 
         static void target_activated(UObject* component, FFrame& stack, void* result)
@@ -331,7 +333,12 @@ namespace kh3ap
                      return false;
                  }
                  chapter.wardrobe.tick(pawn, challenges_active());
-                 return chapter.wardrobe.ready();
+                 if (!chapter.wardrobe.ready())
+                 {
+                     return false;
+                 }
+                 enemy_audio.prepare();
+                 return true;
              },
              [this](UObject* world) { return entry.first_castle_intro && entry_world.Get() == world; },
              [this](UObject* world) { return entry.initialized && gameplay.world.Get() == world; },
@@ -459,6 +466,14 @@ namespace kh3ap
                 is_uobject_valid_fast(stream) && self->map_session.owns_world(stream->GetOuterPrivate()))
             {
                 self->map_session.notify_readiness();
+                // The bridge collapse streams in Castle Town's remaining encounters.
+                // Their sound assets are ready before the pawns become active.
+                auto* level = try_read_reflected_object_property_value(stream, L"LoadedLevel");
+                if (is_uobject_valid_fast(level) &&
+                    level->GetPathName().starts_with(L"/Game/Zevels/dw/dw_02/umap/dw_02_enemy_"))
+                {
+                    self->enemy_audio.pending = true;
+                }
             }
         }
 
@@ -573,7 +588,8 @@ namespace kh3ap
 
         void host_begin_play(UObject* object)
         {
-            if (object->GetClassPrivate()->GetName() == L"APKH02WorldWithin_C" &&
+            const auto class_name = object->GetClassPrivate()->GetName();
+            if (class_name == L"APKH02WorldWithin_C" &&
                 object->GetPathName().starts_with(L"/Game/Maps/APKH02WorldWithin/APKH02WorldWithin."))
             {
                 try
@@ -590,9 +606,14 @@ namespace kh3ap
                 return;
             }
             auto* candidate_world = actor_owning_world(object);
+            if ((class_name.starts_with(L"e_ex081_Pawn") || class_name.starts_with(L"e_ex003_Pawn")) &&
+                map_session.owns_world(candidate_world))
+            {
+                enemy_audio.pending = true;
+            }
             if (auto* room =
                     is_uobject_valid_fast(candidate_world) ? mirror_room(candidate_world->GetPathName()) : nullptr;
-                room && object->GetClassPrivate()->GetName() == std::wstring(room->name) + L"_C")
+                room && class_name == std::wstring(room->name) + L"_C")
             {
                 try
                 {
@@ -613,7 +634,7 @@ namespace kh3ap
                 }
                 return;
             }
-            if (object->GetClassPrivate()->GetName() != L"APKH02CastleTown_C" ||
+            if (class_name != L"APKH02CastleTown_C" ||
                 !object->GetPathName().starts_with(L"/Game/Maps/APKH02CastleTown/APKH02CastleTown."))
             {
                 return;
@@ -966,6 +987,7 @@ namespace kh3ap
                        native_before, encounter_proof, movie_calls, chapter.counts, chapter.states, challenges_active(),
                        postboss.state.observed, postboss.state.maximum_position, postboss.state.requested,
                        native_movie_fixture});
+            result["enemy_audio"] = enemy_audio.snapshot();
             result["postclear_treasure"] = postclear_treasure.snapshot();
             result["boss_rush_mirror"] = boss_rush_mirror.snapshot();
             return result;
@@ -1008,6 +1030,7 @@ namespace kh3ap
                                                                        mapset_calls, last_mapset, encounter_proof});
             result["darkside_projectiles"] = darkside_projectiles.snapshot();
             result["darkside_pillars"] = darkside_pillars.snapshot();
+            result["enemy_audio"] = enemy_audio.snapshot();
             result["postclear_treasure"] = postclear_treasure.snapshot();
             result["boss_rush_mirror"] = boss_rush_mirror.snapshot();
             result["entrance_view_cleanup"] = encounter_proof.value("entrance_view_cleanup", Json::object());
@@ -1112,7 +1135,7 @@ namespace kh3ap
             {
                 return true;
             }
-            return castle_tower_retry_watch || postboss.observation_pending() || postboss.state.requested ||
+            return enemy_audio.pending || castle_tower_retry_watch || postboss.observation_pending() || postboss.state.requested ||
                    mirror_travel.has_pending() || cutscenes.collapse_pending() || story_targets.has_pending() ||
                    help_callbacks.has_pending() || information.pending() || timed_inputs.action_active() ||
                    native_movie.observing() || castle.shooting_star.has_pending() || hud.pending() || chapter.pending();
@@ -1163,6 +1186,11 @@ namespace kh3ap
             {
                 return;
             }
+            // Resolve soft references after the streaming/BeginPlay callbacks have returned.
+            if (enemy_audio.pending && map_session.owns_world(world))
+            {
+                enemy_audio.prepare();
+            }
             story_targets.tick(world);
             tick_information(pawn, world);
             island_materials.prepare(context, world);
@@ -1183,7 +1211,12 @@ namespace kh3ap
             }
             update_castle_binding(pawn, world, host);
             opening_scene.observe(world);
+            const bool collapse_pending = cutscenes.collapse_pending();
             cutscenes.tick_collapse(pawn, gameplay.world.Get(), event_aqua.actor());
+            if (collapse_pending && !cutscenes.collapse_pending())
+            {
+                enemy_audio.prepare();
+            }
             postboss.observe();
             if (postboss.dispatch(world, gameplay.world.Get(), encounter_proof))
             {
@@ -1567,6 +1600,7 @@ namespace kh3ap
         {
             return;
         }
+        impl->enemy_audio.pending = false;
         impl->enemy_stats.release_hero(destination);
         // Invalidate callbacks before releasing independent resources. Keep
         // progress and native aliases: live engine imports still reference them.

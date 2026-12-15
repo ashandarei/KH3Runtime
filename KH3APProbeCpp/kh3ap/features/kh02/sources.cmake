@@ -68,6 +68,7 @@ target_sources(${TARGET} PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/ui/kh02_nav_row_publisher.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/ui/kh02_area_row_publisher.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/ui/kh02_mission_counter.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/combat/kh02_enemy_audio.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/combat/kh02_enemy_scaling.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/combat/kh02_tide_reference.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/challenges/kh02_challenge_actor_state.cpp"
