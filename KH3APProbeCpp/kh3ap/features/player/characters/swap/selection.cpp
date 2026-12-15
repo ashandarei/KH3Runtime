@@ -79,6 +79,7 @@ namespace kh3ap::character_swap
             CharacterSwapStats::install_boost_sharing();
             character_union_cross::initialize();
             install_cinematic_return_hook();
+            character_pawn_pool::prepare_reuse();
             shared_support_prepared = true;
             return true;
         }

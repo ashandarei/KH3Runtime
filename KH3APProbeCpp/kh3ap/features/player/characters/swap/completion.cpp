@@ -21,6 +21,7 @@
 #include "kh3ap/features/player/combat/character_magic.h"
 #include "kh3ap/features/player/combat/character_shotlock.h"
 #include "kh3ap/features/player/combat/character_underwater_combat.h"
+#include "kh3ap/features/player/combat/character_weapon_collisions.h"
 #include "kh3ap/features/player/combat/character_ground_slam.h"
 #include "kh3ap/features/player/combat/combat_target_handoff.h"
 #include "kh3ap/features/world/garden_return/garden_return_service.h"
@@ -34,6 +35,7 @@
 #include <DynamicOutput/DynamicOutput.hpp>
 #include <algorithm>
 #include <cstring>
+#include <stdexcept>
 #include <utility>
 
 namespace kh3ap::character_swap::detail
@@ -123,7 +125,16 @@ namespace kh3ap::character_swap::detail
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
                 RuntimeEnemyClearService::handoff_protection(session.diagnostic_outgoing, pawn);
 #endif
-                combat_target_handoff::apply(pawn);
+                // Once the controller and party point at the new pawn, AI can
+                // run safely even if the HUD or an attack asset is still loading.
+                if (!session.handoff.cinematic() && !session.party_handoff)
+                {
+                    combat_target_handoff::finish(pawn);
+                }
+                else
+                {
+                    combat_target_handoff::apply(pawn);
+                }
                 betrayal_trap::handoff_player(pawn);
             }
             if (id(pawn) != session.target_id ||
@@ -172,6 +183,7 @@ namespace kh3ap::character_swap::detail
             }
             if (!session.handoff.cinematic() && alternate &&
                 (!prepare(L"roxas_idle", character_idle::prepare_roxas) ||
+                 !prepare(L"weapon_collisions", character_weapon_collisions::prepare) ||
                  !prepare(L"underwater_combat", character_underwater_combat::prepare) ||
                  !prepare(L"camera", character_camera::prepare) ||
                  !prepare(L"shotlock", character_shotlock::prepare) ||
@@ -266,8 +278,11 @@ namespace kh3ap::character_swap::detail
                     show_commands.run();
                 }
             }
-            combat_target_handoff::finish(pawn);
-            if (!session.handoff.cinematic())
+            if (session.handoff.cinematic())
+            {
+                combat_target_handoff::finish(pawn);
+            }
+            else
             {
                 character_camera::restore_active_view(pawn);
             }
@@ -347,6 +362,10 @@ namespace kh3ap::character_swap::detail
         const CharacterSwapOperationTimer finish_timer{L"finish", session.target_id};
         try
         {
+            if (!session.handoff.cinematic() && session.handoff.expired(now))
+            {
+                throw std::runtime_error("gameplay_handoff_timeout");
+            }
             if (session.rebind_pending && !rebind_after_travel(now))
             {
                 return nullptr;

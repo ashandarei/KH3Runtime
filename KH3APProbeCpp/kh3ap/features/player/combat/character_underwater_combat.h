@@ -16,6 +16,5 @@ namespace kh3ap::character_underwater_combat
     inline constexpr auto pulse_projectile_path =
         L"/Game/Blueprints/Projectile/Swim/TresProj_PulseWave.TresProj_PulseWave_C";
 
-    void capture_sora(RC::Unreal::UObject* pawn);
     bool prepare(RC::Unreal::UObject* pawn);
 } // namespace kh3ap::character_underwater_combat

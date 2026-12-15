@@ -682,7 +682,7 @@ namespace kh3ap::character_swap
             session.focus = character_integer_value(pawn, L"GetFocusPoint");
             session.target_id = id(pawn);
             session.handoff_pawn = make_uobject_weak(pawn);
-            session.handoff.start_gameplay();
+            session.handoff.start_gameplay(now);
             return true;
         }
     } // namespace detail

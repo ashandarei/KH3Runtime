@@ -39,6 +39,7 @@ namespace kh3ap::combat_blackboard_handoff
         };
         std::vector<Key> keys;
         std::vector<Tick> ticks;
+        std::vector<FWeakObjectPtr> captured_actors;
         std::vector<FWeakObjectPtr> cameras;
         FWeakObjectPtr source;
         ReflectedPropertyCache<64> properties;
@@ -90,11 +91,18 @@ namespace kh3ap::combat_blackboard_handoff
         }
         void capture_ticks(UObject* actor)
         {
-            if (!is_uobject_valid_fast(actor)) return;
+            // Owned components are unique within each actor. Deduplicate the
+            // actor once instead of resolving every previous tick per component.
+            if (!is_uobject_valid_fast(actor) ||
+                std::any_of(captured_actors.begin(), captured_actors.end(),
+                            [actor](const auto& entry) { return entry.Get() == actor; }))
+            {
+                return;
+            }
+            captured_actors.push_back(make_uobject_weak(actor));
             const auto add = [](UObject* target, bool is_actor)
             {
-                if (!is_uobject_valid_fast(target) || std::any_of(ticks.begin(), ticks.end(),
-                    [&](const auto& entry) { return entry.object.Get() == target; })) return;
+                if (!is_uobject_valid_fast(target)) return;
                 const auto* getter = is_actor ? L"IsActorTickEnabled" : L"IsComponentTickEnabled";
                 const auto* setter = is_actor ? L"SetActorTickEnabled" : L"SetComponentTickEnabled";
                 if (!target->GetFunctionByNameInChain(getter) || !target->GetFunctionByNameInChain(setter)) return;
@@ -186,6 +194,8 @@ namespace kh3ap::combat_blackboard_handoff
         {
             for (auto& entry : ticks)
             {
+                // The party joins the same handoff after enemies are suspended.
+                if (entry.suspended) continue;
                 auto* target = entry.object.Get();
                 if (!target) continue;
                 ReflectedFunctionCall hold(target, entry.actor ? L"SetActorTickEnabled" : L"SetComponentTickEnabled", "swap AI hold", 256);
@@ -267,6 +277,7 @@ namespace kh3ap::combat_blackboard_handoff
             }
         }
         ticks.clear();
+        captured_actors.clear();
         keys.clear();
         cameras.clear();
         source = {};

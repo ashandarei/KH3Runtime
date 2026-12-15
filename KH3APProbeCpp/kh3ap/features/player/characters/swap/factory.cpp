@@ -22,7 +22,7 @@
 #include "kh3ap/features/player/combat/character_magic.h"
 #include "kh3ap/features/player/combat/character_style.h"
 #include "kh3ap/features/player/combat/character_shotlock.h"
-#include "kh3ap/features/player/combat/character_underwater_combat.h"
+#include "kh3ap/features/player/combat/character_weapon_collisions.h"
 #include "kh3ap/features/player/combat/kairi_shining_hud.h"
 #include "kh3ap/features/player/combat/combat_target_handoff.h"
 #include "kh3ap/features/world/space/space_service.h"
@@ -324,7 +324,11 @@ namespace kh3ap::character_swap::detail
                     target == static_cast<int>(player_animation_support::PlayerId::Roxas) ||
                         target == static_cast<int>(player_animation_support::PlayerId::Kairi));
                 character_swap_assets::retain_return_class(pawn);
-                character_underwater_combat::capture_sora(pawn);
+                if (target != king_mickey_id && !character_weapon_collisions::capture_sora(pawn))
+                {
+                    character_swap_assets::release_return_class();
+                    throw std::runtime_error("weapon_collision_template_missing");
+                }
             }
             session.hp = character_integer_value(pawn, L"GetHitPoint");
             session.hp_break = CharacterSwapHpBreak::capture(pawn);
@@ -505,38 +509,46 @@ namespace kh3ap::character_swap::detail
         Call change(library, L"BP_TresGameChangePlayer");
         change.object(L"WorldContextObject", pawn);
         change.integer(L"InKind", target);
-        if (!combat_target_handoff::prepare(pawn))
+        try
         {
-            return false;
-        }
+            if (!combat_target_handoff::prepare(pawn))
+            {
+                return false;
+            }
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
-        session.diagnostic_outgoing = make_uobject_weak(pawn);
-        RuntimeEnemyClearService::prepare_protection_handoff(pawn);
+            session.diagnostic_outgoing = make_uobject_weak(pawn);
+            RuntimeEnemyClearService::prepare_protection_handoff(pawn);
 #endif
-        auto floor = cinematic ? FWeakObjectPtr{} : make_uobject_weak(visible_island_floor(pawn));
-        const auto ignore_town_volume =
-            cinematic ? std::nullopt : twilight_volume_detection_disabled(pawn);
+            auto floor = cinematic ? FWeakObjectPtr{} : make_uobject_weak(visible_island_floor(pawn));
+            const auto ignore_town_volume =
+                cinematic ? std::nullopt : twilight_volume_detection_disabled(pawn);
 
-        if (cinematic)
-        {
-            session.handoff.start_cinematic(Clock::now());
-        }
-        else
-        {
-            session.handoff.start_gameplay();
-        }
-        session.outgoing_rail_pawn = make_uobject_weak(pawn);
-        betrayal_trap::prepare_player_swap(pawn);
-        session.travel_character_id =
-            target == king_mickey_id ? -1
-                                     : travel_target_after_swap(session.travel_character_id, target,
-                                                                session.sora_id, cinematic);
+            if (cinematic)
+            {
+                session.handoff.start_cinematic(Clock::now());
+            }
+            else
+            {
+                session.handoff.start_gameplay(Clock::now());
+            }
+            session.outgoing_rail_pawn = make_uobject_weak(pawn);
+            betrayal_trap::prepare_player_swap(pawn);
+            session.travel_character_id =
+                target == king_mickey_id ? -1
+                                         : travel_target_after_swap(session.travel_character_id, target,
+                                                                    session.sora_id, cinematic);
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
-        session.swap_started = begin_timer.started;
+            session.swap_started = begin_timer.started;
 #endif
 
-        run_factory(pawn, target, cinematic, change, floor, controller.local_player);
-        bind_possession(pawn, target, cinematic, controller, ignore_town_volume);
+            run_factory(pawn, target, cinematic, change, floor, controller.local_player);
+            bind_possession(pawn, target, cinematic, controller, ignore_town_volume);
+        }
+        catch (...)
+        {
+            cancel_handoff();
+            throw;
+        }
         return true;
     }
 } // namespace kh3ap::character_swap::detail

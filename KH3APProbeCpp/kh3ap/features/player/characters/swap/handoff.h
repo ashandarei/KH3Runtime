@@ -1,5 +1,6 @@
 #pragma once
 #include <chrono>
+#include <optional>
 
 namespace kh3ap::character_swap::detail
 {
@@ -17,6 +18,7 @@ namespace kh3ap::character_swap::detail
         };
         Phase phase{Phase::Idle};
         Time deadline{};
+        std::optional<Time> blocked_since;
 
     public:
         bool pending() const
@@ -27,13 +29,32 @@ namespace kh3ap::character_swap::detail
         {
             return phase == Phase::Cinematic;
         }
-        void start_gameplay()
+        void start_gameplay(Time now)
         {
             phase = Phase::Gameplay;
+            deadline = now + character_swap_handoff_timeout;
+            blocked_since.reset();
+        }
+        void set_blocked(Time now, bool blocked)
+        {
+            if (phase != Phase::Gameplay)
+            {
+                return;
+            }
+            if (blocked && !blocked_since)
+            {
+                blocked_since = now;
+            }
+            else if (!blocked && blocked_since)
+            {
+                deadline += now - *blocked_since;
+                blocked_since.reset();
+            }
         }
         void start_cinematic(Time now)
         {
             phase = Phase::Cinematic;
+            blocked_since.reset();
             deadline = now + character_swap_handoff_timeout;
         }
         void cinematic_started(Time now)
@@ -46,11 +67,12 @@ namespace kh3ap::character_swap::detail
         }
         bool expired(Time now) const
         {
-            return cinematic() && now > deadline;
+            return pending() && !blocked_since && now > deadline;
         }
         void reset()
         {
             phase = Phase::Idle;
+            blocked_since.reset();
         }
     };
 } // namespace kh3ap::character_swap::detail
