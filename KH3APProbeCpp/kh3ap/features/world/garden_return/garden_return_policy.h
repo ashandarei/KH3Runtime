@@ -2,18 +2,33 @@
 
 #include "kh3ap/features/kh02/core/kh02_host_world.h"
 #include "kh3ap/features/world/space/space_policy.h"
+#include <optional>
 #include <string_view>
 
 namespace kh3ap
 {
-    constexpr bool camp_return_requires_corona_landing(std::wstring_view world)
+    struct CampReturnLanding
     {
-        return world.starts_with(L"World /Game/Levels/ra/");
-    }
+        std::wstring_view flag;
+        std::wstring_view label;
+    };
 
-    constexpr bool camp_return_corona_landing_allowed(std::wstring_view world, bool first_save_point_available)
+    constexpr std::optional<CampReturnLanding> camp_return_landing(std::wstring_view world)
     {
-        return !camp_return_requires_corona_landing(world) || first_save_point_available;
+        // Match the first force-open landing in the Garden portal. Prepare &
+        // Retry can open camp before any destination is selectable.
+        if (world.starts_with(L"World /Game/Levels/ra/"))
+        {
+            return CampReturnLanding{L"gameflow_RA", L"RA_FOREST_EVENT4"};
+        }
+        // Dark Inferno χ, Anti-Aqua and Terra-Xehanort precede KG_RE_SAVE01.
+        if (world.starts_with(L"World /Game/Levels/kg_DLC/kg_04/") ||
+            world.starts_with(L"World /Game/Levels/dw_DLC/dw_22/") ||
+            world.starts_with(L"World /Game/Levels/kg_DLC/kg_08/"))
+        {
+            return CampReturnLanding{L"gameflow_KG_DLC", L"KG_DLC_04_EVENT_07"};
+        }
+        return std::nullopt;
     }
 
     constexpr bool camp_is_kh02_world(std::wstring_view world)
