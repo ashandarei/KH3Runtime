@@ -116,14 +116,12 @@ namespace kh3ap
             {
                 return false;
             }
-            if (!camp_return_requires_corona_landing(current_world))
+            const auto landing = camp_return_landing(current_world);
+            if (!landing)
             {
                 return true;
             }
 
-            // RA_SAVE01 cannot be selected until this authored force-open
-            // rule is reached. Leaving after the opening battle (RA 120)
-            // otherwise strands the player at an empty Garden portal menu.
             auto* compare = owner->GetFunctionByNameInChain(L"GreaterEqual_FlagLabel");
             if (!is_uobject_valid_fast(compare) ||
                 compare->GetParmsSize() != flag_comparison_parameter_bytes)
@@ -139,17 +137,15 @@ namespace kh3ap
             alignas(uint64_t) std::array<std::byte, flag_comparison_storage_bytes>
                 comparison_params{};
             if (!write_name_or_string_function_param(find_function_param_by_name(compare, L"Flag"),
-                                                     comparison_params.data(), L"gameflow_RA") ||
+                                                     comparison_params.data(), landing->flag) ||
                 !write_name_or_string_function_param(find_function_param_by_name(compare, L"label"),
-                                                     comparison_params.data(), L"RA_FOREST_EVENT4"))
+                                                     comparison_params.data(), landing->label))
             {
                 return false;
             }
             owner->ProcessEvent(compare, comparison_params.data());
-            const bool first_save_point_available =
-                static_cast<FBoolProperty*>(comparison_result)
-                    ->GetPropertyValueInContainer(comparison_params.data());
-            return camp_return_corona_landing_allowed(current_world, first_save_point_available);
+            return static_cast<FBoolProperty*>(comparison_result)
+                ->GetPropertyValueInContainer(comparison_params.data());
         }
 
         bool jump_garden()
@@ -563,8 +559,7 @@ namespace kh3ap
                 row_kh02 = in_kh02;
             }
         }
-        // Read story progress only in this native menu event, including
-        // each opening. Reopening restores the row after the story gate.
+        // Reopening restores the row after the story gate.
         const bool enabled = eligible() && (to_space || garden_return_story_allowed(world()));
         if (!row_enabled || *row_enabled != enabled)
         {
@@ -582,6 +577,12 @@ namespace kh3ap
             return false;
         }
         source = world();
+        // Camp reuses the movie across worlds. Recheck on confirmation so
+        // an enabled row from a previous opening cannot bypass the gate.
+        if (!space::camp_returns_to_space(source) && !garden_return_story_allowed(source))
+        {
+            return false;
+        }
         selected_at = Clock::now();
         pending = true;
         phase = L"closing_camp";
