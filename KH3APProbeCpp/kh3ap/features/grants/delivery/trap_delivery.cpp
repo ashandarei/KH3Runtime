@@ -50,8 +50,8 @@ namespace kh3ap
         const auto state = native_traps::view();
         if (!state->head || !state->ready) return;
         if (deathlink::view()->fenced) { native_traps::waiting("deathlink_transition_pending"); return; }
-        // Mickey's receipt commits on activation. Hold the next trap until
-        // possession returns, even if the ten-second effect has expired.
+        // Mickey's receipt commits on activation or failed initialization.
+        // Keep the next trap queued until Sora has regained control.
         if (character_swap::king_mickey_trap_locked())
         {
             native_traps::waiting("king_mickey_trap_active");

@@ -80,6 +80,10 @@ namespace kh3ap::character_swap::detail
         {
             auto* incoming = player();
             const bool cinematic = session.handoff.cinematic();
+            if (world && session.swap_world.Get() == world && session.target_id == king_mickey_id)
+            {
+                fail_trap_initialization();
+            }
             cancel_handoff();
             if (cinematic)
             {
@@ -184,7 +188,7 @@ namespace kh3ap::character_swap::detail
             if (session.handoff.cinematic())
             {
                 if (character_integer_value(pawn, L"GetMaxHitPoint") < 1 ||
-                    character_integer_value(pawn, L"GetMaxMagicPoint") < 0)
+                    (!session.hp_only && character_integer_value(pawn, L"GetMaxMagicPoint") < 0))
                 {
                     return false;
                 }
@@ -208,12 +212,7 @@ namespace kh3ap::character_swap::detail
             {
                 session.owned_hero = make_uobject_weak(pawn);
                 session.active_character_id = session.target_id;
-                if (session.target_id == king_mickey_id)
-                {
-                    session.stats.apply_base(pawn);
-                    session.stats.synchronize_totals(pawn);
-                }
-                else
+                if (!session.hp_only)
                 {
                     session.stats.apply_shared_progression(pawn);
                 }
@@ -247,6 +246,10 @@ namespace kh3ap::character_swap::detail
             health.integer(L"InHP", std::clamp(session.hp, 1,
                                                character_integer_value(pawn, L"GetMaxHitPoint")));
             health.run();
+            if (session.hp_only)
+            {
+                return;
+            }
             character_magic::restore(pawn);
             Call focus_gauge(pawn, L"SetFocusPoint");
             focus_gauge.integer(
@@ -309,6 +312,13 @@ namespace kh3ap::character_swap::detail
                 session.swap_started = {};
             }
 #endif
+            if (session.hp_only)
+            {
+                RC::Output::send<RC::LogLevel::Normal>(
+                    STR("[KH3APProbeCpp] Experimental character ready id={} hp_only=true\n"),
+                    session.target_id);
+                return;
+            }
             const auto actual = CharacterSwapStats::totals(pawn);
             RC::Output::send<RC::LogLevel::Normal>(
                 STR("[KH3APProbeCpp] Experimental character ready id={} level={} "
@@ -319,6 +329,10 @@ namespace kh3ap::character_swap::detail
 
         void recover_failure(const std::exception& failure)
         {
+            if (session.handoff.pending() && session.target_id == king_mickey_id)
+            {
+                fail_trap_initialization();
+            }
             // The native factory may already have possessed the incoming pawn.
             // Keep that verified ownership so a preparation failure can return
             // to Sora instead of stranding an unregistered alternate.

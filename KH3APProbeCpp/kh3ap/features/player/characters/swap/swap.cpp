@@ -246,7 +246,20 @@ namespace kh3ap::character_swap
         {
             return false;
         }
-        return begin(pawn, target);
+        try
+        {
+            return begin(pawn, target);
+        }
+        catch (const std::exception&)
+        {
+            // A factory exception can occur before finish_pending_swap runs.
+            // A normal dispatch rejection above or in begin remains retryable.
+            if (starting_trap)
+            {
+                fail_trap_initialization();
+            }
+            throw;
+        }
     }
 
     bool preparation_pending(int target)
@@ -277,7 +290,7 @@ namespace kh3ap::character_swap
     void refresh_victory_bonuses()
     {
         auto* pawn = current_hero();
-        if (!pawn || session.handoff.pending())
+        if (!pawn || session.handoff.pending() || id(pawn) == king_mickey_id)
         {
             return;
         }

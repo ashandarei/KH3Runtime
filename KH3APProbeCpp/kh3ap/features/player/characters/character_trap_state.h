@@ -1,6 +1,8 @@
 #pragma once
 
 #include <chrono>
+#include <cstdint>
+#include <utility>
 
 namespace kh3ap::character_swap
 {
@@ -23,6 +25,7 @@ namespace kh3ap::character_swap
         Clock::time_point expires{};
         Clock::time_point next_water_check{};
         int return_player{-1};
+        int64_t receipt_index{-1};
 
         bool locked() const
         {
@@ -41,16 +44,33 @@ namespace kh3ap::character_swap
             next_water_check = now + std::chrono::milliseconds(100);
             return true;
         }
-        void prepare(int player)
+        void prepare(int player, int64_t receipt = -1)
         {
             return_player = player;
+            receipt_index = receipt;
             phase = Phase::Preparing;
         }
-        void activated(Clock::time_point now)
+        // Only a dispatched Mickey swap can spend the receipt. Keep it pending
+        // across readiness deferrals and never spend it again on the way back.
+        [[nodiscard]] int64_t initialization_failed()
         {
+            if (phase != Phase::Starting)
+            {
+                return -1;
+            }
+            phase = Phase::Returning;
+            return std::exchange(receipt_index, -1);
+        }
+        [[nodiscard]] int64_t activated(Clock::time_point now)
+        {
+            if (phase != Phase::Starting)
+            {
+                return -1;
+            }
             phase = Phase::Active;
             next_water_check = now;
             expires = now + character_trap_prepare_timeout;
+            return std::exchange(receipt_index, -1);
         }
         void clear()
         {

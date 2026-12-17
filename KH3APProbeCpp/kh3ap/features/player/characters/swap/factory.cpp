@@ -10,6 +10,7 @@
 #include "kh3ap/features/player/character_ids.h"
 #include "kh3ap/features/player/characters/swap/timing.h"
 #include "kh3ap/features/player/characters/character_profile.h"
+#include "kh3ap/features/player/characters/character_bonus_policy.h"
 #include "kh3ap/features/player/characters/character_pawn_pool.h"
 #include "kh3ap/features/player/characters/swap/assets.h"
 #include "kh3ap/features/player/characters/swap/effects.h"
@@ -308,11 +309,14 @@ namespace kh3ap::character_swap::detail
             {
                 return false;
             }
-            CharacterSwapStats::validate(pawn);
+            if (returning && id(pawn) != king_mickey_id)
+            {
+                CharacterSwapStats::validate(pawn);
+            }
             if (!returning)
             {
                 session.sora_id = id(pawn);
-                if (!session.stats.capture(pawn))
+                if (target != king_mickey_id && !session.stats.capture(pawn))
                 {
                     return false;
                 }
@@ -326,11 +330,7 @@ namespace kh3ap::character_swap::detail
                 character_swap_assets::retain_return_class(pawn);
                 character_underwater_combat::capture_sora(pawn);
             }
-            session.hp = character_integer_value(pawn, L"GetHitPoint");
-            session.hp_break = CharacterSwapHpBreak::capture(pawn);
-            character_magic::capture(pawn);
-            session.focus = character_integer_value(pawn, L"GetFocusPoint");
-
+            capture_resources(pawn, target);
             return true;
         }
 
@@ -473,6 +473,23 @@ namespace kh3ap::character_swap::detail
             }
         }
     } // namespace
+
+    void capture_resources(UObject* pawn, int target, bool rebind)
+    {
+        session.hp = character_integer_value(pawn, L"GetHitPoint");
+        session.hp_only = character_bonuses::hp_only_swap(id(pawn), target);
+        session.hp_break.reset();
+        if (session.hp_only)
+        {
+            return;
+        }
+        if (!rebind)
+        {
+            session.hp_break = CharacterSwapHpBreak::capture(pawn);
+        }
+        character_magic::capture(pawn);
+        session.focus = character_integer_value(pawn, L"GetFocusPoint");
+    }
 
     void finish_party_handoff(UObject* pawn)
     {
