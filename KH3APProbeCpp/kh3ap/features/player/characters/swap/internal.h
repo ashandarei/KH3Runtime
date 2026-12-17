@@ -54,6 +54,7 @@ namespace kh3ap::character_swap::detail
         FWeakObjectPtr diagnostic_outgoing;
 #endif
         int sora_id{}, target_id{-1}, hp{}, focus{};
+        bool hp_only{};
         std::optional<CharacterSwapHpBreak> hp_break;
         CharacterSwapStats stats;
         int active_character_id{-1};
@@ -90,6 +91,7 @@ namespace kh3ap::character_swap::detail
     bool island_floor_pending();
     void cancel_handoff();
     void finish_party_handoff(UObject* pawn);
+    void capture_resources(UObject* pawn, int target, bool rebind = false);
     bool begin(UObject* pawn, int target, bool cinematic = false);
     UObject* finish_pending_swap(Clock::time_point now);
 
@@ -108,6 +110,7 @@ namespace kh3ap::character_swap::detail
     void tick_ascension(Clock::time_point now);
     void tick_character_trap(Clock::time_point now);
     void clear_trap();
+    void fail_trap_initialization();
     void activate_trap(Clock::time_point now);
     bool restore_trap_hud();
 

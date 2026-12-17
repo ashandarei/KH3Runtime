@@ -5,6 +5,21 @@ using namespace kh3ap::character_bonuses;
 
 int main()
 {
+    using kh3ap::PlayerId;
+    using kh3ap::player_id_value;
+    constexpr int mickey = player_id_value(PlayerId::KingMickey);
+    for (const auto variant : {PlayerId::Sora, PlayerId::SoraCaribbean, PlayerId::SoraYozora})
+    {
+        const int player = player_id_value(variant);
+        assert(hp_only_swap(player, mickey));
+        assert(hp_only_swap(mickey, player));
+        for (const auto ally : {PlayerId::Aqua, PlayerId::Riku, PlayerId::Kairi, PlayerId::Roxas})
+        {
+            assert(!hp_only_swap(player, player_id_value(ally)));
+            assert(!hp_only_swap(player_id_value(ally), player));
+        }
+    }
+
     std::array<uint8_t, record_size> sora{}, alternate{};
     alternate[0] = 3;
     alternate[1] = 16;

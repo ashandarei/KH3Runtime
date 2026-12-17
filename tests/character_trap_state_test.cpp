@@ -18,14 +18,16 @@ int main()
     const auto started = CharacterTrapState::Clock::now();
     assert(!trap.locked());
     check_delivery(false);
-    trap.prepare(13);
+    trap.prepare(13, 42);
     assert(!trap.check_water(started));
     check_delivery(true);
     assert(trap.locked() && trap.return_player == 13);
     assert(!trap.due(started + std::chrono::hours(1)));
     trap.phase = CharacterTrapState::Phase::Starting;
     check_delivery(true);
-    trap.activated(started);
+    assert(trap.activated(started) == 42);
+    assert(trap.initialization_failed() == -1);
+    assert(trap.phase == CharacterTrapState::Phase::Active);
     assert(trap.check_water(started));
     assert(!trap.check_water(started + std::chrono::milliseconds(99)));
     assert(trap.check_water(started + std::chrono::milliseconds(100)));
@@ -40,6 +42,35 @@ int main()
     check_delivery(false);
     assert(!trap.locked() && !trap.due(started + std::chrono::hours(1)));
     assert(trap.return_player == -1);
+
+    // Unsafe dispatch and travel cancellation leave the receipt in the queue.
+    trap.prepare(1, 0);
+    assert(trap.initialization_failed() == -1);
+    assert(trap.phase == CharacterTrapState::Phase::Preparing);
+    trap.phase = CharacterTrapState::Phase::Starting;
+    trap.clear();
+    assert(trap.initialization_failed() == -1);
+    assert(!trap.locked());
+
+    // A failed Mickey handoff spends even receipt zero exactly once. Late
+    // completion must not start the timer or unlock another trap during recovery.
+    trap.prepare(1, 0);
+    trap.phase = CharacterTrapState::Phase::Starting;
+    assert(trap.initialization_failed() == 0);
+    assert(trap.initialization_failed() == -1);
+    assert(trap.activated(started) == -1);
+    assert(trap.phase == CharacterTrapState::Phase::Returning && trap.return_player == 1);
+    assert(!trap.due(started + std::chrono::hours(1)));
+    check_delivery(true);
+    trap.clear();
+    check_delivery(false);
+
+    // Diagnostic swaps have no AP receipt but still need to return to Sora.
+    trap.prepare(1);
+    trap.phase = CharacterTrapState::Phase::Starting;
+    assert(trap.initialization_failed() == -1);
+    assert(trap.phase == CharacterTrapState::Phase::Returning);
+    trap.clear();
 
     assert(find_runtime_trap_spec(king_mickey_trap_token, king_mickey_trap_method));
     assert(find_runtime_trap_spec(betrayal_trap_token, betrayal_trap_method));

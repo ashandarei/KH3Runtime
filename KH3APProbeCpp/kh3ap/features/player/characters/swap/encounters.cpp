@@ -72,7 +72,6 @@ namespace kh3ap::character_swap
         CharacterTrapState trap;
         FWeakObjectPtr trap_world;
         FWeakObjectPtr trap_cockpit;
-        int64_t trap_receipt_index{-1};
         Clock::time_point trap_prepare_deadline{};
         constexpr int32_t normal_hud_command_mode = 0;
         constexpr int32_t king_mickey_hud_command_mode = 4;
@@ -81,20 +80,26 @@ namespace kh3ap::character_swap
         {
             restore_trap_hud();
             trap.clear();
-            trap_receipt_index = -1;
             trap_world = {};
             request_asset_preload(selected_character());
         }
 
+        void fail_trap_initialization()
+        {
+            if (const auto receipt = trap.initialization_failed(); receipt >= 0)
+            {
+                native_traps::applied(receipt);
+                RC::Output::send<RC::LogLevel::Warning>(
+                    STR("[KH3APProbeCpp] King Mickey Trap initialization failed, consumed index={}\n"),
+                    receipt);
+            }
+        }
+
         void activate_trap(Clock::time_point now)
         {
-            trap.activated(now);
-            // Commit the receipt only after Mickey is actually ready. A crash
-            // during preload/factory setup leaves the durable queue pending.
-            if (trap_receipt_index >= 0)
+            if (const auto receipt = trap.activated(now); receipt >= 0)
             {
-                native_traps::applied(trap_receipt_index);
-                trap_receipt_index = -1;
+                native_traps::applied(receipt);
             }
         }
 
@@ -444,7 +449,6 @@ namespace kh3ap::character_swap
             trap.clear();
             trap_world = {};
             trap_cockpit = {};
-            trap_receipt_index = -1;
         }
 
         void tick_ascension(Clock::time_point now)
@@ -540,8 +544,7 @@ namespace kh3ap::character_swap
         }
         trap_cockpit = make_uobject_weak(cockpit);
         request_asset_preload(king_mickey_id);
-        trap.prepare(id(pawn));
-        trap_receipt_index = receipt_index;
+        trap.prepare(id(pawn), receipt_index);
         trap_world = make_uobject_weak(kh02_current_world());
         trap_prepare_deadline = Clock::now() + character_swap_prepare_timeout;
         return true;

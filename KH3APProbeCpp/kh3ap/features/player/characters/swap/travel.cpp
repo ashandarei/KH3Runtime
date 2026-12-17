@@ -333,10 +333,7 @@ namespace kh3ap::character_swap
             // initializes those bindings.
             // Cinematic input is already locked; ordinary input readiness is not
             // an appropriate gate for this owned-pawn lifecycle transition.
-            session.hp = character_integer_value(outgoing, L"GetHitPoint");
-            session.hp_break = CharacterSwapHpBreak::capture(outgoing);
-            character_magic::capture(outgoing);
-            session.focus = character_integer_value(outgoing, L"GetFocusPoint");
+            capture_resources(outgoing, session.sora_id);
             if (!combat_target_handoff::prepare(outgoing))
             {
                 return;
@@ -676,11 +673,8 @@ namespace kh3ap::character_swap
             // A native map transition can reconstruct the selected pawn.
             // Rebind only after the existing player-start event, then stop.
             session.swap_world = make_uobject_weak(actor_owning_world(pawn));
-            session.hp = character_integer_value(pawn, L"GetHitPoint");
-            session.hp_break.reset();
-            character_magic::capture(pawn);
-            session.focus = character_integer_value(pawn, L"GetFocusPoint");
             session.target_id = id(pawn);
+            capture_resources(pawn, session.target_id, true);
             session.handoff_pawn = make_uobject_weak(pawn);
             session.handoff.start_gameplay();
             return true;

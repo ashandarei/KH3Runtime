@@ -36,9 +36,6 @@ namespace kh3ap::character_swap
         constexpr size_t base_level_offset = 0x40;
         constexpr size_t base_stats_offset = 0x50;
         constexpr int maximum_sora_level = 99;
-        constexpr int maximum_stat_adjustment = 9999;
-        constexpr int maximum_stat_sync_attempts = 3;
-
         constexpr int alternate_max_ap = 100;
         constexpr unsigned int first_stat_boost_item = 0x202;
         constexpr size_t supplemental_records_offset = 0x9572ac;
@@ -376,21 +373,7 @@ namespace kh3ap::character_swap
         {
             return false;
         }
-        sora_totals = totals(pawn);
         return true;
-    }
-
-    auto CharacterSwapStats::apply_base(UObject* pawn) const -> void
-    {
-        auto* parameter = parameters(pawn);
-        std::memcpy(reinterpret_cast<std::byte*>(parameter) + base_level_offset, &sora_level,
-                    sizeof(sora_level));
-        std::memcpy(reinterpret_cast<std::byte*>(parameter) + base_stats_offset, sora_stats.data(),
-                    sizeof(sora_stats));
-        auto* base_stats =
-            reinterpret_cast<int32_t*>(reinterpret_cast<std::byte*>(parameter) + base_stats_offset);
-        base_stats[base_ability_point_index] = alternate_max_ap;
-        synchronize_bonuses(pawn);
     }
 
     void CharacterSwapStats::apply_shared_progression(UObject* pawn)
@@ -419,39 +402,6 @@ namespace kh3ap::character_swap
         std::memcpy(reinterpret_cast<std::byte*>(parameter) + base_stats_offset, stats.data(),
                     sizeof(stats));
         synchronize_bonuses(pawn);
-    }
-
-    auto CharacterSwapStats::synchronize_totals(UObject* pawn) const -> void
-    {
-        auto* parameter = parameters(pawn);
-        constexpr std::array<size_t, 5> fields{0, 1, 3, 4, 5};
-        // Compensate for each alternate's own weapon/gear, without borrowing
-        // Sora's equipment or retaining pointers into its retired pawn.
-        for (int attempt = 0; attempt < maximum_stat_sync_attempts; ++attempt)
-        {
-            const auto actual = totals(pawn);
-            if (actual == sora_totals)
-            {
-                break;
-            }
-            for (size_t index = 0; index < fields.size(); ++index)
-            {
-                auto* field = reinterpret_cast<int32_t*>(reinterpret_cast<std::byte*>(parameter) +
-                                                         base_stats_offset) +
-                              fields[index];
-                const auto adjusted =
-                    static_cast<int64_t>(*field) + sora_totals[index] - actual[index];
-                if (adjusted < -maximum_stat_adjustment || adjusted > maximum_stat_adjustment)
-                {
-                    throw std::runtime_error("character_stat_adjustment_range");
-                }
-                *field = static_cast<int32_t>(adjusted);
-            }
-        }
-        if (totals(pawn) != sora_totals)
-        {
-            throw std::runtime_error("character_stat_readback_mismatch");
-        }
     }
 
     void CharacterSwapStats::synchronize_bonuses(UObject* pawn)

@@ -46,7 +46,6 @@ namespace kh3ap::character_magic
             kairi_meter,
             roxas_meter,
             riku_meter,
-            mickey_meter,
             meter_count,
         };
         constexpr auto first_spell_meter = aqua_meter;
@@ -203,10 +202,6 @@ namespace kh3ap::character_magic
             if (id == player_id_value(PlayerId::Riku))
             {
                 return riku_meter;
-            }
-            if (id == player_id_value(PlayerId::KingMickey))
-            {
-                return mickey_meter;
             }
             return -1;
         }

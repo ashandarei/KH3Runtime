@@ -1,5 +1,7 @@
 #pragma once
 
+#include "kh3ap/features/player/player_ids.h"
+
 #include <array>
 #include <cstdint>
 #include <span>
@@ -8,6 +10,13 @@
 
 namespace kh3ap::character_bonuses
 {
+    // The temporary MiRx pawn keeps its native stats and has no Focus gauge.
+    constexpr bool hp_only_swap(int outgoing, int incoming)
+    {
+        return outgoing == player_id_value(PlayerId::KingMickey) ||
+               incoming == player_id_value(PlayerId::KingMickey);
+    }
+
     inline constexpr size_t record_size = 0x9c0;
     inline constexpr size_t bonus_offset = 0x960;
     inline constexpr std::array<uint8_t, 12> shared_kinds{1, 2, 3, 4, 5, 8, 9, 10, 11, 16, 17, 18};
