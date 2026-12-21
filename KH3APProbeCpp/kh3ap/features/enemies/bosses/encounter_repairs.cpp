@@ -14,7 +14,7 @@
 #include <Unreal/UClass.hpp>
 #include <Unreal/UFunction.hpp>
 #include <Unreal/UObjectGlobals.hpp>
-#include <Unreal/Hooks.hpp>
+#include "kh3ap/hooks/process_event_callbacks.h"
 
 #include <DynamicOutput/DynamicOutput.hpp>
 #include <algorithm>
@@ -633,7 +633,7 @@ namespace kh3ap::enemy_remap_detail
                 FName{event.name.data(), FNAME_Add}, event.area);
         }
         base_kg_area_a_phase3_event = FName{L"kg_02_gameflow_REvt_BattleArea_A_SetPhase3", FNAME_Add};
-        Hook::RegisterProcessEventPostCallback(&repair_kg_boss_phase_handoff);
+        process_events::subscribe_post(&repair_kg_boss_phase_handoff);
     }
 
     auto read_boss_gameflow_flag(std::wstring_view flag_name) -> std::optional<int64_t>

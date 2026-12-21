@@ -7,7 +7,7 @@
 #include "kh3ap/core/reflection/reflection_core.h"
 
 #include <DynamicOutput/DynamicOutput.hpp>
-#include <Unreal/Hooks.hpp>
+#include "kh3ap/hooks/process_event_callbacks.h"
 #include <Unreal/Property/FArrayProperty.hpp>
 #include <Unreal/TArray.hpp>
 #include <Unreal/UClass.hpp>
@@ -132,6 +132,6 @@ namespace kh3ap::party_tree
             return;
         }
         unpossessed = FName(L"ReceiveUnpossessed", FNAME_Add);
-        Hook::RegisterProcessEventPreCallback(&before_unpossessed);
+        process_events::subscribe_pre(&before_unpossessed);
     }
 } // namespace kh3ap::party_tree

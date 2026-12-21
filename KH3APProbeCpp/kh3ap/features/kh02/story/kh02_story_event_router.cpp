@@ -11,7 +11,7 @@
 #include <Unreal/UObject.hpp>
 #include <Unreal/UClass.hpp>
 #include <Unreal/UFunction.hpp>
-#include <Unreal/Hooks.hpp>
+#include "kh3ap/hooks/process_event_callbacks.h"
 #include <array>
 #include <algorithm>
 #include <utility>
@@ -289,7 +289,7 @@ namespace kh3ap
             {
                 return;
             }
-            Hook::RegisterProcessEventPreCallback(
+            process_events::subscribe_pre(
                 [](UObject* object, UFunction* function, void* parameters)
                 {
                     if (auto* router = active)
@@ -297,7 +297,7 @@ namespace kh3ap
                         router->route(object, function, parameters);
                     }
                 });
-            Hook::RegisterProcessEventPostCallback(&kh02_gear_damage::after_event);
+            process_events::subscribe_post(&kh02_gear_damage::after_event);
             listener_registered = true;
         }
     };

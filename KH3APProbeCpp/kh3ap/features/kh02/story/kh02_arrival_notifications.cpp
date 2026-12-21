@@ -6,7 +6,7 @@
 #include "kh3ap/core/objects/uobject_weak.h"
 #include <Unreal/UObject.hpp>
 #include <Unreal/UFunction.hpp>
-#include <Unreal/Hooks.hpp>
+#include "kh3ap/hooks/process_event_callbacks.h"
 #include <Unreal/NameTypes.hpp>
 #define NOMINMAX
 #include <Windows.h>
@@ -135,7 +135,7 @@ namespace kh3ap
             }
             if (!post_registered)
             {
-                Hook::RegisterProcessEventPostCallback(
+                process_events::subscribe_post(
                     [](UObject* object, UFunction* function, void* params)
                     {
                         auto* owner = active;

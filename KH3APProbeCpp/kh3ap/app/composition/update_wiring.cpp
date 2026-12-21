@@ -35,6 +35,7 @@
 #include "kh3ap/features/journal/ingredient_journal_service.h"
 #include "kh3ap/features/colors/color_service.h"
 #include "kh3ap/features/world/startup/fast_new_game_service.h"
+#include "kh3ap/features/world/garden_return/garden_return_service.h"
 #include "kh3ap/features/kh02/runtime/kh02_runtime.h"
 #include "kh3ap/features/party/party_member_service.h"
 #include "kh3ap/features/story/cutscenes/shoot_flow_restore_helpers.h"
@@ -349,6 +350,12 @@ namespace kh3ap
         m_randomizer_test.tick(unreal_initialized);
         phase_trace.mark(STR("randomizer_test"));
 #endif
+        if (unreal_initialized && m_autosave_probe.consume_system_save())
+        {
+            m_fast_new_game.system_save_completed(
+                m_native_hook_service.title_or_ui_controller_active() ||
+                RuntimeGardenReturnService::camp_menu_open());
+        }
         m_fast_new_game.tick(unreal_initialized,
                              m_native_hook_service.title_or_ui_controller_active());
         phase_trace.mark(STR("fast_new_game"));

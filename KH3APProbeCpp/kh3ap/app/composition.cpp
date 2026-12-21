@@ -12,6 +12,7 @@
 #include "kh3ap/bridge/transport/pipe_transport.h"
 #include "kh3ap/hooks/patches/startup_movie_bypass.h"
 #include "kh3ap/features/ui/photo_loading_captions.h"
+#include "kh3ap/hooks/process_event_callbacks.h"
 #include <DynamicOutput/DynamicOutput.hpp>
 #include <Unreal/UObjectGlobals.hpp>
 
@@ -24,6 +25,7 @@ namespace kh3ap
 
     RuntimeComposition::Impl::Impl()
     {
+        process_events::install();
         install_startup_movie_bypass();
         configure_runtime_controller_input(character_controller_input_policy());
         m_steam_platform_recovery.capture_early_platform_state();

@@ -96,6 +96,10 @@ namespace kh3ap
                                   : action == L"right_trigger"   ? L"Gamepad_RightTrigger"
                                   : action == L"command_up"      ? L"Gamepad_DPad_Up"
                                   : action == L"command_down"    ? L"Gamepad_DPad_Down"
+#if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
+                                  : action == L"command_left"    ? L"Gamepad_DPad_Left"
+                                  : action == L"command_right"   ? L"Gamepad_DPad_Right"
+#endif
                                   : action == L"command_confirm" ? L"Gamepad_FaceButton_Bottom"
                                   : action == L"command_cancel"  ? L"Gamepad_FaceButton_Right"
                                   : action == L"pooh_shoot"      ? L"LeftMouseButton"

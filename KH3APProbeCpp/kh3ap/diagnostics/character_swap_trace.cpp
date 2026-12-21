@@ -4,7 +4,7 @@
 #include "kh3ap/core/objects/uobject_validity.h"
 #include "kh3ap/bridge/utilities.h"
 #include "kh3ap/features/kh02/runtime/kh02_world_context.h"
-#include <Unreal/Hooks.hpp>
+#include "kh3ap/hooks/process_event_callbacks.h"
 #include <Unreal/UClass.hpp>
 #include <Unreal/UFunction.hpp>
 #include <nlohmann/json.hpp>
@@ -155,8 +155,8 @@ namespace kh3ap::character_swap_trace
         if (!registered)
         {
             game_thread = GetCurrentThreadId();
-            Hook::RegisterProcessEventPreCallback(before);
-            Hook::RegisterProcessEventPostCallback(after);
+            process_events::subscribe_pre(before);
+            process_events::subscribe_post(after);
             registered = true;
         }
         requested_until = Clock::now() + request_lifetime;

@@ -2,7 +2,7 @@
 #include "kh3ap/core/reflection/reflection_core.h"
 #include "kh3ap/core/objects/uobject_validity.h"
 #include <DynamicOutput/DynamicOutput.hpp>
-#include <Unreal/Hooks.hpp>
+#include "kh3ap/hooks/process_event_callbacks.h"
 #include <Unreal/NameTypes.hpp>
 #include <Unreal/Property/FBoolProperty.hpp>
 #include <Unreal/UClass.hpp>
@@ -113,7 +113,7 @@ namespace kh3ap
                 camera_class = FName(runtime_olympus_collapse_camera_class, FNAME_Add);
                 begin_play = FName(L"ReceiveBeginPlay", FNAME_Add);
                 start_event = FName(L"he_03_gameflow_Evt_ms024s_01_start", FNAME_Add);
-                Hook::RegisterProcessEventPreCallback(&before_collapse_event);
+                process_events::subscribe_pre(&before_collapse_event);
             });
         }
         if (result != OlympusCollapseCameraResult::already_applied)

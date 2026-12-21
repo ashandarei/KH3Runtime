@@ -67,8 +67,14 @@ namespace kh3ap
                     now >= next_counter_flush_);
         }
         auto update(std::chrono::steady_clock::time_point now) -> void;
+        auto consume_system_save() -> bool
+        {
+            return system_save_pending_.load(std::memory_order_acquire) &&
+                   system_save_pending_.exchange(false, std::memory_order_acq_rel);
+        }
 
     private:
+        std::atomic<bool> system_save_pending_{false};
         struct X64DetourDeleter
         {
             auto operator()(PLH::x64Detour* detour) const noexcept -> void;
@@ -129,6 +135,7 @@ namespace kh3ap
             void* handle{};
             int32_t slot_number{-1};
             std::wstring path{};
+            bool system_save{};
             bool olympus_coliseum_progress{};
             uint64_t open_event_index{};
             uint64_t bytes_written{};

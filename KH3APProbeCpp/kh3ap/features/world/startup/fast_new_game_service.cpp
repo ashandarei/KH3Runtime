@@ -62,13 +62,18 @@ void RuntimeFastNewGameService::refresh_settings()
 }
 
 void RuntimeFastNewGameService::tick(bool initialized, bool title_active) {
-    if (!initialized || !title_active || new_game_dispatched_ || existing_saves_) return;
-    refresh_settings();
-    if (!settings_) return;
+    if (initialized && !title_active && config_load_ != ConfigLoad::none)
+        finish_config_load();
+    if (!initialized || !title_active || new_game_dispatched_) return;
+    if (existing_saves_ && !config_pending_) return;
+    if (!existing_saves_) refresh_settings();
+    if (!settings_ && !config_pending_) return;
 
     const auto& bridge = settings_requests_.directory();
-    const auto& [options, difficulty, setup, direct] = *settings_;
     const auto now = std::chrono::steady_clock::now();
+    if (config_deadline_ == std::chrono::steady_clock::time_point{})
+        config_deadline_ = now + std::chrono::minutes(2);
+    if (now >= config_deadline_) config_pending_ = false;
     try {
         // While automation is armed, the native startup guard must run before
         // the one-frame notice enqueue.
@@ -94,6 +99,9 @@ void RuntimeFastNewGameService::tick(bool initialized, bool title_active) {
         // later. Once any save appears, leave this launch entirely manual.
         const auto eligibility=runtime_fast_start_eligibility(title);
         if (eligibility==FastStartEligibility::waiting) return;
+        if (config_pending_) initialize_config(title, eligibility);
+        if (!settings_ || existing_saves_) return;
+        const auto& [options, difficulty, setup, direct] = *settings_;
         if (eligibility==FastStartEligibility::existing) {
             existing_saves_=true;
             write_text_file(*bridge / "fast_new_game_status.json",
@@ -122,6 +130,8 @@ void RuntimeFastNewGameService::tick(bool initialized, bool title_active) {
         }
     } catch (const std::exception& error) {
         // Fail closed until preferences change; leave the normal menus usable.
+        config_pending_ = false;
+        if (!settings_) return;
         settings_.reset();
         const std::string reason = error.what();
         write_text_file(*bridge / "fast_new_game_status.json",
