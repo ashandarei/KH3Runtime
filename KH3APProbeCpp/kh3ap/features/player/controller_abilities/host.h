@@ -87,6 +87,8 @@ namespace kh3ap
         std::array<std::wstring_view, controller_ability_detail::setter_index::count>
             setter_paths_{};
         FWeakObjectPtr restriction_pawn_{};
+        // Pooled alternates can be possessed again after a Magic grant.
+        std::vector<FWeakObjectPtr> alternate_magic_locks_;
         bool story_restricts_magic_{};
         bool story_restricts_links_{};
         bool map_ready_pending_{};

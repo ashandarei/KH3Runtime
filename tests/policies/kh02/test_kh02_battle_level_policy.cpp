@@ -43,7 +43,11 @@ int main()
     assert(kh02_hero_battle_level(2, 10, {}, {false, -10}, false) == 50);
     assert(kh02_hero_battle_level(2, 10, {}, {true, 5}, true) == 50);
     assert(kh02_hero_battle_level(99, 10, {}, {true, 10}, false) == 50);
-    assert(kh02_hero_battle_level(2, 0, 50, {true, 5}, true) == 2);
+    assert(kh02_hero_battle_level(2, 0, 50, {true, 5}, true) == 50);
+    const auto aqua = kh02_hero_battle_level(60, 10, {}, {true, 0}, true);
+    assert(aqua == 50);
+    assert(kh02_hero_battle_level(60, 0, 3, {true, 0}, true) == aqua);
+    assert(kh02_hero_battle_level(60, 0, 99, {false, 5}, true) == aqua);
     assert(kh02_hero_battle_level(2, 0, 50, {false, 5}, false) == 2);
     assert(kh02_hero_battle_level(2, 0, 1, {true, -3}, false) == 2);
     assert(kh02_hero_battle_level(2, 0, 99, {true, 10}, false) == 99);

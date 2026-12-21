@@ -1,4 +1,5 @@
 #include "kh3ap/core/platform/game_build.h"
+#include "kh3ap/core/objects/uobject_weak.h"
 #include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/player/combat/aqua_style_unlock.h"
 #include "kh3ap/features/player/combat/kairi_style_unlock.h"
@@ -8,6 +9,7 @@
 #include "kh3ap/features/player/characters/alternate_abilities.h"
 #include "kh3ap/features/player/characters/character_exploration.h"
 #include "kh3ap/features/player/combat/character_magic.h"
+#include "kh3ap/features/player/combat/character_union_cross.h"
 #include "kh3ap/features/player/controller_abilities/host.h"
 
 #include "kh3ap/features/kh02/story/kh02_story.h"
@@ -16,6 +18,7 @@
 #include "kh3ap/features/grants/vbonus/vbonus_grant_call_helpers.h"
 #include "kh3ap/core/reflection/reflection_core.h"
 #include <DynamicOutput/DynamicOutput.hpp>
+#include <algorithm>
 #include <cstddef>
 #include <cstring>
 #include <utility>
@@ -217,6 +220,41 @@ namespace kh3ap
             }
             return false;
         }
+        // MP alone cannot gate Aqua's native shortcuts, especially with Links only.
+        std::erase_if(alternate_magic_locks_, [](const auto& weak) { return !weak.Get(); });
+        const auto matches = [aqua](const auto& weak) { return weak.Get() == aqua; };
+        const bool applied = std::any_of(alternate_magic_locks_.begin(), alternate_magic_locks_.end(), matches);
+        const bool restricted = (restrictions_before & restriction_bits::magic) != 0;
+        const auto gates = resolve_alternate_magic_link_gates(
+            owned.magic, owned.links, restricted, applied);
+        if (is_aqua && kh02_current_story_world() && gates.magic_restricted)
+        {
+            // 0.2 can enter without ever preparing a KH3 character swap.
+            // Reuse the alternate command dispatcher for stale shortcuts.
+            character_union_cross::initialize();
+        }
+        if (restricted != gates.magic_restricted)
+        {
+            const auto pawn = make_uobject_weak(aqua);
+            if (pawn.Get() != aqua ||
+                !call_setter(controller, setter_index::magic_restriction, gates.magic_restricted, failure))
+            {
+                return false;
+            }
+            if (gates.magic_restricted && !applied)
+            {
+                alternate_magic_locks_.push_back(pawn);
+            }
+        }
+        if (!gates.magic_restricted && applied)
+        {
+            std::erase_if(alternate_magic_locks_, matches);
+        }
+        if (!(restrictions_before & restriction_bits::links) &&
+            !call_setter(controller, setter_index::links_restriction, true, failure))
+        {
+            return false;
+        }
         if (!kh02rewards::apply_shared_unlock_plan(*before, plan,
                                                    [&](size_t setter, bool enabled)
                                                    {
@@ -234,16 +272,13 @@ namespace kh3ap
         {
             return false;
         }
-        if (!(restrictions_before & restriction_bits::links) &&
-            !call_setter(controller, setter_index::links_restriction, true, failure))
-        {
-            return false;
-        }
+        const auto expected_restrictions = (restrictions_before & ~restriction_bits::magic) |
+            (gates.magic_restricted ? restriction_bits::magic : 0u) | restriction_bits::links;
         const auto after = kh02rewards::read_shared_unlock_flags(aqua);
         uint32_t restrictions_after{};
         if (!after || !kh02rewards::shared_unlocks_match(*after, plan) ||
             !try_read_command_restrictions(aqua, restrictions_after) ||
-            (restrictions_before | restriction_bits::links) != restrictions_after)
+            expected_restrictions != restrictions_after)
         {
             if (failure)
             {

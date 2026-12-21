@@ -6,8 +6,8 @@
 
 namespace kh3ap::kh02_tide_balance
 {
-    // Balance reference, not a forced encounter level. Both playable heroes
-    // continue to use the current native battle level and EnemyBaseStatus curve.
+    // Source table baseline for the HP curve. The hero policy separately
+    // keeps the live encounter level stable across character changes.
     inline constexpr int reference_level = 50;
 
     constexpr auto scaled_hp(int current_base_hp, int reference_hp, int reference_base_hp) -> std::optional<int>

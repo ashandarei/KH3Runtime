@@ -18,6 +18,7 @@
 #include <UnrealDef.hpp>
 
 #include "kh3ap/features/grants/ap_ignored_map.h"
+#include "kh3ap/features/kh02/core/kh02_host_world.h"
 #include "kh3ap/features/grants/battle_level/battle_level_progress.h"
 #include "kh3ap/core/settings/goa_settings_service.h"
 #include "kh3ap/features/player/objects/object_resolver.h"
@@ -272,6 +273,13 @@ namespace kh3ap
         std::wstring m_native_battle_level_map_identity{};
     static auto is_battle_level_sync_excluded_context(std::wstring_view value) -> bool
     {
+        // KH0.2 owns both the hero profile and preservation of live enemy HP.
+        // Check the snapshot here and the pawn's actual world again before any
+        // write, including delayed initialization and forced possession sync.
+        if (is_kh02_host_world(value) || is_kh02_host_map(value))
+        {
+            return true;
+        }
         const std::wstring lowered = lower_ascii_copy(value);
         return kh3ap::is_runtime_ap_ignored_map_context(value) ||
                lowered.find(STR("stationofawakening")) != std::wstring::npos ||
