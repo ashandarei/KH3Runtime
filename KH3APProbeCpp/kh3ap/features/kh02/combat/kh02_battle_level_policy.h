@@ -72,11 +72,13 @@ namespace kh3ap
         // Preserve the original level-50 enemy balance for Aqua. Her independent
         // level growth must make her stronger, not rescale enemies after each level.
         // The KH3 host map's authored battle level can still be 2 in Castle Town.
-        if (player_id == player_id_value(PlayerId::Aqua))
+        // Refreshing Demon Tide's stats mid-fight also clears its exposed
+        // core. Keep the same encounter level across Aqua and Sora swaps.
+        if (player_id == player_id_value(PlayerId::Aqua) || final_boss)
         {
             return kh02_aqua_battle_level;
         }
-        if (final_boss || !settings.enabled)
+        if (!settings.enabled)
         {
             return native_level;
         }

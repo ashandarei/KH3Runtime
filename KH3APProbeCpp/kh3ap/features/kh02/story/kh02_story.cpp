@@ -54,6 +54,7 @@
 #include "kh3ap/features/kh02/world/kh02_forest_vines.h"
 #include "kh3ap/features/kh02/world/kh02_castle_path.h"
 #include "kh3ap/features/kh02/world/kh02_island_materials.h"
+#include "kh3ap/features/kh02/world/kh02_mirror_lighting.h"
 #include "kh3ap/features/kh02/core/kh02_localization.h"
 #include "kh3ap/features/kh02/world/kh02_shooting_star.h"
 #include "kh3ap/features/kh02/treasure/kh02_postclear_treasure.h"
@@ -606,6 +607,19 @@ namespace kh3ap
                 return;
             }
             auto* candidate_world = actor_owning_world(object);
+            if (class_name == L"StaticMeshActor" || class_name == L"BP_dw_Pro_LightA_C" ||
+                class_name == L"BP_dw_Pro_LightE_C")
+            {
+                try
+                {
+                    kh02_mirror_lighting::on_begin_play(object, candidate_world, class_name);
+                }
+                catch (const std::exception& error)
+                {
+                    compat_warning = error.what();
+                }
+                return;
+            }
             if ((class_name.starts_with(L"e_ex081_Pawn") || class_name.starts_with(L"e_ex003_Pawn")) &&
                 map_session.owns_world(candidate_world))
             {

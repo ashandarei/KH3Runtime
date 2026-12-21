@@ -58,15 +58,6 @@ namespace kh3ap
                 1, L"ReMindScalaPortal");
     }
 
-    auto try_redirect_graveyard_scala_departure(
-            RC::Unreal::FFrame& stack, RC::Unreal::UFunction* map_jump_function,
-            std::wstring_view caller) -> void
-    {
-        try_redirect_story_map_jump(stack, map_jump_function, caller, graveyard_scala_caller,
-                vanilla_scala_map, vanilla_scala_tag, L"/Game/Levels/bt/bt_01/bt_99", vanilla_scala_tag,
-                graveyard_scala_fade, L"GraveyardScalaDeparture");
-    }
-
     auto try_redirect_scala_return(
             RC::Unreal::FFrame& stack, RC::Unreal::UFunction* map_jump_function,
             std::wstring_view caller) -> void

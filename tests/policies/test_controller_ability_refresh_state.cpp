@@ -17,6 +17,15 @@ int main()
         assert(split.links_restricted == !links);
         const auto story = resolve_runtime_magic_link_gates(magic, links, true, true);
         assert(story.magic_restricted && story.links_restricted);
+        for (bool restricted : {false, true})
+        for (bool applied_by_unlock : {false, true})
+        {
+            const auto alternate = kh3ap::resolve_alternate_magic_link_gates(
+                magic, links, restricted, applied_by_unlock);
+            assert(alternate.mp_enabled == (magic || links));
+            assert(alternate.links_restricted);
+            assert(alternate.magic_restricted == (!magic || (restricted && !applied_by_unlock)));
+        }
     }
     using Mode = kh3ap::RuntimeStyleChangeMode;
     using kh3ap::resolve_runtime_style_change_mode;

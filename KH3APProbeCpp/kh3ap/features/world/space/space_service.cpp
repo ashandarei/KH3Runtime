@@ -318,7 +318,15 @@ namespace kh3ap
         {
             self.space_journey = true;
         }
-        if (garden_return && !explicit_return)
+        const auto exit = space::story_exit(source, target, start);
+        if (exit == space::StoryExit::remind && !verify_remind_ending())
+        {
+            // Keep the retail continuation available if the ending could not
+            // be confirmed. The later ss_51 EndSave redirect remains in place.
+            Output::send<LogLevel::Warning>(
+                STR("[KH3APProbeCpp] ReMind kg977 completion verification failed, retaining ss_51 travel\n"));
+        }
+        else if (exit != space::StoryExit::none || (garden_return && !explicit_return))
         {
             map = FName(space::garden.data(), FNAME_Add);
             tag = FName(space::garden_start.data(), FNAME_Add);

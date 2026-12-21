@@ -114,6 +114,7 @@ target_sources(${TARGET} PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/world/kh02_forest_vines.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/world/kh02_castle_path.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/world/kh02_island_materials.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/world/kh02_mirror_lighting.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/core/kh02_localization.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/world/kh02_shooting_star.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/treasure/kh02_chest_observer.cpp"

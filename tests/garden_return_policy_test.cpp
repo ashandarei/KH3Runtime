@@ -5,6 +5,14 @@ int main()
 {
     using kh3ap::camp_return_world_allowed;
     using kh3ap::camp_return_landing;
+    using kh3ap::camp_return_state_allowed;
+    namespace state = kh3ap::player_state_ids;
+    static_assert(camp_return_state_allowed(state::idle));
+    static_assert(camp_return_state_allowed(state::run));
+    static_assert(!camp_return_state_allowed(state::game_over));
+    static_assert(!camp_return_state_allowed(state::die));
+    static_assert(!camp_return_state_allowed(state::vanish_die));
+    static_assert(!camp_return_state_allowed(std::nullopt));
 
     constexpr auto corona = L"World /Game/Levels/ra/ra_01/ra_01.ra_01";
     constexpr auto kingdom = L"World /Game/Levels/ra/ra_02/ra_02.ra_02";
@@ -17,7 +25,7 @@ int main()
     static_assert(!camp_return_landing(olympus));
     static_assert(!camp_return_landing(L"World /Game/Maps/APKH02CastleTown/APKH02CastleTown.APKH02CastleTown"));
 
-    // All three Prepare & Retry menus must wait for the first Skein landing.
+    // Normal camp returns on these maps still require the first Skein landing.
     constexpr auto requires_skein = [](std::wstring_view world) {
         const auto landing = camp_return_landing(world);
         return camp_return_world_allowed(world) && landing && landing->flag == L"gameflow_KG_DLC" &&

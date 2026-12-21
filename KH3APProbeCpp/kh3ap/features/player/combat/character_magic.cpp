@@ -2,6 +2,8 @@
 #include "kh3ap/features/player/combat/magic_command_ids.h"
 #include "kh3ap/features/player/combat/character_magic.h"
 #include "kh3ap/features/player/combat/character_shortcuts.h"
+#include "kh3ap/features/player/controller_abilities/models.h"
+#include "kh3ap/features/kh02/story/kh02_story.h"
 #include "kh3ap/features/player/characters/character_profile.h"
 #include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/player/characters/swap/stats.h"
@@ -738,9 +740,26 @@ namespace kh3ap::character_magic
         auto* pawn = properties.read_object(controller, L"Pawn");
         const auto index = slot(pawn);
         if (index < first_spell_meter || index > last_spell_meter ||
-            !character_swap::owns_swap_pawn(pawn) ||
             properties.read_object(pawn, L"Controller") != controller)
         {
+            return std::nullopt;
+        }
+        const bool story_aqua = index == aqua_meter && kh02_current_story_world() &&
+                                Kh02Story::current_hero() == pawn;
+        if (!story_aqua && !character_swap::owns_swap_pawn(pawn))
+        {
+            return std::nullopt;
+        }
+        // A shortcut may already be selected when the native restriction changes.
+        uint32_t flags{};
+        if (!controller_ability_detail::try_read_command_restrictions(pawn, flags) ||
+            (flags & controller_ability_detail::restriction_bits::magic))
+        {
+            return false;
+        }
+        if (story_aqua)
+        {
+            // 0.2 retains Aqua's native spell list and casting behavior.
             return std::nullopt;
         }
         const auto& state = spell_states[index - first_spell_meter];

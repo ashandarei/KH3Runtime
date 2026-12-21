@@ -69,9 +69,15 @@ namespace kh3ap
                             auto* aqua = persistent_player_reward_context();
                             auto* aqua_controller =
                                 try_read_reflected_object_property_value(aqua, L"Controller");
-                            if (aqua && (index < ownership_setter_hook_count || index == links_restriction_hook_index) &&
+                            if (aqua && index < controller_setter_hook_count &&
                                 context.Context == aqua_controller)
                             {
+                                if (index == magic_restriction_hook_index)
+                                {
+                                    // An external setter now owns this pawn's restriction.
+                                    std::erase_if(alternate_magic_locks_,
+                                                  [aqua](const auto& weak) { return weak.Get() == aqua; });
+                                }
                                 request_refresh(RuntimeControllerAbilityEvent::GameAbilityChanged);
                             }
                             return;

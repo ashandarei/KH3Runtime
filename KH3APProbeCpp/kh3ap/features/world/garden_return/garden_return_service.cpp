@@ -6,7 +6,6 @@
 #include "kh3ap/features/world/garden_return/runtime_context.h"
 #include "kh3ap/features/world/garden_return/alternate_interaction_service.h"
 #include "kh3ap/features/world/garden_return/character_restoration.h"
-#include "kh3ap/features/player/player_state_ids.h"
 #include "kh3ap/features/player/characters/character_layout.h"
 #include "kh3ap/features/player/player_ids.h"
 #include "kh3ap/features/player/characters/character_unlocks.h"
@@ -88,6 +87,24 @@ namespace kh3ap
 
     namespace
     {
+        // Prepare and Retry closes the Game Over panel before opening camp.
+        // The possessed character stays in GameOver throughout preparation.
+        std::optional<uint8_t> camp_player_state()
+        {
+            auto* pawn = player();
+            auto* state = object_field(object_field(pawn, L"MyStateComp"), L"m_pCurrentState");
+            if (!state || !pawn || object_field(state, L"MyCharPawn") != pawn)
+            {
+                return std::nullopt;
+            }
+            auto* id = state->GetPropertyByNameInChain(L"MyStateID");
+            if (!id || id->GetElementSize() != sizeof(uint8_t))
+            {
+                return std::nullopt;
+            }
+            return *id->ContainerPtrToValuePtr<uint8_t>(state);
+        }
+
         bool garden_return_story_allowed(std::wstring_view current_world)
         {
             auto* owner = library();
@@ -365,7 +382,8 @@ namespace kh3ap
     bool RuntimeGardenReturnService::Impl::eligible()
     {
         const auto name = world();
-        return !pending && camp_return_world_allowed(name) && loading_closed();
+        return !pending && camp_return_world_allowed(name) && loading_closed() &&
+               camp_return_state_allowed(camp_player_state());
     }
 
     UObject* RuntimeGardenReturnService::Impl::stock(UObject* menu, int index)
@@ -849,6 +867,11 @@ namespace kh3ap
                         ++character_switches;
                         aqua_style_unlock::invalidate();
                     }
+                }
+                else if (!camp_return_state_allowed(camp_player_state()))
+                {
+                    pending = false;
+                    phase = L"canceled_player_state";
                 }
                 else
                 {

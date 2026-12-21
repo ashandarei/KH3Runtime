@@ -65,6 +65,33 @@ namespace kh3ap
         }
     }
 
+    bool RuntimeSpaceService::Impl::verify_remind_ending()
+    {
+        constexpr int32_t ending = 99999;
+        constexpr auto flag = L"gameflow_KG_DLC";
+        auto* library = UObjectGlobals::StaticFindObject<UObject*>(
+            nullptr, nullptr, L"/Script/TresGame.Default__TresGameBlueprintLibrary");
+        if (!is_uobject_valid_fast(library))
+        {
+            return false;
+        }
+        const auto current = flag_value<int32_t>(library, flag);
+        if (!current || *current >= ending)
+        {
+            return current.has_value();
+        }
+        auto* setter = library->GetFunctionByNameInChain(L"SetFlagLabel");
+        alignas(8) std::array<std::byte, 16> args{};
+        if (!is_uobject_valid_fast(setter) || setter->GetParmsSize() != args.size() ||
+            !write_name_or_string_function_param(find_function_param_by_name(setter, L"Flag"), args.data(), flag) ||
+            !write_name_or_string_function_param(find_function_param_by_name(setter, L"label"), args.data(), L"KG_DLC_END"))
+        {
+            return false;
+        }
+        library->ProcessEvent(setter, args.data());
+        return flag_value<int32_t>(library, flag) == ending;
+    }
+
     void RuntimeSpaceService::Impl::install_encounter_events()
     {
         try {

@@ -98,11 +98,9 @@ namespace kh3ap::space
     }
     // Cooked map names and table rows share case-insensitive Unreal FNames.
     // Their display casing can differ from the stable AP source IDs.
-    constexpr bool battle_first_reward_matches(std::wstring_view observed, std::wstring_view source)
+    constexpr bool same_name(std::wstring_view observed, std::wstring_view source)
     {
-        constexpr std::wstring_view first_reward_suffix = L"_1";
-        if (observed.empty() || source.size() != observed.size() + first_reward_suffix.size() ||
-            !source.ends_with(first_reward_suffix))
+        if (observed.size() != source.size())
         {
             return false;
         }
@@ -119,6 +117,12 @@ namespace kh3ap::space
         }
         return true;
     }
+    constexpr bool battle_first_reward_matches(std::wstring_view observed, std::wstring_view source)
+    {
+        return !observed.empty() && source.ends_with(L"_1") &&
+               same_name(observed, source.substr(0, source.size() - 2));
+    }
+
     constexpr std::wstring_view battle_from_starter_path(std::wstring_view path)
     {
         constexpr std::wstring_view prefix = L"/Game/Levels/gm/";
@@ -305,6 +309,26 @@ namespace kh3ap::space
     constexpr bool is_ordinary_world(std::wstring_view source)
     {
         return source.find(L"/Game/Levels/") != source.npos && !is_space(source);
+    }
+
+    enum class StoryExit { none, graveyard, remind };
+
+    // Match the actual native travel request, including jumps that bypass
+    // the Blueprint callback. Never apply these rules to checkpoint writes.
+    constexpr StoryExit story_exit(std::wstring_view source, std::wstring_view target, std::wstring_view tag)
+    {
+        if (same_name(source, L"World /Game/Levels/kg/kg_02/kg_02.kg_02") &&
+            same_name(target, L"/Game/Levels/bt/bt_01/bt_01") && same_name(tag, L"bt_01_Lv_Start_01"))
+        {
+            return StoryExit::graveyard;
+        }
+        // Both kg977 endings set KG_DLC_END before this jump to the credits.
+        if (same_name(source, L"World /Game/Levels/kg_DLC/kg_06/kg_06.kg_06") &&
+            same_name(target, L"/Game/Levels/ss_DLC/ss_51/ss_51") && same_name(tag, L"ss_51_Lv_Start"))
+        {
+            return StoryExit::remind;
+        }
+        return StoryExit::none;
     }
 
     constexpr bool redirect_to_garden(std::wstring_view source, std::wstring_view target,

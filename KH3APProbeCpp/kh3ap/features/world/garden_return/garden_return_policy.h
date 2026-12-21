@@ -1,12 +1,19 @@
 #pragma once
 
 #include "kh3ap/features/kh02/core/kh02_host_world.h"
+#include "kh3ap/features/player/player_state_ids.h"
 #include "kh3ap/features/world/space/space_policy.h"
 #include <optional>
 #include <string_view>
 
 namespace kh3ap
 {
+    constexpr bool camp_return_state_allowed(std::optional<uint8_t> state)
+    {
+        return state && *state != player_state_ids::game_over &&
+               *state != player_state_ids::die && *state != player_state_ids::vanish_die;
+    }
+
     struct CampReturnLanding
     {
         std::wstring_view flag;

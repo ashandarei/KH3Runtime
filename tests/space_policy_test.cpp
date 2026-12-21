@@ -182,6 +182,24 @@ int main()
     }
     assert(!redirect_to_garden(L"", world_map));
     assert(!redirect_to_garden(L"/Game/Levels/kg/kg_01/kg_01", garden));
+    constexpr auto graveyard = L"World /Game/Levels/kg/kg_02/kg_02.kg_02";
+    constexpr auto scala = L"/Game/Levels/bt/bt_01/bt_01";
+    constexpr auto scala_start = L"bt_01_Lv_Start_01";
+    constexpr auto remind = L"World /Game/Levels/kg_DLC/kg_06/kg_06.kg_06";
+    constexpr auto credits = L"/Game/Levels/ss_DLC/ss_51/ss_51";
+    constexpr auto credits_start = L"ss_51_Lv_Start";
+    static_assert(story_exit(graveyard, scala, scala_start) == StoryExit::graveyard);
+    static_assert(story_exit(graveyard, scala, L"BT_01_LV_START_01") == StoryExit::graveyard);
+    static_assert(story_exit(garden, scala, scala_start) == StoryExit::none);
+    static_assert(story_exit(graveyard, scala, L"bt_01_Lv_Save_01") == StoryExit::none);
+    static_assert(story_exit(graveyard, L"/Game/Levels/bt/bt_01/bt_99", scala_start) == StoryExit::none);
+    static_assert(story_exit(remind, credits, credits_start) == StoryExit::remind);
+    static_assert(story_exit(remind, credits, L"ss_51_Lv_Start_01") == StoryExit::none);
+    static_assert(story_exit(remind, L"/Game/Levels/kg_DLC/kg_07/kg_07", L"kg_07_Lv_Start_01") == StoryExit::none);
+    static_assert(story_exit(graveyard, credits, credits_start) == StoryExit::none);
+    static_assert(story_exit(remind, scala, scala_start) == StoryExit::none);
+    static_assert(!redirect_to_garden(remind, credits, false, credits_start));
+    static_assert(!redirect_to_garden(graveyard, scala, false, scala_start));
     // The stock Return to Garden save-point action still requests WM01.
     // Both the native jump and checkpoint hooks share this redirect policy.
     for (auto source : {
@@ -199,6 +217,7 @@ int main()
              L"World /Game/Maps/APKH02Mirrors/APKH02MirrorChallenge.APKH02MirrorChallenge",
              L"World /Game/Maps/APKH02Mirrors/APKH02MirrorChallengeSecond.APKH02MirrorChallengeSecond"})
     {
+        assert(kh3ap::is_kh02_host_map(std::wstring_view{source}.substr(6)));
         for (bool journey : {false, true})
         {
             assert(redirect_to_garden(source, world_map, journey));
@@ -214,6 +233,7 @@ int main()
              L"World /Game/Maps/StationOfAwakening/umap/StationOfAwakening.StationOfAwakening",
              L"World /Game/Maps/TresGameTitle.TresGameTitle"})
     {
+        assert(!kh3ap::is_kh02_host_map(std::wstring_view{source}.substr(6)));
         assert(!redirect_to_garden(source, world_map));
     }
     // Post-Davy Jones must not enter the forest map whose scenes startup has

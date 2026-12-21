@@ -186,6 +186,7 @@ namespace kh3ap
         static std::optional<bool> bool_field(UObject* object, const wchar_t* name);
         std::optional<FlightSymbol> read_flight_symbol(UObject* actor);
         bool refresh_flight_symbols(std::chrono::steady_clock::time_point now);
+        static bool verify_remind_ending();
         bool refresh_story_encounters();
         VBonusFlagEvents encounter_flags;
         uint64_t eclipse_unlock_recoveries{};
