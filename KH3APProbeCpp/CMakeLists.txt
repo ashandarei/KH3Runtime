@@ -16,6 +16,7 @@ add_library(${TARGET} SHARED
     kh3ap/bridge/catalog/catalog.cpp
     dllmain.cpp
     kh3ap/app/mod.cpp
+    kh3ap/hooks/process_event_callbacks.cpp
     kh3ap/hooks/patches/cuisine_availability.cpp
     kh3ap/app/composition.cpp
     kh3ap/app/composition/randomization_wiring.cpp
@@ -527,6 +528,8 @@ add_library(${TARGET} SHARED
     kh3ap/features/story/save_points/save_point_discovery_service.cpp
     kh3ap/bridge/catalog/update_catalog_state.cpp
     kh3ap/features/world/startup/starter_options.cpp
+    kh3ap/features/world/startup/config_preferences.cpp
+    kh3ap/features/world/startup/config_preferences_service.cpp
     kh3ap/features/world/startup/fast_new_game_service.cpp
     kh3ap/features/world/loading_runtime.cpp
     kh3ap/core/input/controller_input.cpp

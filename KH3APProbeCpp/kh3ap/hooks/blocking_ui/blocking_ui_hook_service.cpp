@@ -14,6 +14,7 @@
 #include <DynamicOutput/DynamicOutput.hpp>
 #include <Unreal/FFrame.hpp>
 #include <Unreal/FProperty.hpp>
+#include "kh3ap/hooks/process_event_callbacks.h"
 #include <Unreal/Hooks.hpp>
 #include <Unreal/NameTypes.hpp>
 #include <Unreal/UClass.hpp>
@@ -666,8 +667,8 @@ namespace kh3ap
             {
                 try
                 {
-                    Hook::RegisterProcessEventPostCallback(&Impl::process_event_post_callback);
-                    Hook::RegisterProcessEventPreCallback(&Impl::process_event_pre_callback);
+                    process_events::subscribe_post(&Impl::process_event_post_callback);
+                    process_events::subscribe_pre(&Impl::process_event_pre_callback);
                 }
                 catch (...)
                 {

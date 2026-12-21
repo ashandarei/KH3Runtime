@@ -150,6 +150,36 @@ namespace {
         return fast_start_eligibility(count,field<int32_t>(title,0x570),
                                       field<int32_t>(manager,layout.save_state_offset)==0);
     }
+    UObject* runtime_config_owner(UObject* title)
+    {
+        const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+        const auto& layout = startup_layout(base);
+        auto* manager = try_read_reflected_object_property_value(title, L"m_UIManager");
+        // A positive slot count can short-circuit fast start before the
+        // system record has finished loading. Require readiness either way.
+        if (!is_uobject_valid_fast(manager) ||
+            fast_start_eligibility(0, field<int32_t>(title, 0x570),
+                                   field<int32_t>(manager, layout.save_state_offset) == 0) ==
+                FastStartEligibility::waiting)
+            return nullptr;
+
+        offset(manager, L"m_pGameInstance", layout.owner_offset);
+        auto* owner = try_read_reflected_object_property_value(manager, L"m_pGameInstance");
+        if (!is_uobject_valid_fast(owner) || !is_uobject_valid_fast(owner->GetClassPrivate()) ||
+            owner->GetClassPrivate()->GetName() != L"TresGameInstance" ||
+            try_read_reflected_object_property_value(owner, L"m_UIManager") != manager)
+            return nullptr;
+
+        // The native system block follows the reflected GameSettings pointer.
+        // Check the Config copy in both EGS menu confirmation paths.
+        offset(owner, L"m_pGameSettings", 0x868);
+        if (!layout.steam &&
+            (!signature(base + 0x1931165, {0x0f,0x11,0x81,0x58,0x0b,0,0}) ||
+             !signature(base + 0x1af0144, {0x0f,0x11,0x81,0x58,0x0b,0,0})))
+            throw std::runtime_error("config_menu_layout_mismatch");
+        return owner;
+    }
+
     bool runtime_starter_options_tick(UObject* title, std::string& evidence, bool notice, StarterOptions options, bool initial_only, int pandora_message_id)
     {
         evidence="null";

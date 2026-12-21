@@ -4,7 +4,7 @@
 #include "kh3ap/core/reflection/reflection_core.h"
 #include <Unreal/UObject.hpp>
 #include <Unreal/UFunction.hpp>
-#include <Unreal/Hooks.hpp>
+#include "kh3ap/hooks/process_event_callbacks.h"
 #include <exception>
 
 namespace kh3ap
@@ -26,7 +26,7 @@ namespace kh3ap
             {
                 // UE4SS owns the registration for the process lifetime. Only the
                 // currently live observer may receive its before-source callback.
-                Hook::RegisterProcessEventPreCallback(
+                process_events::subscribe_pre(
                     [](UObject*, UFunction* function, void* parameters)
                     {
                         if (auto* observer = instance)

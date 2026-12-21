@@ -7,7 +7,7 @@
 #include <Unreal/UFunction.hpp>
 #include <Unreal/UFunctionStructs.hpp>
 #include <Unreal/UObjectGlobals.hpp>
-#include <Unreal/Hooks.hpp>
+#include "kh3ap/hooks/process_event_callbacks.h"
 #include <DynamicOutput/DynamicOutput.hpp>
 
 namespace kh3ap::enemy_remap_detail
@@ -118,6 +118,6 @@ namespace kh3ap::enemy_remap_detail
                 [](UnrealScriptFunctionCallableContext&, void*) {},
                 &after_cinematic_end, nullptr);
         skip_event = FName{L"OnEventSkip", FNAME_Add};
-        Hook::RegisterProcessEventPostCallback(&after_scene_skip);
+        process_events::subscribe_post(&after_scene_skip);
     }
 }

@@ -900,6 +900,8 @@ namespace kh3ap
                                            : request.action == L"combat_jump"      ? L"jump"
                                            : request.action == L"inventory_down"   ? L"command_down"
                                            : request.action == L"inventory_up"     ? L"command_up"
+                                           : request.action == L"inventory_left"   ? L"command_left"
+                                           : request.action == L"inventory_right"  ? L"command_right"
                                            : request.action == L"inventory_reload" ? L"interact"
                                            : request.action == L"gummiphone_back" ||
                                                    request.action == L"inventory_back"
@@ -1037,6 +1039,8 @@ namespace kh3ap
             {L"combat_jump", &Impl::diagnostic_gummiphone_confirm, false},
             {L"inventory_down", &Impl::diagnostic_gummiphone_confirm, false},
             {L"inventory_up", &Impl::diagnostic_gummiphone_confirm, false},
+            {L"inventory_left", &Impl::diagnostic_gummiphone_confirm, false},
+            {L"inventory_right", &Impl::diagnostic_gummiphone_confirm, false},
             {L"inventory_reload", &Impl::diagnostic_gummiphone_confirm, false},
             {L"select", &Impl::diagnostic_select, false},
         });

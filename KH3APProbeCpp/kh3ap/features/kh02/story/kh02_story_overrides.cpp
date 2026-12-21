@@ -8,7 +8,7 @@
 #include <Unreal/FProperty.hpp>
 #include <Unreal/Property/FBoolProperty.hpp>
 #include <Unreal/FWeakObjectPtr.hpp>
-#include <Unreal/Hooks.hpp>
+#include "kh3ap/hooks/process_event_callbacks.h"
 #include <stdexcept>
 #include <utility>
 
@@ -100,7 +100,7 @@ namespace kh3ap
             active = this;
             if (!listener_registered)
             {
-                Hook::RegisterProcessEventPreCallback(
+                process_events::subscribe_pre(
                     [](UObject* object, UFunction* function, void*)
                     {
                         if (auto* owner = active)

@@ -12,7 +12,7 @@
 #include <Unreal/Property/FBoolProperty.hpp>
 #include <Unreal/UFunction.hpp>
 #include <Unreal/UFunctionStructs.hpp>
-#include <Unreal/Hooks.hpp>
+#include "kh3ap/hooks/process_event_callbacks.h"
 
 #include <DynamicOutput/DynamicOutput.hpp>
 #include <algorithm>
@@ -915,7 +915,7 @@ namespace kh3ap::enemy_remap_detail
     {
         if (enemy_killed_event) return;
         enemy_killed_event.emplace(L"ReceiveTresEnemyKilled", FNAME_Add);
-        Hook::RegisterProcessEventPreCallback([](UObject*, UFunction* function, void* params) {
+        process_events::subscribe_pre([](UObject*, UFunction* function, void* params) {
             // Shared native kill notification, independent of the replacement's
             // animation/state implementation. No per-frame enemy discovery.
             if (!s_runtime_enemy_remap.active || !s_runtime_enemy_remap.boss.boss_enabled.load() ||

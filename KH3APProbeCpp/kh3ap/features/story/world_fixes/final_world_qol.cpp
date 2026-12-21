@@ -17,7 +17,7 @@
 
 #include <DynamicOutput/DynamicOutput.hpp>
 #include <Unreal/AActor.hpp>
-#include <Unreal/Hooks.hpp>
+#include "kh3ap/hooks/process_event_callbacks.h"
 #include <Unreal/UClass.hpp>
 #include <Unreal/UFunction.hpp>
 #include <Unreal/Property/FNumericProperty.hpp>
@@ -147,7 +147,7 @@ namespace kh3ap
             if (path == L"/Game/Levels/ew/ew_02/ew_02.ew_02" &&
                 seed_bool_option(installed_seed_slot_data(), "faster_sora_collection"))
             {
-                std::call_once(pickup_hook, [] { Hook::RegisterProcessEventPreCallback(&before_collection_event); });
+                std::call_once(pickup_hook, [] { process_events::subscribe_pre(&before_collection_event); });
                 visit.collection_runtime = &runtime;
             }
             if (path == L"/Game/Levels/ew/ew_28/ew_28.ew_28" &&

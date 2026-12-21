@@ -7,7 +7,7 @@
 
 #include <DynamicOutput/DynamicOutput.hpp>
 #include <Unreal/AActor.hpp>
-#include <Unreal/Hooks.hpp>
+#include "kh3ap/hooks/process_event_callbacks.h"
 #include <Unreal/UClass.hpp>
 #include <Unreal/UFunction.hpp>
 #include <algorithm>
@@ -169,7 +169,7 @@ namespace kh3ap
         killed_event = FName{L"ReceiveTresEnemyKilled", FNAME_Add};
         end_play_event = FName{L"ReceiveEndPlay", FNAME_Add};
         reset_event = FName{L"K2_OnReset", FNAME_Add};
-        Hook::RegisterProcessEventPreCallback(&on_battle_event);
+        process_events::subscribe_pre(&on_battle_event);
         installed.store(true, std::memory_order_release);
     }
 

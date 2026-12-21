@@ -64,7 +64,9 @@ namespace kh3ap
         constexpr uint32_t generic_write = 0x40000000u;
         const bool olympus_coliseum_progress = (desired_access & generic_write) != 0 &&
                                                path_is_olympus_coliseum_progress_save_file(path);
-        if (!slot_number.has_value() && !olympus_coliseum_progress)
+        const bool system_save = (desired_access & generic_write) != 0 &&
+                                 std::wstring_view{path}.find(L"KHIII_system") != std::wstring_view::npos;
+        if (!slot_number.has_value() && !olympus_coliseum_progress && !system_save)
         {
             return;
         }
@@ -78,6 +80,7 @@ namespace kh3ap
                     ManualSaveHandleEntry{.handle = handle,
                                           .slot_number = slot_number.value_or(-1),
                                           .path = std::wstring{path},
+                                          .system_save = system_save,
                                           .olympus_coliseum_progress = olympus_coliseum_progress,
                                           .open_event_index = open_event_index};
                 return;
@@ -90,6 +93,7 @@ namespace kh3ap
             ManualSaveHandleEntry{.handle = handle,
                                   .slot_number = slot_number.value_or(-1),
                                   .path = std::wstring{path},
+                                  .system_save = system_save,
                                   .olympus_coliseum_progress = olympus_coliseum_progress,
                                   .open_event_index = open_event_index};
     }
@@ -138,6 +142,16 @@ namespace kh3ap
             manual_save_handles_[manual_save_handle_count_] = {};
         }
 
+        // Config confirmation saves system data. Signal the game thread only,
+        // keeping this out of slot reconciliation and manual save callbacks.
+        if (closed.system_save)
+        {
+            if (!closed.write_failed && closed.bytes_written > 0)
+            {
+                system_save_pending_.store(true, std::memory_order_release);
+            }
+            return;
+        }
         reconciliation::file_closed(closed.open_event_index,
                                     !closed.write_failed && closed.bytes_written > 0);
         std::lock_guard lock{manual_save_completed_event_mutex_};

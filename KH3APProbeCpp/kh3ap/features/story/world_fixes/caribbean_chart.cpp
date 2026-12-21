@@ -13,7 +13,7 @@
 #include <Unreal/FString.hpp>
 #include <Unreal/UObject.hpp>
 #include <Unreal/UFunction.hpp>
-#include <Unreal/Hooks.hpp>
+#include "kh3ap/hooks/process_event_callbacks.h"
 #include <Unreal/FProperty.hpp>
 #include <Windows.h>
 #include <array>
@@ -250,7 +250,7 @@ namespace kh3ap
         {
             return;
         }
-        Hook::RegisterProcessEventPreCallback(&route_fleet_overlap);
+        process_events::subscribe_pre(&route_fleet_overlap);
         auto& self = *impl_;
         auto hook = std::make_unique<PLH::x64Detour>(address, reinterpret_cast<uintptr_t>(&Impl::set_points),
                                                     &self.original);

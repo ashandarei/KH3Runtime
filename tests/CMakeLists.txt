@@ -599,6 +599,25 @@ target_include_directories(seed_ui_options_test PRIVATE "${KH3AP_PROBE_ROOT}")
 target_link_libraries(seed_ui_options_test PRIVATE kh3ap_json_headers)
 add_test(NAME seed_ui_options COMMAND seed_ui_options_test)
 
+add_executable(config_preferences_test config_preferences_test.cpp
+    "${KH3AP_ROOT}/features/world/startup/config_preferences.cpp"
+    "${KH3AP_ROOT}/bridge/serialization/json.cpp")
+target_include_directories(config_preferences_test PRIVATE "${KH3AP_PROBE_ROOT}")
+target_link_libraries(config_preferences_test PRIVATE kh3ap_json_headers)
+add_test(NAME config_preferences COMMAND config_preferences_test)
+
+add_executable(process_event_callbacks_test process_event_callbacks_test.cpp
+    "${KH3AP_ROOT}/hooks/process_event_callbacks.cpp")
+target_include_directories(process_event_callbacks_test PRIVATE hook_stubs "${KH3AP_PROBE_ROOT}")
+target_compile_features(process_event_callbacks_test PRIVATE cxx_std_20)
+if(MSVC)
+    target_compile_options(process_event_callbacks_test PRIVATE /UNDEBUG)
+else()
+    target_compile_options(process_event_callbacks_test PRIVATE -UNDEBUG)
+endif()
+add_test(NAME process_event_callbacks COMMAND process_event_callbacks_test)
+set_tests_properties(process_event_callbacks PROPERTIES TIMEOUT 15)
+
 add_executable(essential_auto_equip_test essential_auto_equip_test.cpp)
 target_include_directories(essential_auto_equip_test PRIVATE "${KH3AP_PROBE_ROOT}")
 add_test(NAME essential_auto_equip COMMAND essential_auto_equip_test)

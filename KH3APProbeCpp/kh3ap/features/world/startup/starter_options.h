@@ -18,6 +18,7 @@ struct StarterOptions {
     }
 };
 FastStartEligibility runtime_fast_start_eligibility(RC::Unreal::UObject* title);
+RC::Unreal::UObject* runtime_config_owner(RC::Unreal::UObject* title);
 // Dispatch normal setup events; never starts a game or changes a save slot.
 bool runtime_starter_options_tick(RC::Unreal::UObject* title, std::string& evidence,
                                   bool notice = false, StarterOptions options = {}, bool initial_only = false, int pandora_message_id = 0);
