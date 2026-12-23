@@ -6,6 +6,16 @@
 namespace RC::Unreal { class UObject; }
 
 namespace kh3ap {
+namespace settings_shortcut_detail {
+// The Gummiphone is a separate controller. Camp stays ready with no submenu
+// even during Classic Kingdom, and the portal loses focus but stays open.
+inline auto phone_owns_input(auto *manager, auto &properties, auto is_open) -> bool {
+  auto *phone = properties.read_object(manager, L"m_MobilePortalController");
+  return (phone && is_open(properties.read_object(phone, L"m_MobilePortal"))) ||
+         is_open(properties.read_object(manager, L"m_LsiButtonSet"));
+}
+} // namespace settings_shortcut_detail
+
 class RuntimeGameSettingsShortcut {
 public:
   RuntimeGameSettingsShortcut();

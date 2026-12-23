@@ -219,7 +219,7 @@ namespace kh3ap
             party_presentation_modes_{};
         std::array<std::size_t, runtime_party_member_slot_count> pending_choices_{};
         std::array<std::wstring, runtime_party_member_slot_count + 1> pending_pawn_class_paths_{};
-        std::array<std::wstring, 2> pending_swim_asset_paths_{};
+        party_catalog::PartyObjectPaths pending_object_paths_{};
         std::chrono::steady_clock::time_point swimming_deadline_{};
         std::chrono::steady_clock::time_point party_asset_deadline_{};
         std::chrono::steady_clock::time_point next_party_asset_request_{};

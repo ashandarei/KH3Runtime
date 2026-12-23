@@ -1,6 +1,5 @@
 #pragma once
 #include <cstdint>
-#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -19,6 +18,8 @@ namespace kh3ap::config_preferences
         uint8_t vertical{};
 
         auto operator==(const Preferences&) const -> bool = default;
+        auto encode() const -> std::string;
+        static auto decode(std::string_view text) -> std::optional<Preferences>;
         constexpr bool valid() const
         {
             return !(flags & ~menu_mask) && combo_cam <= 2 &&
@@ -49,20 +50,4 @@ namespace kh3ap::config_preferences
         }
     };
     static_assert(sizeof(MenuFields) == 7);
-
-    struct Profile
-    {
-        Preferences saved;
-        std::map<std::string, Preferences> seeds;
-        auto encode() const -> std::string;
-        static auto decode(std::string_view text) -> std::optional<Profile>;
-
-        // A slot load replaces the live Config record. Keep a seed-local copy
-        // so later launches never import newer preferences from another seed.
-        auto begin(const std::string& seed_slot) -> std::pair<Preferences, bool>
-        {
-            const auto [it, first] = seeds.try_emplace(seed_slot, saved);
-            return {it->second, first};
-        }
-    };
 }

@@ -62,7 +62,10 @@ void RuntimeFastNewGameService::refresh_settings()
 }
 
 void RuntimeFastNewGameService::tick(bool initialized, bool title_active) {
-    if (initialized && !title_active && config_load_ != ConfigLoad::none)
+    if (initialized && title_active && config_load_ == ConfigLoad::loaded)
+        config_load_ = ConfigLoad::restore;
+    if (initialized && !title_active &&
+        (config_load_ == ConfigLoad::capture || config_load_ == ConfigLoad::restore))
         finish_config_load();
     if (!initialized || !title_active || new_game_dispatched_) return;
     if (existing_saves_ && !config_pending_) return;

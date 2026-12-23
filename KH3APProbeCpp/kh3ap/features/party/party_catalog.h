@@ -148,6 +148,32 @@ namespace kh3ap
         }};
 
         inline constexpr std::size_t vanilla_choice = runtime_party_vanilla_choice;
+        using PartyObjectPaths = std::array<std::wstring_view, 3>;
+        inline constexpr std::wstring_view aqua_equipment =
+            L"/Game/Blueprints/Player/p_ex002/w_aq010_Equip.w_aq010_Equip";
+
+        [[nodiscard]] constexpr auto party_object_paths(bool needs_swimming,
+                                                        std::wstring_view first_npc,
+                                                        std::wstring_view second_npc)
+            -> PartyObjectPaths
+        {
+            PartyObjectPaths paths{};
+            if (needs_swimming)
+            {
+                paths[0] = L"/Game/Character/pc/p_ex001/anm/p_ex001_AnimSet.p_ex001_AnimSet";
+                paths[1] = L"/Game/Character/pc/p_ex001/anm/AnimSet/world/"
+                           L"p_ex001_AnimSet_CA.p_ex001_AnimSet_CA";
+            }
+            // Aqua's pawn loads this equipment synchronously inside SetFriend.
+            // Check resolved NPCs so a Vanilla slot can also supply Aqua.
+            const auto aqua = party_choices[aqua_choice].npc_id;
+            if (first_npc == aqua || second_npc == aqua)
+            {
+                paths[2] = aqua_equipment;
+            }
+            return paths;
+        }
+
         static_assert(party_choices.size() == 28);
         static_assert(party_choices[vanilla_choice].unique_character == L"vanilla");
         inline constexpr std::array<std::size_t, 8> default_unlocked_choices{{
