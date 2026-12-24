@@ -20,7 +20,8 @@ namespace kh3ap
 {
     struct RuntimeColorService::Impl
     {
-        explicit Impl(RuntimeColorServiceConfig config_in) : config(config_in)
+        Impl(RuntimeColorServiceConfig config_in, bool christmas)
+            : config(config_in), christmas_(christmas)
         {
         }
 
@@ -86,6 +87,8 @@ namespace kh3ap
         // Empty until the first tick, so the opening read is not treated
         // as a change and does not force a redundant re-apply.
         std::optional<ColorRandomizationMode> last_mode_{};
+        // Keep the launch date's palette through travel, mode changes and midnight.
+        const bool christmas_;
 
         [[nodiscard]] auto seed_identity() const -> std::wstring;
 

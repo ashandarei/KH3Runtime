@@ -9,6 +9,7 @@
 #include "kh3ap/features/player/characters/character_pawn_pool.h"
 #include "kh3ap/features/player/characters/swap/assets.h"
 #include "kh3ap/features/player/characters/swap/effects.h"
+#include "kh3ap/features/player/characters/swap/input.h"
 #include "kh3ap/features/player/characters/swap/stats.h"
 #include "kh3ap/features/player/characters/swap/timing.h"
 #include "kh3ap/features/player/characters/character_unlocks.h"
@@ -226,9 +227,8 @@ namespace kh3ap::character_swap
             {},
             []
             {
-                return std::wstring{L"R2 swaps Sora with one selected character, carrying movement "
-                                    L"and normal combos. "
-                                    L"Map zoom takes priority."};
+                return std::wstring{L"Press R2 or Tab to swap Sora with your ally and keep moving "
+                                    L"or continue a normal combo. R2 zooms on the map."};
             },
             []
             {
@@ -247,7 +247,7 @@ namespace kh3ap::character_swap
         {
             return true;
         }
-        if (!gamepad || key != L"Gamepad_RightTrigger")
+        if (!is_swap_key(key, gamepad))
         {
             return false;
         }

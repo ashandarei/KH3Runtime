@@ -95,7 +95,9 @@ namespace kh3ap
             return auto_equip_essential_abilities_.load();
         }
         [[nodiscard]] auto map_icon_options() const -> uint32_t { return map_icon_options_.load(); }
-        auto set_map_icon_option(MapIconOption option,bool enabled) -> bool;
+        auto set_map_icon_option(MapIconOption option, bool enabled) -> bool;
+        auto set_map_icon_mode(MapIconOption option, MapIconMode mode) -> bool;
+        [[nodiscard]] auto auto_map_checks() const -> const AutoMapChecks& { return auto_map_checks_; }
 
     private:
         auto persist_settings() const -> bool;
@@ -126,6 +128,7 @@ namespace kh3ap
         std::atomic_bool fast_death_link_{};
         std::atomic_int32_t combat_ally_id_{-1};
         std::atomic_bool auto_equip_essential_abilities_{true};
+        AutoMapChecks auto_map_checks_;
         std::atomic_uint32_t map_icon_options_{map_icon_defaults};
         std::atomic_bool loaded_from_disk_{};
         bool installed_{};

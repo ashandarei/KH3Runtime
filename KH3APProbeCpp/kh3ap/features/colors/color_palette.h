@@ -17,6 +17,22 @@ namespace kh3ap
         float b{};
     };
 
+    // Linear material multipliers. Keep blue very low in the two fabric
+    // colours so cool lighting does not turn red pink or green cyan.
+    struct HolidaySwatch
+    {
+        float hue;
+        float saturation;
+        [[nodiscard]] auto rgb() const -> DerivedColor;
+    };
+    inline constexpr HolidaySwatch holiday_colors[]{
+        {359.5f, 0.995f}, {121.0f, 0.994f}, {34.0f, 0.96f}, {36.0f, 0.055f}};
+    inline constexpr float garment_hue_step = 137.507764f;
+    inline constexpr size_t holly = 0;
+    inline constexpr size_t pine = 1;
+    inline constexpr size_t gold = 2;
+    inline constexpr size_t snow = 3;
+
     // Colours are a pure function of (seed, character, parameter), so the
     // same seed reproduces the same party on every load with no save slot
     // and no generator actor involved.
@@ -60,6 +76,7 @@ namespace kh3ap
     // site deriving its own value in isolation.
     struct CharacterPalette
     {
+        bool christmas{};
         DerivedColor nuno{};
         DerivedColor leather{};
         DerivedColor metal{};

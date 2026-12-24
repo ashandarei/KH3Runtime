@@ -260,7 +260,9 @@ namespace kh3ap
     RuntimeGardenReturnService::Impl::DiagnosticProgress
     RuntimeGardenReturnService::Impl::diagnostic_experimental_swap(DiagnosticCommand& request)
     {
-        if (!character_swap::route(0, L"Gamepad_RightTrigger", 0, true))
+        const bool keyboard = JsonFieldReader::bool_field(request.text, "keyboard").value_or(false);
+        const auto* key = keyboard ? L"Tab" : L"Gamepad_RightTrigger";
+        if (!character_swap::route(0, key, 0, !keyboard))
         {
             request.reason = L"experimental_swap_rejected";
         }
@@ -268,7 +270,7 @@ namespace kh3ap
         {
             character_swap_effects::capture_next_for_test();
         }
-        character_swap::route(0, L"Gamepad_RightTrigger", 1, true);
+        character_swap::route(0, key, 1, !keyboard);
         if (request.reason.empty() &&
             JsonFieldReader::bool_field(request.text, "trace_frames").value_or(false))
         {

@@ -17,6 +17,10 @@ namespace kh3ap
         LuckyEmblemPersistence();
         ~LuckyEmblemPersistence();
         auto install_observer() -> void;
+        [[nodiscard]] int photo_count(std::wstring_view seed, int64_t slot) const
+        {
+            return seed == seed_ && slot == slot_ ? emblem_record::photo_count(remembered_) : 0;
+        }
         static auto photo_revision() -> uint64_t;
         // Called only for photo completion, load/restore, or map readiness.
         // No UObject or native save pointer survives this call.

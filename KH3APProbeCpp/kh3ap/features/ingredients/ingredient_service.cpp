@@ -21,6 +21,7 @@
 #include <cstring>
 #include <cwchar>
 #include "kh3ap/features/ingredients/ingredient_service.h"
+#include "kh3ap/features/ui/map_overlay/map_icon_options.h"
 #include "kh3ap/features/ingredients/ingredient_marker_roster.h"
 #include "kh3ap/features/ingredients/ingredient_checkpoint_writer.h"
 #include "kh3ap/bridge/transport/checkpoint_file.h"
@@ -164,6 +165,7 @@ namespace kh3ap
         {
             FWeakObjectPtr actor;
             size_t group{};
+            std::wstring key;
             FWeakObjectPtr type, location_function;
             FBoolProperty* hidden{};
             size_t location_offset{};
@@ -591,7 +593,7 @@ namespace kh3ap
             }
             return active;
         }
-        auto uncollected_markers(std::vector<RuntimeIngredientMarker>& markers)
+        auto uncollected_markers(std::vector<RuntimeIngredientMarker>& markers, const AutoMapChecks* checks)
             -> void
         {
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
@@ -659,6 +661,7 @@ namespace kh3ap
                     MapSpot spot;
                     spot.actor = make_uobject_weak(actor);
                     const bool collected = acquired_spots.contains(key);
+                    spot.key = key;
                     spot.group = marker_groups.add(std::move(key), collected);
                     map_spots.push_back(std::move(spot));
                 }
@@ -673,7 +676,10 @@ namespace kh3ap
             marker_groups.begin_snapshot();
             for (auto& spot : map_spots)
             {
-                if (!marker_groups.available(spot.group))
+                const auto& pickups = restrict_ingredient_checks_to_outside_caribbean
+                                          ? acquired_outside_caribbean : acquired;
+                if (!marker_groups.available(spot.group) ||
+                    (checks && !checks->ingredient_needed(spot.key, pickups)))
                 {
                     continue;
                 }
@@ -1149,9 +1155,9 @@ namespace kh3ap
         impl_->install_once();
     }
     auto RuntimeIngredientService::uncollected_markers(
-        std::vector<RuntimeIngredientMarker>& markers) -> void
+        std::vector<RuntimeIngredientMarker>& markers, const AutoMapChecks* checks) -> void
     {
-        impl_->uncollected_markers(markers);
+        impl_->uncollected_markers(markers, checks);
     }
     auto RuntimeIngredientService::journal_collected() -> std::optional<std::wstring>
     {

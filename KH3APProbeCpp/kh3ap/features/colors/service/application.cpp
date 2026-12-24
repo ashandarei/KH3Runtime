@@ -33,10 +33,7 @@ namespace kh3ap
 
     [[nodiscard]] auto RuntimeColorService::Impl::harmony_mode() const -> RuntimeColorHarmonyMode
     {
-        const auto mode = current_mode();
-        return mode == ColorRandomizationMode::Wild || mode == ColorRandomizationMode::Chaos
-                   ? RuntimeColorHarmonyMode::Wild
-                   : RuntimeColorHarmonyMode::Coordinated;
+        return color_harmony(current_mode(), christmas_);
     }
 
     auto RuntimeColorService::Impl::apply_reroll(std::chrono::steady_clock::time_point now) -> void

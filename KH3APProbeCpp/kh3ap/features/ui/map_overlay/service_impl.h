@@ -182,7 +182,8 @@ namespace kh3ap
         auto collect_markers(UObject* p, const std::optional<std::array<float, 3>>& sora,
                              const std::optional<MapOverlayArea>& area, double image_width,
                              double image_height, double fit,
-                             std::vector<ChestMarker>& markers, LandmarkPositions& positions)
+                             std::vector<ChestMarker>& markers, LandmarkPositions& positions,
+                             MapIconOption map)
             -> void;
 
         auto draw_keybinds(UObject* p, double sw, double sh, bool relayout) -> void;

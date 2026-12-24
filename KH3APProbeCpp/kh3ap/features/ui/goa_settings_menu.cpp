@@ -334,30 +334,33 @@ namespace kh3ap
                                 std::pair{MapIconOption::Minimap, STR("Minimap Icons")},
                                 std::pair{MapIconOption::LargeMap, STR("Large Map Icons")}})
                 {
-                    map.toggle(
+                    map.choice(
                         std::format(STR("map_icons_{}"), static_cast<uint32_t>(option)), label,
+                        {{STR("off"), STR("Off")}, {STR("on"), STR("On")}, {STR("auto"), STR("Auto")}},
                         [&goa_settings, option]()
                         {
-                            return map_icon_enabled(goa_settings.map_icon_options(), option);
+                            return static_cast<std::size_t>(map_icon_mode(goa_settings.map_icon_options(), option));
                         },
-                        [&goa_settings, option](bool enabled)
+                        [&goa_settings, option](std::size_t selected)
                         {
-                            (void)goa_settings.set_map_icon_option(option, enabled);
+                            (void)goa_settings.set_map_icon_mode(option, static_cast<MapIconMode>(selected));
                         },
                         {},
                         [option]()
                         {
+                            if (option == MapIconOption::Ingredients)
+                            {
+                                return std::wstring{STR("Auto hides pickups on both maps when Ingredientsanity is off. "
+                                                        "On shows all tracked pickups.")};
+                            }
                             return std::wstring{option == MapIconOption::Minimap ||
                                                         option == MapIconOption::LargeMap
-                                                    ? STR("Show the selected collectible icons.")
-                                                    : STR("Show this icon type on both the minimap "
-                                                          "and the large map.")};
+                                ? STR("Auto follows seed settings. On shows all remaining pickups for enabled icon types.")
+                                : STR("Auto follows unfinished checks in this seed. On shows all remaining icons of this type.")};
                         },
                         []()
                         {
-                            return std::wstring{
-                                STR("All icons start ON in each seed. Changes apply immediately "
-                                    "and are saved for this seed.")};
+                            return std::wstring{STR("Changes apply immediately and are saved for this seed.")};
                         });
                 }
             },

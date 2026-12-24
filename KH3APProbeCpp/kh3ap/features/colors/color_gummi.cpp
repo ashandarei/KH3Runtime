@@ -289,6 +289,10 @@ namespace kh3ap
             const uint64_t hash = hash_color_inputs(seed, plan, key);
             constexpr std::array<float, 3> values{0.35f, 0.7f, 0.95f};
             const float value = values[(hash >> gummi_palette_value_hash_shift) % values.size()];
+            if (christmas_colors(mode))
+            {
+                return scaled_by(holiday_colors[hash % 4].rgb(), value);
+            }
             if (mode == RuntimeColorHarmonyMode::Wild)
             {
                 return hsv_to_rgb(static_cast<float>(hash % gummi_hue_bucket_count),

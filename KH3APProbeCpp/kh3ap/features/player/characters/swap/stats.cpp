@@ -2,7 +2,7 @@
 #include "kh3ap/features/player/characters/swap/stats.h"
 #include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/player/characters/character_profile.h"
-#include "kh3ap/features/player/characters/character_bonus_policy.h"
+#include "kh3ap/features/player/characters/character_loadout_state.h"
 #include "kh3ap/features/grants/vbonus/vbonus_grant_internal.h"
 #include "kh3ap/features/player/character_ids.h"
 #include "kh3ap/app/config.h"
@@ -38,7 +38,7 @@ namespace kh3ap::character_swap
         constexpr int maximum_sora_level = 99;
         constexpr int alternate_max_ap = 100;
         constexpr unsigned int first_stat_boost_item = 0x202;
-        constexpr size_t supplemental_records_offset = 0x9572ac;
+        constexpr size_t supplemental_records_offset = character_loadouts::supplemental_offset;
         constexpr size_t base_strength_index = 3;
         constexpr size_t base_magic_index = 4;
         constexpr size_t base_ability_point_index = 6;
@@ -404,7 +404,7 @@ namespace kh3ap::character_swap
         synchronize_bonuses(pawn);
     }
 
-    void CharacterSwapStats::synchronize_bonuses(UObject* pawn)
+    void CharacterSwapStats::synchronize_bonuses(UObject* pawn, character_bonuses::Scope scope)
     {
         using namespace vbonus_detail;
         auto* parameter = parameters(pawn);
@@ -426,26 +426,23 @@ namespace kh3ap::character_swap
         {
             throw std::runtime_error("character_bonus_record_identity_mismatch");
         }
+        const bool chapter = scope == character_bonuses::Scope::ChapterAqua;
+        if (chapter && (target != save + supplemental_records_offset ||
+                        target[0] != character_id_value(CharacterId::Aqua) ||
+                        sora[0] != character_id_value(CharacterId::Sora)))
+        {
+            throw std::runtime_error("chapter_aqua_bonus_record_mismatch");
+        }
         const auto difficulty = pawn_field<int32_t>(owner, s_difficulty_offset);
-        std::array<int32_t, 2> totals{};
-        for (const auto kind : character_bonuses::shared_kinds)
+        if (difficulty < 0 || difficulty > 3)
         {
-            if (kind > s_last_mp_vbonus_kind) { continue; }
-            int32_t hp = 0;
-            int32_t mp = 0;
-            amounts.resolve_stat_amounts(difficulty, kind, &hp, &mp);
-            const auto count = sora[character_bonuses::bonus_offset + kind];
-            totals[0] += hp * count;
-            totals[1] += mp * count;
+            throw std::runtime_error("character_bonus_difficulty_range");
         }
-        if (totals[0] < 0 || totals[0] > INT16_MAX || totals[1] < 0 || totals[1] > INT16_MAX)
-        {
-            throw std::runtime_error("character_bonus_stat_range");
-        }
-        character_bonuses::synchronize(
+        const auto totals = character_bonuses::synchronize(
             std::span<uint8_t, character_bonuses::record_size>{target, character_bonuses::record_size},
-            std::span<const uint8_t, character_bonuses::record_size>{sora, character_bonuses::record_size});
-        if (camp_use_item_hook && target[0] != character_id_value(CharacterId::KingMickey))
+            std::span<const uint8_t, character_bonuses::record_size>{sora, character_bonuses::record_size},
+            scope, difficulty, amounts.resolve_stat_amounts);
+        if (!chapter && camp_use_item_hook && target[0] != character_id_value(CharacterId::KingMickey))
         {
             // The normal save already persists Sora's counters. Restore them
             // whenever an alternate is prepared, including after a load.
@@ -457,7 +454,7 @@ namespace kh3ap::character_swap
         // Native stat getters add these signed bonus shorts to the base cache.
         // Assign from authoritative counts so retries, equipment refreshes and
         // pooled-pawn reuse cannot stack bonuses or lose them on the next swap.
-        pawn_field<int16_t>(parameter, 0x6c) = static_cast<int16_t>(totals[0]);
-        pawn_field<int16_t>(parameter, 0x6e) = static_cast<int16_t>(totals[1]);
+        pawn_field<int16_t>(parameter, 0x6c) = totals.hp;
+        pawn_field<int16_t>(parameter, 0x6e) = totals.mp;
     }
 } // namespace kh3ap::character_swap

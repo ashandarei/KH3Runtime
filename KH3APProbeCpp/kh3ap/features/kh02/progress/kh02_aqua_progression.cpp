@@ -5,6 +5,7 @@
 #include "kh3ap/features/kh02/story/kh02_story_flags.h"
 #include "kh3ap/features/player/characters/character_profile.h"
 #include "kh3ap/features/player/characters/alternate_abilities.h"
+#include "kh3ap/features/player/characters/swap/stats.h"
 #include "kh3ap/core/events/character_level_events.h"
 #include "kh3ap/core/objects/asset_load_helpers.h"
 #include "kh3ap/core/objects/uobject_weak.h"
@@ -192,7 +193,7 @@ namespace kh3ap
         field<int>(base, 0x60) = row.magic;
         field<int>(base, 0x64) = row.defense;
         // Keep the integration's usable ability capacity; apply original growth
-        // above level 50. HP/MP, equipment and permanent boosts remain native.
+        // above level 50. Binding handles HP/MP bonuses separately from XP.
         field<int>(base, 0x68) = 200 + row.ap - curve.front().ap;
         parameters = make_uobject_weak(base);
         total_exp = total;
@@ -221,6 +222,9 @@ namespace kh3ap
         }
         apply(pawn, flags.value(kh02_level::exp_flag, kh02_level::initial_exp));
         alternate_abilities::restore_chapter_aqua_defaults(parameters.Get());
+        // Keep Aqua's own base stats. Replace only earned HP/MP counts and their
+        // cached amounts on entry, pawn replacement or a save revision.
+        character_swap::CharacterSwapStats::synchronize_bonuses(pawn, character_bonuses::Scope::ChapterAqua);
         hero = make_uobject_weak(pawn);
         binding_revision = revision;
         observed_level_revision = character_level_revision.load(std::memory_order_acquire);

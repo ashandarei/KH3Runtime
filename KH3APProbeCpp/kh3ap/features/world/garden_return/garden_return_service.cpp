@@ -11,6 +11,7 @@
 #include "kh3ap/features/player/characters/character_unlocks.h"
 #include "kh3ap/core/platform/game_build.h"
 #include "kh3ap/features/player/characters/character_profile.h"
+#include "kh3ap/features/player/characters/swap/input.h"
 #include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/player/combat/character_shotlock.h"
 #include "kh3ap/features/player/combat/character_style.h"
@@ -261,7 +262,7 @@ namespace kh3ap
     }
 
     bool RuntimeGardenReturnService::Impl::character_key(int controller, std::wstring_view key,
-                                                         int event, bool)
+                                                         int event, bool gamepad)
     {
         if (combat_swap.attack_key(controller, key, event))
         {
@@ -292,7 +293,8 @@ namespace kh3ap
                                                         : Kh02Story::open_dressing_room(menu);
                                          });
         }
-        if (key != L"Gamepad_LeftTrigger" && key != L"Gamepad_RightTrigger")
+        const bool swap_key = character_swap::is_swap_key(key, gamepad);
+        if (!swap_key && key != L"Gamepad_LeftTrigger")
         {
             return false;
         }
@@ -306,14 +308,14 @@ namespace kh3ap
                 {
                     return true;
                 }
-                if (key == L"Gamepad_RightTrigger" && !ready(menu) && !pending &&
+                if (swap_key && !ready(menu) && !pending &&
                     !interactions.save_pending() && !interactions.chest_pending() &&
                     loading_closed())
                 {
                     return combat_swap.busy() || combat_swap.request(pawn);
                 }
-                if (pending || !camp_is_kh02_world(world()) || !ready(menu) || !loading_closed() ||
-                    Kh02Story::challenges_open() ||
+                if (!gamepad || pending || !camp_is_kh02_world(world()) || !ready(menu) ||
+                    !loading_closed() || Kh02Story::challenges_open() ||
                     (player_id(pawn) != sora_player_id && player_id(pawn) != aqua_player_id))
                 {
                     return false;

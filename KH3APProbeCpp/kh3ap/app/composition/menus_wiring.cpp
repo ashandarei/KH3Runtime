@@ -104,13 +104,21 @@ namespace kh3ap
             {
                 m_lucky_emblem_tracker.unrecorded_markers(pawn, rediscover, markers);
             },
-            [this](std::vector<RuntimeIngredientMarker>& markers)
+            [this](std::vector<RuntimeIngredientMarker>& markers, const AutoMapChecks* checks)
             {
-                m_ingredients.uncollected_markers(markers);
+                m_ingredients.uncollected_markers(markers, checks);
+            },
+            [this]() -> const AutoMapChecks&
+            {
+                return m_goa_settings.auto_map_checks();
+            },
+            [this](std::wstring_view seed, int64_t slot)
+            {
+                return m_lucky_emblem_tracker.photo_count(seed, slot);
             },
             [this]()
             {
-                return m_goa_settings.map_icon_options();
+                return m_goa_settings.auto_map_checks().visible_options(m_goa_settings.map_icon_options());
             },
             [this](MapIconOption option, bool enabled)
             {

@@ -22,6 +22,8 @@ int main()
     const auto other = from_checkpoint({L"1", L"32", L"33", L"64", L"65", L"90"});
     const auto remembered = merge(pumpkin, other);
     assert(checkpoint_ids(remembered).size() == 7);
+    assert(photo_count(remembered) == 7);
+    assert(photo_count({0xffffffff, 0xffffffff, 0xffffffff}) == 90);
     // Repeated photographs and older checkpoints cannot reduce or inflate history.
     assert(merge(remembered, {}) == remembered);
     assert(merge(remembered, pumpkin) == remembered);

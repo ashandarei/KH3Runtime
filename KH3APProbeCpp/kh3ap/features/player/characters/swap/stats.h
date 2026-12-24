@@ -1,4 +1,5 @@
 #pragma once
+#include "kh3ap/features/player/characters/character_bonus_policy.h"
 #include <array>
 #include <chrono>
 #include <cstdint>
@@ -32,7 +33,8 @@ namespace kh3ap::character_swap
         static auto totals(RC::Unreal::UObject* pawn) -> std::array<int32_t, 5>;
         auto capture(RC::Unreal::UObject* pawn) -> bool;
         void apply_shared_progression(RC::Unreal::UObject* pawn);
-        static void synchronize_bonuses(RC::Unreal::UObject* pawn);
+        static void synchronize_bonuses(RC::Unreal::UObject* pawn,
+                                        character_bonuses::Scope scope = character_bonuses::Scope::CharacterSwap);
         auto level() const -> int32_t
         {
             return sora_level;

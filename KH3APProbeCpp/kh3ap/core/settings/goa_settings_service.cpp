@@ -344,6 +344,7 @@ namespace kh3ap
 
         bridge_dir_ = bridge_dir;
         const JsonObject seed_document{*metadata};
+        auto_map_checks_ = read_auto_map_checks(seed_document.object_field("auto_map"));
         seed_identity_ = JsonFieldReader::string_field(*metadata, "seed").value();
         slot_name_ =
             JsonFieldReader::string_field(*metadata, "slot_name").value_or(STR("<unknown>"));
@@ -599,18 +600,20 @@ namespace kh3ap
 
     auto RuntimeGoaSettingsService::set_map_icon_option(MapIconOption option, bool enabled) -> bool
     {
+        return set_map_icon_mode(option, enabled ? MapIconMode::On : MapIconMode::Off);
+    }
+
+    auto RuntimeGoaSettingsService::set_map_icon_mode(MapIconOption option, MapIconMode mode) -> bool
+    {
         const auto bit = static_cast<uint32_t>(option);
-        if (!bit || (bit & (bit - 1)) || (bit & ~map_icon_defaults))
+        if (!bit || (bit & (bit - 1)) || (bit & ~map_icon_mask) || mode > MapIconMode::Auto ||
+            (option == MapIconOption::LockedChests && mode == MapIconMode::Auto))
         {
             return false;
         }
-        if (enabled)
+        auto previous = map_icon_options_.load();
+        while (!map_icon_options_.compare_exchange_weak(previous, with_map_icon_mode(previous, option, mode)))
         {
-            map_icon_options_.fetch_or(bit);
-        }
-        else
-        {
-            map_icon_options_.fetch_and(~bit);
         }
         return persist_settings();
     }
@@ -656,28 +659,23 @@ namespace kh3ap
              << "  \"auto_equip_essential_abilities\": "
              << (snapshot.auto_equip_essential_abilities ? "true" : "false") << ",\n"
              << "  \"map_chest_icons\": "
-             << (map_icon_enabled(snapshot.map_icon_options, MapIconOption::Chests) ? "true"
-                                                                                    : "false")
+             << static_cast<uint32_t>(map_icon_mode(snapshot.map_icon_options, MapIconOption::Chests))
              << ",\n"
              << "  \"map_locked_chest_icons\": "
              << (map_icon_enabled(snapshot.map_icon_options, MapIconOption::LockedChests) ? "true"
                                                                                           : "false")
              << ",\n"
              << "  \"map_emblem_icons\": "
-             << (map_icon_enabled(snapshot.map_icon_options, MapIconOption::Emblems) ? "true"
-                                                                                     : "false")
+             << static_cast<uint32_t>(map_icon_mode(snapshot.map_icon_options, MapIconOption::Emblems))
              << ",\n"
              << "  \"map_ingredient_icons\": "
-             << (map_icon_enabled(snapshot.map_icon_options, MapIconOption::Ingredients) ? "true"
-                                                                                         : "false")
+             << static_cast<uint32_t>(map_icon_mode(snapshot.map_icon_options, MapIconOption::Ingredients))
              << ",\n"
              << "  \"minimap_icons\": "
-             << (map_icon_enabled(snapshot.map_icon_options, MapIconOption::Minimap) ? "true"
-                                                                                     : "false")
+             << static_cast<uint32_t>(map_icon_mode(snapshot.map_icon_options, MapIconOption::Minimap))
              << ",\n"
              << "  \"large_map_icons\": "
-             << (map_icon_enabled(snapshot.map_icon_options, MapIconOption::LargeMap) ? "true"
-                                                                                      : "false")
+             << static_cast<uint32_t>(map_icon_mode(snapshot.map_icon_options, MapIconOption::LargeMap))
              << ",\n"
              << "  \"party_reroll_every_room\": "
              << (snapshot.party_reroll_every_room ? "true" : "false") << ",\n"
