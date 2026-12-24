@@ -676,7 +676,7 @@ namespace kh3ap::character_swap
             session.target_id = id(pawn);
             capture_resources(pawn, session.target_id, true);
             session.handoff_pawn = make_uobject_weak(pawn);
-            session.handoff.start_gameplay();
+            session.handoff.start_gameplay(now);
             return true;
         }
     } // namespace detail

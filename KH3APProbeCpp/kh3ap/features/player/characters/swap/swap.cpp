@@ -153,6 +153,7 @@ namespace kh3ap::character_swap
         tick_character_trap(now);
         // Focus events publish this flag, including the final Camp focus-out.
         // While the menu owns input, skip ordinary handoff readiness checks.
+        session.handoff.set_blocked(now, blocking_ui.active());
         if (!session.has_pending_work() ||
             (!session.handoff.cinematic() && (session.handoff.pending() || session.return_requested) &&
              blocking_ui.active()))

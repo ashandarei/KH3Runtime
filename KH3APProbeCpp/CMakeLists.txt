@@ -332,6 +332,7 @@ add_library(${TARGET} SHARED
     kh3ap/features/player/characters/character_camera.cpp
     kh3ap/features/player/combat/character_shotlock.cpp
     kh3ap/features/player/combat/character_underwater_combat.cpp
+    kh3ap/features/player/combat/character_weapon_collisions.cpp
     kh3ap/features/player/characters/character_party.cpp
     kh3ap/features/player/movement/alternate_wall_run.cpp
     kh3ap/features/player/player_animation_support.cpp

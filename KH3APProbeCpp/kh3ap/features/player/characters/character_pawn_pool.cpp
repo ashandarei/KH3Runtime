@@ -477,6 +477,16 @@ namespace kh3ap::character_pawn_pool
                    ? pawn
                    : nullptr;
     }
+    void prepare_reuse()
+    {
+        if (enabled && !kh02_current_story_world() && !install())
+        {
+            // Unsupported builds keep native creation.
+            enabled = false;
+            error = "pool_hook_install_failed";
+        }
+    }
+
     Transaction::Transaction(UObject* outgoing, int target)
     {
         if (!enabled || kh02_current_story_world())
@@ -487,12 +497,10 @@ namespace kh3ap::character_pawn_pool
         {
             throw std::runtime_error("pool_nested_transaction");
         }
-        // Install only when a swap needs reuse, including ordinary builds
-        // without the diagnostic toggle. Unsupported hooks keep native creation.
-        if (!install())
+        // Some scripted swaps can run without a prior selection preload.
+        prepare_reuse();
+        if (!enabled)
         {
-            enabled = false;
-            error = "pool_hook_install_failed";
             return;
         }
         impl_ = std::make_unique<Impl>();
