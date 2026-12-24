@@ -18,7 +18,9 @@ struct RuntimeMapOverlayConfig {
     std::function<bool()> gameplay_ready;
     std::function<bool()> enabled;
     std::function<void(RC::Unreal::UObject*,bool rediscover,std::vector<RuntimeLuckyEmblemMarker>&)> lucky_emblems;
-    std::function<void(std::vector<RuntimeIngredientMarker>&)> ingredients;
+    std::function<void(std::vector<RuntimeIngredientMarker>&, const AutoMapChecks*)> ingredients;
+    std::function<const AutoMapChecks&()> auto_checks;
+    std::function<int(std::wstring_view, int64_t)> photo_count;
     std::function<uint32_t()> icon_options;
     std::function<void(MapIconOption,bool)> set_icon_option;
     std::function<bool(bool visible)> set_battle_level_visible;

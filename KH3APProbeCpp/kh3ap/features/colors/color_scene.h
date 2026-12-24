@@ -44,6 +44,7 @@ namespace kh3ap
 
         Weak world_{};
         std::wstring seed_;
+        bool christmas_{};
         bool replay_{};
         std::vector<color_objects::SceneObject> deferred_;
         std::vector<Slot> slots_;
@@ -56,7 +57,7 @@ namespace kh3ap
 
     public:
         auto needs_world() const -> bool;
-        void start(Object* pawn, std::wstring seed);
+        void start(Object* pawn, std::wstring seed, bool christmas);
         void tick();
         void reset();
     };

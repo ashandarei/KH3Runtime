@@ -1,5 +1,4 @@
 #include "kh3ap/features/world/startup/fast_new_game_service.h"
-#include "kh3ap/bridge/serialization/json.h"
 #include "kh3ap/bridge/transport/bridge_io_helpers.h"
 #include "kh3ap/bridge/utilities.h"
 #include "kh3ap/core/reflection/reflection_core.h"
@@ -44,17 +43,6 @@ namespace kh3ap
                 throw std::runtime_error("missing_local_app_data");
             return std::filesystem::path{root} / L"KH3AP" / L"game_config.json";
         }
-
-        auto installed_seed_slot() -> std::string
-        {
-            const auto slot = json::read_seed_json("slot_data.json");
-            const auto& identity = slot->at("kh3_seed");
-            const auto seed = identity.at("seed_name").get<std::string>();
-            const auto& player = identity.at("slot");
-            if (seed.empty() || !player.is_number_unsigned() || player == 0)
-                throw std::runtime_error("invalid_seed_identity");
-            return seed + "/" + std::to_string(player.get<uint64_t>());
-        }
     }
 
     void RuntimeFastNewGameService::initialize_config(RC::Unreal::UObject* title,
@@ -68,37 +56,34 @@ namespace kh3ap
             if (!access_config(owner, observed_, false))
                 throw std::runtime_error("invalid_native_config");
 
-            config_key_ = installed_seed_slot();
             config_path_ = profile_path();
             const bool exists = std::filesystem::exists(config_path_);
             if (exists)
             {
                 const auto text = read_text_file(config_path_);
-                const auto parsed = text ? Profile::decode(*text) : std::nullopt;
+                const auto parsed = text ? Preferences::decode(*text) : std::nullopt;
                 if (!parsed) throw std::runtime_error("invalid_config_profile");
-                profile_ = *parsed;
+                saved_config_ = *parsed;
             }
             else
             {
-                profile_.saved = observed_;
+                saved_config_ = observed_;
+                if (!write_text_file_atomic_verified(config_path_, saved_config_.encode()))
+                    throw std::runtime_error("config_profile_write_failed");
             }
 
-            auto [selected, first] = profile_.begin(config_key_);
-            const bool restore = selected != observed_;
-            // Persist the one-shot decision before mutating the live record.
-            if (first && !write_text_file_atomic_verified(config_path_, profile_.encode()))
-                throw std::runtime_error("config_profile_write_failed");
+            const bool restore = saved_config_ != observed_;
             if (restore)
             {
-                if (!access_config(owner, selected, true))
+                if (!access_config(owner, saved_config_, true))
                     throw std::runtime_error("config_restore_failed");
-                observed_ = selected;
+                observed_ = saved_config_;
             }
             config_owner_ = owner;
             config_load_ = exists ? ConfigLoad::restore : ConfigLoad::capture;
             RC::Output::send<RC::LogLevel::Normal>(
-                L"[KH3APProbeCpp] Config preferences first={} existing_saves={} restored={} path={}\n",
-                first, eligibility == FastStartEligibility::existing, restore,
+                L"[KH3APProbeCpp] Config preferences global=true created={} existing_saves={} restored={} path={}\n",
+                !exists, eligibility == FastStartEligibility::existing, restore,
                 config_path_.wstring());
         }
         catch (const std::exception& error)
@@ -116,23 +101,22 @@ namespace kh3ap
         // The first player controller replaces the title controller after
         // KH3 has copied the selected slot's system settings into the instance.
         const auto action = config_load_;
-        config_load_ = ConfigLoad::none;
+        config_load_ = ConfigLoad::loaded;
         auto* owner = config_owner_.Get();
         Preferences loaded;
         if (!is_uobject_valid_fast(owner) || !access_config(owner, loaded, false))
             return;
         observed_ = loaded;
-        auto& selected = profile_.seeds.at(config_key_);
-        if (loaded == selected)
+        if (loaded == saved_config_)
             return;
         if (action == ConfigLoad::capture)
         {
             save_config(loaded);
             return;
         }
-        if (action == ConfigLoad::restore && access_config(owner, selected, true))
+        if (action == ConfigLoad::restore && access_config(owner, saved_config_, true))
         {
-            observed_ = selected;
+            observed_ = saved_config_;
             RC::Output::send<RC::LogLevel::Normal>(
                 L"[KH3APProbeCpp] Config preferences restored after slot load\n");
         }
@@ -148,7 +132,7 @@ namespace kh3ap
 
         // A slot load can also replace the live record and save system data.
         // Track its baseline without exporting that seed's settings.
-        if (!menu_active || current == profile_.seeds.at(config_key_))
+        if (!menu_active || current == saved_config_)
         {
             observed_ = current;
             return;
@@ -159,20 +143,17 @@ namespace kh3ap
 
     void RuntimeFastNewGameService::save_config(Preferences current)
     {
-        const auto previous = profile_.saved;
-        auto& selected = profile_.seeds.at(config_key_);
-        const auto previous_selected = selected;
-        selected = current;
-        profile_.saved = current;
-        if (write_text_file_atomic_verified(config_path_, profile_.encode()))
+        if (write_text_file_atomic_verified(config_path_, current.encode()))
         {
+            saved_config_ = current;
+            // A Config edit on the first title screen takes priority over the slot.
+            if (config_load_ == ConfigLoad::capture)
+                config_load_ = ConfigLoad::restore;
             observed_ = current;
             RC::Output::send<RC::LogLevel::Normal>(L"[KH3APProbeCpp] Config preferences updated\n");
         }
         else
         {
-            profile_.saved = previous;
-            selected = previous_selected;
             RC::Output::send<RC::LogLevel::Warning>(L"[KH3APProbeCpp] Config preferences write failed\n");
         }
     }

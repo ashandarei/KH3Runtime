@@ -766,6 +766,11 @@ namespace kh3ap
         impl_->marker_scan_pending = true;
     }
 
+    int RuntimeLuckyEmblemTrackerService::photo_count(std::wstring_view seed, int64_t slot) const
+    {
+        return impl_->persistence.photo_count(seed, slot);
+    }
+
     auto RuntimeLuckyEmblemTrackerService::unrecorded_markers(
         UObject* world_context, bool rediscover, std::vector<RuntimeLuckyEmblemMarker>& markers)
         -> void

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <bit>
 #include <cstdint>
 #include <limits>
 #include <set>
@@ -67,6 +68,12 @@ namespace kh3ap::emblem_record
             result[index / bits_per_word] |= uint32_t{1} << (index % bits_per_word);
         }
         return result;
+    }
+
+    inline constexpr int photo_count(const Words& words)
+    {
+        return std::popcount(words[0]) + std::popcount(words[1]) +
+               std::popcount(words[2] & last_word_mask);
     }
 
     inline auto checkpoint_ids(const Words& words) -> std::set<std::wstring>

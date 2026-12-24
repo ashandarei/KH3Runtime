@@ -19,8 +19,7 @@ namespace kh3ap
     class RuntimeState;
 
     // How one character's material parameters relate to each other.
-    // Selected by the color_randomization setting; the two modes are
-    // deliberately different in kind, not just in degree.
+    // Seasonal variants retain each mode's material selection.
     enum class RuntimeColorHarmonyMode
     {
         // One base hue per character. The four tint zones are variations of
@@ -31,7 +30,35 @@ namespace kh3ap
         // Every parameter drawn independently. Zones clash with each other
         // and hair base/tips/subsurface are unrelated, which is the point.
         Wild,
+        ChristmasCoordinated,
+        ChristmasWild,
     };
+
+    constexpr bool wild_colors(RuntimeColorHarmonyMode mode)
+    {
+        return mode == RuntimeColorHarmonyMode::Wild || mode == RuntimeColorHarmonyMode::ChristmasWild;
+    }
+
+    constexpr bool christmas_colors(RuntimeColorHarmonyMode mode)
+    {
+        return mode == RuntimeColorHarmonyMode::ChristmasCoordinated ||
+               mode == RuntimeColorHarmonyMode::ChristmasWild;
+    }
+
+    constexpr bool christmas_date(int month, int day)
+    {
+        return month == 12 && (day == 24 || day == 25);
+    }
+
+    constexpr auto color_harmony(ColorRandomizationMode mode, bool christmas) -> RuntimeColorHarmonyMode
+    {
+        if (mode == ColorRandomizationMode::Wild || mode == ColorRandomizationMode::Chaos)
+        {
+            return christmas ? RuntimeColorHarmonyMode::ChristmasWild : RuntimeColorHarmonyMode::Wild;
+        }
+        return christmas && mode == ColorRandomizationMode::Coordinated
+            ? RuntimeColorHarmonyMode::ChristmasCoordinated : RuntimeColorHarmonyMode::Coordinated;
+    }
 
     struct RuntimeColorServiceConfig
     {

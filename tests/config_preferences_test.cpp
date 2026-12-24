@@ -22,35 +22,40 @@ int main()
     fields.apply({0, 0, 50, 50});
     assert(fields.high == 0xf4 && fields.middle == 2 && fields.pc_setting == 0x42);
 
-    Profile profile{custom, {}};
-    const auto [first_value, first_seen] = profile.begin("old/1");
-    assert(first_seen && first_value == custom);
-    assert(profile.begin("fresh/1").second);
-    // A later change on another seed becomes the next seed's default.
-    profile.seeds.at("old/1") = defaults;
-    profile.saved = defaults;
-    auto reload = Profile::decode(profile.encode());
-    assert(reload && reload->saved == defaults);
-    const auto [return_value, returning_first] = reload->begin("fresh/1");
-    assert(!returning_first && return_value == custom);
-    assert(reload->begin("old/1").first == defaults);
-    const auto [new_slot, new_slot_first] = reload->begin("fresh/2");
-    assert(new_slot_first && new_slot == defaults);
-    assert(reload->saved == defaults);
+    // A previously played seed can have a stale copy of the menu settings.
+    // The last global edit must win even when going back to that seed.
+    kh3ap::json::Value data;
+    assert(kh3ap::json::parse(data, custom.encode()));
+    assert(!data.contains("seeds"));
+    kh3ap::json::Value older;
+    assert(kh3ap::json::parse(older, defaults.encode()));
+    older.erase("schema");
+    data["seeds"] = {{"old/1", older}, {"other/2", older}};
+    auto global = Preferences::decode(kh3ap::json::write(data));
+    assert(global && *global == custom);
+    fields.apply(*global);
+    assert(fields.preferences() == custom);
+    assert(kh3ap::json::parse(data, global->encode()));
+    assert(!data.contains("seeds"));
 
-    assert(!Profile::decode("{"));
-    assert(!Profile::decode("{}"));
+    // Loading an old slot overwrites the live fields. Reapplying the latest
+    // edit must restore both sliders and leave unrelated native fields alone.
+    constexpr Preferences latest{defaults.flags, 1, 80, 60};
+    const auto reload = Preferences::decode(latest.encode());
+    assert(reload && *reload == latest);
+    fields.apply(defaults);
+    fields.apply(*reload);
+    assert(fields.preferences() == latest && fields.pc_setting == 0x42);
+
+    assert(!Preferences::decode("{"));
+    assert(!Preferences::decode("{}"));
     const auto invalid = [&](const char* name, const kh3ap::json::Value& value)
     {
-        kh3ap::json::Value data;
-        assert(kh3ap::json::parse(data, profile.encode()));
-        data[name] = value;
-        assert(!Profile::decode(kh3ap::json::write(data)));
+        auto bad = data;
+        bad[name] = value;
+        assert(!Preferences::decode(kh3ap::json::write(bad)));
     };
     invalid("schema", 2);
-    invalid("seeds", {1, 2});
-    invalid("seeds", {{"bad/1", nullptr}});
-    invalid("seeds", {{"bad/1", {{"menu_flags", 2}}}});
     invalid("combo_cam", 3);
     invalid("combo_cam", 1.5);
     invalid("horizontal_sensitivity", 0);

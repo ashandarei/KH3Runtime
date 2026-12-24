@@ -1,11 +1,54 @@
 #include "kh3ap/core/input/menu_face_button.h"
 #include "kh3ap/core/input/options_input_ownership.h"
+#include "kh3ap/features/ui/game_settings_shortcut.h"
 
 #include <cassert>
+#include <map>
 #include <string>
+
+namespace
+{
+    void test_camp_settings_behind_gummiphone()
+    {
+        struct Panel
+        {
+            bool open{};
+            std::map<std::wstring, Panel*> links;
+        } manager, controller, portal, buttons;
+        struct Properties
+        {
+            Panel* read_object(Panel* owner, const wchar_t* name) const
+            {
+                const auto found = owner->links.find(name);
+                return found == owner->links.end() ? nullptr : found->second;
+            }
+        } properties;
+
+        manager.links[L"m_MobilePortalController"] = &controller;
+        controller.links[L"m_MobilePortal"] = &portal;
+        const auto phone_active = [&]
+        {
+            return kh3ap::settings_shortcut_detail::phone_owns_input(
+                &manager, properties, [](Panel* panel) { return panel && panel->open; });
+        };
+
+        // Camp is ready in all four states. Only bare camp may translate X/Square.
+        assert(!phone_active());
+        portal.open = true;
+        assert(phone_active());
+        manager.links[L"m_LsiButtonSet"] = &buttons;
+        buttons.open = true;
+        assert(phone_active());
+        portal.open = false;
+        assert(phone_active());
+        buttons.open = false;
+        assert(!phone_active());
+    }
+}
 
 int main()
 {
+    test_camp_settings_behind_gummiphone();
     using namespace kh3ap;
     using Action = RuntimeMenuFaceButton;
     constexpr auto bottom = L"Gamepad_FaceButton_Bottom";

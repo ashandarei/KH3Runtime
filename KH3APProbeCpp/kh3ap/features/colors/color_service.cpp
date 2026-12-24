@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <ctime>
 #include <vector>
 
 namespace kh3ap
@@ -29,10 +30,17 @@ namespace kh3ap
     namespace
     {
         using ::kh3ap::settings::s_debug_logging;
+
+        auto christmas_at_startup() -> bool
+        {
+            const auto now = std::time(nullptr);
+            std::tm local{};
+            return localtime_s(&local, &now) == 0 && christmas_date(local.tm_mon + 1, local.tm_mday);
+        }
     }
 
     RuntimeColorService::RuntimeColorService(RuntimeColorServiceConfig config)
-        : impl_(std::make_unique<Impl>(config))
+        : impl_(std::make_unique<Impl>(config, christmas_at_startup()))
     {
     }
 
@@ -125,10 +133,9 @@ namespace kh3ap
                 // one, including parameters Coordinated deliberately skips.
                 impl_->restore_all_colored(now);
                 impl_->pawn_work_retry_at_ = {};
-                Output::send<LogLevel::Normal>(STR("[KH3APProbeCpp] Color mode changed {} -> {}\n"),
-                                               color_randomization_mode_id(*previous),
-                                               color_randomization_mode_id(mode));
             }
+            Output::send<LogLevel::Normal>(STR("[KH3APProbeCpp] Color mode={} christmas={}\n"),
+                                           color_randomization_mode_id(mode), impl_->christmas_);
         }
 
         // The whole feature off. Checked here rather than at every call
@@ -216,7 +223,7 @@ namespace kh3ap
             if (last_mode_ == ColorRandomizationMode::Chaos && scene_.needs_world() &&
                 world_is_allowed(reference_pawn, now))
             {
-                scene_.start(reference_pawn, seed_identity());
+                scene_.start(reference_pawn, seed_identity(), christmas_);
             }
         }
         if (color_ready)

@@ -196,7 +196,8 @@ namespace kh3ap::color_service_detail
                                 std::wstring_view world_name, std::wstring_view seed,
                                 RuntimeColorHarmonyMode mode) -> void
     {
-        const bool wild = (mode == RuntimeColorHarmonyMode::Wild);
+        // The holiday palette uses the character's authored face exclusions.
+        const bool wild = mode == RuntimeColorHarmonyMode::Wild;
         const std::optional<int> count = read_num_materials(component);
         const int limit = std::min(count.value_or(0), max_character_slot_candidates);
         // Counts only the slots actually painted, so a skipped face
@@ -236,9 +237,8 @@ namespace kh3ap::color_service_detail
             // custom sit within about 36 degrees of each other), so a
             // garment is still internally coherent - it is the garments
             // that now differ from one another.
-            constexpr float golden_angle = 137.507764f;
             const CharacterPalette palette = build_palette(
-                seed, character_key, mode, static_cast<float>(painted_rank) * golden_angle);
+                seed, character_key, mode, static_cast<float>(painted_rank) * garment_hue_step);
             UObject* const material_instance =
                 create_dynamic_material_instance(component, binding.slot);
             if (!material_instance)
@@ -363,7 +363,7 @@ namespace kh3ap::color_service_detail
         Output::send<LogLevel::Normal>(
             STR("[KH3APProbeCpp] Color applied key={} seed={} mode={} path=slot_plan slots={}\n"),
             character_key, seed.empty() ? std::wstring_view{STR("<none>")} : seed,
-            mode == RuntimeColorHarmonyMode::Wild ? std::wstring_view{STR("wild")}
+            wild_colors(mode) ? std::wstring_view{STR("wild")}
                                                   : std::wstring_view{STR("coordinated")},
             painted_rank);
     }

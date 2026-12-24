@@ -1,5 +1,6 @@
 #include "kh3ap/core/platform/game_build.h"
 #include "kh3ap/core/settings/pak_seed_settings.h"
+#include "kh3ap/core/settings/seed_gameplay_options.h"
 #include "kh3ap/core/events/revision_hooks.h"
 #include "kh3ap/features/party/party_member_service.h"
 #include "kh3ap/features/party/party_helpers.h"
@@ -140,6 +141,13 @@ namespace kh3ap
         for (const std::size_t choice : default_unlocked_choices)
         {
             (void)unlock_choice(choice);
+        }
+        if (!seed_friend_unlocks(JsonObject{*metadata}.object_field("slot_data")))
+        {
+            for (std::size_t choice = 1; choice < party_choices.size(); ++choice)
+            {
+                (void)unlock_choice(choice);
+            }
         }
         (void)refresh_unlocks_from_bridge();
         random_.seed(stable_seed(seed_identity));

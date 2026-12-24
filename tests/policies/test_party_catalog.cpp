@@ -36,6 +36,17 @@ int main()
         }
     }
     assert(aqua_tree && aqua_choice == 14);
+    const auto aqua_first = party_object_paths(true, L"n_ex011", L"n_ex006");
+    assert(aqua_first[2] == L"/Game/Blueprints/Player/p_ex002/w_aq010_Equip.w_aq010_Equip");
+    assert(party_object_paths(true, L"n_ex006", L"n_ex011") == aqua_first);
+    const auto other_pair = party_object_paths(true, L"n_ex001", L"n_ex006");
+    assert(other_pair[2].empty());
+    assert(!other_pair[0].empty() && other_pair[0] == aqua_first[0]);
+    assert(!other_pair[1].empty() && other_pair[1] == aqua_first[1]);
+    const auto vanilla_aqua = party_object_paths(false, L"", L"n_ex011");
+    assert(vanilla_aqua[0].empty() && vanilla_aqua[1].empty());
+    assert(vanilla_aqua[2] == aqua_first[2]);
+    assert(party_object_paths(false, L"", L"") == PartyObjectPaths{});
     int xion_actions = 0;
     for (const auto& definition : action_viable_state_definitions)
     {

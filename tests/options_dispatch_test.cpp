@@ -1,5 +1,6 @@
 #include "kh3ap/core/input/options_input_ownership.h"
 #include "kh3ap/core/input/title_shortcut.h"
+#include "kh3ap/features/player/characters/swap/input.h"
 #include <atomic>
 #include <cassert>
 #include <functional>
@@ -150,6 +151,29 @@ int main()
         RawFKey key{FName{name}};
         return host.dispatch_key(nullptr, nullptr, pad, &key, event, 1.0f, gamepad);
     };
+    int swaps = 0;
+    host.config_.gameplay_key = [&](int, std::wstring_view key, int event, bool gamepad)
+    {
+        if (!kh3ap::character_swap::is_swap_key(key, gamepad)) { return false; }
+        if (event == 0) { ++swaps; }
+        return true;
+    };
+    const auto tab = [&](int event) { return button(L"Tab", event, 0, false); };
+    // A press in settings stays native even if the menu closes before release.
+    assert(!tab(0) && native_key == L"Tab");
+    host.menu_context_.value = nullptr;
+    assert(!tab(2) && !tab(1) && swaps == 0);
+    // Tab and R2 each swap once per press and own independent releases.
+    assert(tab(0) && native_key.empty());
+    assert(tab(2) && tab(0) && swaps == 1);
+    assert(button(L"Gamepad_RightTrigger", 0) && swaps == 2);
+    assert(tab(1) && button(L"Gamepad_RightTrigger", 1) && swaps == 2);
+    assert(tab(0) && tab(1) && swaps == 3);
+    assert(!button(L"Tab", 0) && !button(L"Tab", 1));
+    assert(!button(L"Gamepad_LeftTrigger", 0) && !button(L"Gamepad_LeftTrigger", 1));
+    host.config_.gameplay_key = {};
+    host.menu_context_.value = &host;
+
     std::array<const wchar_t*, 4> chord{L"Gamepad_Special_Left", L"Gamepad_Special_Right",
                                         L"Gamepad_LeftShoulder", L"Gamepad_RightShoulder"};
     std::array<int, 4> order{0, 1, 2, 3};

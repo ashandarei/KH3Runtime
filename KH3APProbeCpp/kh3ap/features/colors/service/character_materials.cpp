@@ -88,7 +88,28 @@ namespace kh3ap::color_service_detail
                                                 bool normalize) -> DerivedColor
     {
         const DerivedColor color = palette_color(palette, slot);
-        const float gain = character_slot_gain(slot);
+        // Fabric is multiplied into dark albedo. Hair and subsurface light
+        // need much less gain, especially under the Garden's blue lights.
+        float gain = character_slot_gain(slot);
+        if (palette.christmas)
+        {
+            switch (slot)
+            {
+            case PaletteSlot::Nuno:
+            case PaletteSlot::Leather:
+                gain = 2.5f;
+                break;
+            case PaletteSlot::Hair:
+            case PaletteSlot::HairTips:
+                gain = 0.78f;
+                break;
+            case PaletteSlot::HairSS:
+                gain = 0.42f;
+                break;
+            default:
+                break;
+            }
+        }
         if (normalize)
         {
             return at_gain(color, gain);
@@ -171,7 +192,9 @@ namespace kh3ap::color_service_detail
                                 std::wstring_view seed, RuntimeColorHarmonyMode mode) -> void
     {
         const CharacterPalette palette = build_palette(seed, character_key, mode);
-        const bool wild = (mode == RuntimeColorHarmonyMode::Wild);
+        // Keep human skin and white feathers neutral even in holiday Chaos.
+        // The palette still makes independent draws for hair and accessories.
+        const bool wild = mode == RuntimeColorHarmonyMode::Wild;
         const bool creature = character_is_creature(character_key);
 
         // Every write on this path goes out at its slot's gain, so the
@@ -345,7 +368,7 @@ namespace kh3ap::color_service_detail
                 STR("custom={} hair={} hair_tips={} hair_ss={} base={} base_forced={} paint={} "
                     "paint2={} paint3={}\n"),
             character_key, seed.empty() ? std::wstring_view{STR("<none>")} : seed,
-            mode == RuntimeColorHarmonyMode::Wild ? std::wstring_view{STR("wild")}
+            wild_colors(mode) ? std::wstring_view{STR("wild")}
                                                   : std::wstring_view{STR("coordinated")},
             hex(palette.nuno), hex(palette.leather), hex(palette.metal), hex(palette.custom),
             hex(palette.hair), hex(palette.hair_point_end), hex(palette.hair_ss), hex(palette.base),

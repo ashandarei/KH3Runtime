@@ -25,7 +25,7 @@ private:
     };
     void refresh_settings();
     void initialize_config(RC::Unreal::UObject* title, FastStartEligibility eligibility);
-    enum class ConfigLoad { none, capture, restore };
+    enum class ConfigLoad { none, capture, restore, loaded };
     ConfigLoad config_load_{ConfigLoad::none};
     void finish_config_load();
     void save_config(config_preferences::Preferences current);
@@ -33,8 +33,7 @@ private:
     std::chrono::steady_clock::time_point config_deadline_{};
     RC::Unreal::FWeakObjectPtr config_owner_{};
     std::filesystem::path config_path_;
-    std::string config_key_;
-    config_preferences::Profile profile_;
+    config_preferences::Preferences saved_config_{};
     config_preferences::Preferences observed_{};
 
     inline static int dispatched_difficulty_{-1};

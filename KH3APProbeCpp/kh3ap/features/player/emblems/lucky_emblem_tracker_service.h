@@ -58,6 +58,7 @@ namespace kh3ap
         auto request_marker_scan() -> void;
         // Current native state from the tracker, independent of bridge history.
         // Map entry also reconciles resident detectors such as boat attachments.
+        [[nodiscard]] int photo_count(std::wstring_view seed, int64_t slot) const;
         auto unrecorded_markers(
                 RC::Unreal::UObject* world_context,
                 bool rediscover,std::vector<RuntimeLuckyEmblemMarker>& markers) -> void;

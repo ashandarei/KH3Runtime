@@ -103,7 +103,7 @@ namespace kh3ap
         return !world_.Get();
     }
 
-    void RuntimeColorScene::start(UObject* pawn, std::wstring seed)
+    void RuntimeColorScene::start(UObject* pawn, std::wstring seed, bool christmas)
     {
         auto* level = pawn->GetOuterPrivate();
         if (!is_uobject_valid_fast(level))
@@ -121,6 +121,7 @@ namespace kh3ap
             return;
         }
         seed_ = std::move(seed);
+        christmas_ = christmas;
         replay_ = true;
     }
 
@@ -205,7 +206,12 @@ namespace kh3ap
         }
         if (entry.volume)
         {
-            grade(object);
+            // Preserve the authored grade. Independent colour gains for
+            // shadows, midtones and highlights tint every festive surface twice.
+            if (!christmas_)
+            {
+                grade(object);
+            }
             return true;
         }
         if (separate_palette(owner))
@@ -308,7 +314,7 @@ namespace kh3ap
             {
                 if (const auto original = read_vector_parameter_from_mid(mid, name))
                 {
-                    if (const auto color = scene_palette::recolor(seed_, key, name, *original))
+                    if (const auto color = scene_palette::recolor(seed_, key, name, *original, christmas_))
                     {
                         plan.parameters.push_back({name, *color});
                     }

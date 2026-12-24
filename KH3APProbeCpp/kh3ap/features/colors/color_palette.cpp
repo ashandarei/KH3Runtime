@@ -56,6 +56,11 @@ namespace kh3ap
         return hash;
     }
 
+    auto HolidaySwatch::rgb() const -> DerivedColor
+    {
+        return hsv_to_rgb(hue, saturation, 1.0f);
+    }
+
     // Saturation and value are clamped because the per-character jitter
     // is applied to the caller's constants and can push either past 1.0.
     // Values above 1.0 would brighten rather than tint - these are
@@ -189,6 +194,40 @@ namespace kh3ap
             float hue_offset) -> CharacterPalette
     {
         CharacterPalette palette{};
+        if (christmas_colors(mode))
+        {
+            palette.christmas = true;
+            const auto hash = hash_color_inputs(seed, character_key, L"Christmas");
+            const auto garment = static_cast<size_t>(std::lround(hue_offset / garment_hue_step));
+            const bool wild = wild_colors(mode);
+            // Always pair the main fabrics. Different garments alternate the
+            // dominant colour, including on characters with per-slot shaders.
+            const bool red = (((hash >> 24) + garment) & 1) == 0;
+            const auto primary = holiday_colors[red ? holly : pine].rgb();
+            const auto secondary = holiday_colors[red ? pine : holly].rgb();
+            const auto white = holiday_colors[snow].rgb();
+            const auto warm = holiday_colors[gold].rgb();
+            const auto draw = [&](unsigned shift)
+            {
+                return holiday_colors[(hash >> shift) & 3].rgb();
+            };
+            palette.nuno = primary;
+            palette.leather = secondary;
+            palette.metal = wild && (hash & 1) ? white : warm;
+            palette.custom = wild ? draw(8) : white;
+            // Hair and its transmission colour combine on the same pixels.
+            // A second unrelated colour here can wash out the entire head.
+            palette.hair = wild ? ((hash & 2) ? primary : secondary) : white;
+            palette.hair_point_end = wild ? draw(16) : warm;
+            palette.hair_ss = palette.hair;
+            palette.base = wild && (hash & 4) ? secondary : primary;
+            palette.paint = secondary;
+            palette.paint2 = wild ? draw(32) : warm;
+            palette.paint3 = wild ? draw(40) : white;
+            palette.base_forced = palette.base;
+            palette.base_soft = white;
+            return palette;
+        }
         if (mode == RuntimeColorHarmonyMode::Wild)
         {
             // Independent draws, hair included: base, tips and

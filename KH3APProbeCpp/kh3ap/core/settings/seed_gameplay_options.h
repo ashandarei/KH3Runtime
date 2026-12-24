@@ -9,6 +9,12 @@ namespace kh3ap
 {
     inline constexpr int32_t max_seed_music_shuffle_mode = 3;
 
+    [[nodiscard]] inline bool seed_friend_unlocks(const JsonObject& slot)
+    {
+        return slot.int64_field("portal_unlocks").value_or(0) != 0 ||
+               seed_bool_option(slot, "friend_unlocks", true);
+    }
+
     struct SeedMusicOptions
     {
         int32_t shuffle_mode{};

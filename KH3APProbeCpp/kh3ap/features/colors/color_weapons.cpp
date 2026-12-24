@@ -468,7 +468,7 @@ namespace kh3ap
                     STR("[KH3APProbeCpp] Color weapon applied key={} seed={} mode={} gain={} "
                         "metal={} ") STR("leather={} cloth={} accent={} base={}\n"),
                     weapon_key, seed.empty() ? std::wstring_view{STR("<none>")} : seed,
-                    mode == RuntimeColorHarmonyMode::Wild ? std::wstring_view{STR("wild")}
+                    wild_colors(mode) ? std::wstring_view{STR("wild")}
                                                           : std::wstring_view{STR("coordinated")},
                     // The hues below are the drawn palette; multipliers go
                     // out scaled to this peak, so the log says both what

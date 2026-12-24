@@ -87,8 +87,49 @@ int main() {
     assert(seed_experience_multiplier_default(JsonObject{"{}"}) == 2);
     assert(seed_experience_multiplier_default(JsonObject{R"({"slot_data":{"kh3_randomizer":{"exp_multiplier":1.5}}})"}) == 2);
     assert(!seed_battle_level_sync_default(JsonObject{R"({"slot_data":{"battle_level_mode":0}})"}));
+    assert(seed_friend_unlocks(JsonObject{"{}"}));
+    assert(!seed_friend_unlocks(JsonObject{R"({"friend_unlocks":0,"portal_unlocks":0})"}));
+    assert(seed_friend_unlocks(JsonObject{R"({"friend_unlocks":0,"portal_unlocks":1})"}));
+    assert(seed_friend_unlocks(JsonObject{R"({"friend_unlocks":0,"portal_unlocks":2})"}));
     const auto defaults = read_runtime_ui_seed_defaults(JsonObject{"{}"});
-    assert(defaults.map_icon_options == 63 && defaults.map_overlay_enabled);
+    assert(defaults.map_icon_options == map_icon_defaults && defaults.map_overlay_enabled);
+    for (auto option : {MapIconOption::Chests, MapIconOption::Emblems, MapIconOption::Ingredients,
+                        MapIconOption::Minimap, MapIconOption::LargeMap})
+    {
+        assert(map_icon_mode(defaults.map_icon_options, option) == MapIconMode::Auto);
+    }
+    const auto mixed = read_runtime_ui_seed_defaults(JsonObject{
+        R"({"map_chest_icons":0,"map_emblem_icons":1,"minimap_icons":2,"large_map_icons":1})"});
+    assert(!map_icon_enabled(mixed.map_icon_options, MapIconOption::Chests));
+    assert(filter_map_icons(mixed.map_icon_options, MapIconOption::Minimap, MapIconOption::Ingredients));
+    assert(!filter_map_icons(mixed.map_icon_options, MapIconOption::LargeMap, MapIconOption::Ingredients));
+    assert(!filter_map_icons(mixed.map_icon_options, MapIconOption::Minimap, MapIconOption::Emblems));
+    const auto reset = apply_saved_map_ui_options(JsonObject{
+        R"({"map_chest_icons":2,"map_emblem_icons":2,"large_map_icons":2})"}, mixed);
+    assert(reset.map_icon_options == map_icon_defaults);
+    const auto checks = read_auto_map_checks(JsonObject{
+        R"({"chests":["A"],"emblem_target":20,"ingredients":[{"id":"x","drops":["a","b"]},{"id":"y"}]})"});
+    const AutoMapChecks no_ingredients{};
+    for (auto map : {MapIconOption::Minimap, MapIconOption::LargeMap})
+    {
+        for (auto mode : {MapIconMode::Auto, MapIconMode::On})
+        {
+            const auto options = with_map_icon_mode(map_icon_defaults, map, mode);
+            const auto hidden = no_ingredients.visible_options(options);
+            assert(hidden == with_map_icon_mode(options, MapIconOption::Ingredients, MapIconMode::Off));
+            assert(checks.visible_options(options) == options);
+            const auto manual = with_map_icon_mode(options, MapIconOption::Ingredients, MapIconMode::On);
+            assert(no_ingredients.visible_options(manual) == manual);
+            assert(checks.visible_options(hidden) == hidden);
+        }
+    }
+    assert(checks.chests.contains(L"A") && !checks.chests.contains(L"B"));
+    assert(checks.emblems_needed(19, {10}));
+    assert(!checks.emblems_needed(20, {10}));
+    assert(!checks.emblems_needed(0, {20, 10}));
+    assert(!AutoMapChecks{}.emblems_needed(0, {}));
+    assert(checks.ingredient_needed(L"x", {L"a"}) && !checks.ingredient_needed(L"x", {L"a", L"b"}));
+    assert(checks.ingredient_needed(L"y", {}) && !checks.ingredient_needed(L"z", {}));
     assert(defaults.song_display);
     assert(!defaults.auto_skip_cutscenes);
     assert(!defaults.fast_death_link);
@@ -126,7 +167,7 @@ int main() {
     assert(!seed.song_display);
     assert(seed.battle_level_offset == 10 && seed.mom[0] == 2 && seed.mom[1] == 3 && seed.mom[2] == 3);
     const auto saved = apply_saved_map_ui_options(JsonObject{R"({"map_overlay_enabled":true,"song_display":true,
-        "map_chest_icons":true,"map_locked_chest_icons":true})"}, seed);
+        "map_chest_icons":1,"map_locked_chest_icons":true})"}, seed);
     assert(saved.map_overlay_enabled && saved.map_icon_options == 33);
     assert(saved.song_display);
     assert(!apply_saved_map_ui_options(JsonObject{"{}"}, seed).song_display);

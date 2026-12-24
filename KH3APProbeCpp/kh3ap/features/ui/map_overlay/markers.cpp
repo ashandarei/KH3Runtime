@@ -3,6 +3,7 @@
 #include <optional>
 #include <utility>
 #include "kh3ap/features/ui/map_overlay/service_impl.h"
+#include "kh3ap/bridge/checks/lucky_marks.h"
 #include "kh3ap/features/player/characters/swap/swap.h"
 #include "kh3ap/features/ui/map_overlay/map_chest_movie.h"
 #include "kh3ap/core/objects/actor_discovery.h"
@@ -91,7 +92,7 @@ namespace kh3ap
         UObject* p, const std::optional<std::array<float, 3>>& sora,
         const std::optional<MapOverlayArea>& area, double image_width, double image_height,
         double fit, std::vector<ChestMarker>& markers,
-        LandmarkPositions& positions) -> void
+        LandmarkPositions& positions, MapIconOption map) -> void
     {
         auto* world = static_cast<AActor*>(p)->GetWorld();
         if (chest_world.Get() != world)
@@ -248,6 +249,12 @@ namespace kh3ap
         const auto palette = state->chests;
         const bool active_palette = map_chest_palette_matches(palette.get(), GetCurrentProcessId(),
                                                               state->seed, state->slot);
+        const auto options = icon_options();
+        const auto& checks = config.auto_checks();
+        const auto automatic = [&](MapIconOption category)
+        {
+            return filter_map_icons(options, map, category);
+        };
         sync_keyblade_ownership(*state);
         const auto owns = [&](const std::wstring& token)
         {
@@ -260,7 +267,8 @@ namespace kh3ap
             {
                 break;
             }
-            if (!entry.unopened || !entry.located || !entry.actor.Get())
+            if (!entry.unopened || !entry.located || !entry.actor.Get() ||
+                (automatic(MapIconOption::Chests) && !checks.chests.contains(entry.treasure)))
             {
                 continue;
             }
@@ -304,7 +312,18 @@ namespace kh3ap
         // The existing tracker owns weak component references. Snapshot only
         // while visible, on the same half-second gate as chest height checks.
         // The tracker observes photos even while both maps are hidden.
-        if (config.lucky_emblems && icon_enabled(MapIconOption::Emblems))
+        const auto needs_emblems = [&]()
+        {
+            if (!automatic(MapIconOption::Emblems))
+            {
+                return true;
+            }
+            const auto progress = lucky_marks::view();
+            return progress && progress->ready && progress->seed == state->seed &&
+                   progress->slot == state->slot && checks.emblems_needed(
+                       config.photo_count(state->seed, state->slot), progress->milestones);
+        };
+        if (config.lucky_emblems && icon_enabled(MapIconOption::Emblems) && needs_emblems())
         {
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
             RuntimeHotPathProfileScope emblem_profile{L"map_overlay:emblem_snapshot_projection"};
@@ -331,13 +350,14 @@ namespace kh3ap
                 }
             }
         }
-        if (config.ingredients && icon_enabled(MapIconOption::Ingredients))
+        const bool auto_ingredients = automatic(MapIconOption::Ingredients);
+        if (config.ingredients && map_icon_enabled(options, MapIconOption::Ingredients))
         {
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
             RuntimeHotPathProfileScope ingredient_profile{
                 L"map_overlay:ingredient_snapshot_projection"};
 #endif
-            config.ingredients(ingredient_snapshot);
+            config.ingredients(ingredient_snapshot, auto_ingredients ? &checks : nullptr);
             positions.ingredients.sync(
                 std::span<const RuntimeIngredientMarker>{ingredient_snapshot}, *area, image_width,
                 image_height, map_overlay_world_point);
@@ -428,7 +448,7 @@ namespace kh3ap
         }
         auto& markers = large_marker_scratch;
         collect_markers(p, sora, area, image_width, image_height, fit, markers,
-                        large_positions);
+                        large_positions, MapIconOption::LargeMap);
         if (!chest_layout_dirty && markers == rendered_chests)
         {
             return;

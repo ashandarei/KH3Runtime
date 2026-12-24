@@ -10,6 +10,7 @@
 #include <cstdint>
 namespace RC::Unreal { class UObject; }
 namespace kh3ap {
+struct AutoMapChecks;
 // Shared constructor observer; queues only exact authored ingredient names.
 auto notify_ingredient_marker_created(RC::Unreal::UObject*) -> void;
 struct RuntimeIngredientConfig {
@@ -25,7 +26,7 @@ public:
     // Cheap completion mailbox check; idle frames do no checkpoint I/O.
     void tick();
     void shutdown();
-    auto uncollected_markers(std::vector<RuntimeIngredientMarker>& markers) -> void;
+    auto uncollected_markers(std::vector<RuntimeIngredientMarker>& markers, const AutoMapChecks* checks) -> void;
     // Recorded first field acquisitions, independent of current stock or AP mode.
     auto journal_collected() -> std::optional<std::wstring>;
     auto journal_revision() const -> uint64_t;

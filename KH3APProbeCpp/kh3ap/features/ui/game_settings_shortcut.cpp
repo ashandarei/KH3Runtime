@@ -1,4 +1,5 @@
 #include "kh3ap/core/platform/game_build.h"
+#include "kh3ap/core/ui/ui_layout.h"
 #include "kh3ap/features/ui/title_state_ids.h"
 #include "kh3ap/features/ui/game_settings_shortcut.h"
 #include "kh3ap/core/objects/uobject_validity.h"
@@ -32,7 +33,6 @@ struct EgsLayout {
   static constexpr uintptr_t title_pending_gate = 0x5d0;
   static constexpr uintptr_t camp_flags = 0x60;
   static constexpr uintptr_t camp_menu = 0x50;
-  static constexpr uintptr_t camp_menu_open = 0xa1;
   static constexpr uintptr_t camp_submenu = 0x468;
   static constexpr uintptr_t camp_input_gate = 0x470;
 };
@@ -67,7 +67,7 @@ auto camp_ready(UObject *camp, uintptr_t base, const NativeLayout& layout) -> bo
   // CampMenu::Open/Close own a1; the layout selects its active submenu. The three
   // transition/selection flags are also checked by its normal input handler.
   return is_uobject_valid_fast(ui) && field<uintptr_t>(ui, 0) == base + layout.camp_menu_vtable &&
-      field<uint8_t>(ui, EgsLayout::camp_menu_open) != 0 && field<uintptr_t>(ui, layout.camp_submenu) == 0 &&
+      field<uint8_t>(ui, native_ui::panel_open_offset) != 0 && field<uintptr_t>(ui, layout.camp_submenu) == 0 &&
       field<uint8_t>(ui, layout.camp_input_gate) == 0 && field<uint8_t>(ui, layout.camp_input_gate + 1) == 0 &&
       field<uint8_t>(ui, layout.camp_input_gate + 2) == 0;
 }
@@ -104,7 +104,12 @@ struct RuntimeGameSettingsShortcut::Impl {
     if (!is_uobject_valid_fast(manager) || field<uintptr_t>(manager, 0) != base + layout.ui_manager_vtable)
       return false;
     const bool from_camp = camp_ready(properties.read_object(manager, L"m_CampController"), base, layout);
-    if (!from_camp) {
+    if (from_camp) {
+      const auto is_open = [](UObject *panel) {
+        return panel && field<uint8_t>(panel, native_ui::panel_open_offset) != 0;
+      };
+      if (settings_shortcut_detail::phone_owns_input(manager, properties, is_open)) return false;
+    } else {
       auto *player = properties.read_object(manager, L"m_pPlayerController");
       if (!is_uobject_valid_fast(player) || !title_ready(properties.read_object(player, L"MyHUD"), base, layout))
         return false; // MyHUD is a normal gameplay HUD outside the title map.
