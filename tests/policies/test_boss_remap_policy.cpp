@@ -8,6 +8,24 @@ int main()
 {
     using namespace kh3ap;
     {
+        using namespace std::chrono_literals;
+        const auto start = LavaTitanRecovery::Clock::time_point{};
+        LavaTitanRecovery first, second;
+        assert(first.allow_attack(false, start));
+        assert(first.allow_attack(false, start));
+        assert(first.allow_attack(true, start + 1s));
+        assert(first.allow_attack(true, start + 12s));
+        assert(!first.allow_attack(false, start + 13s));
+        assert(!first.allow_attack(false, start + 13s));
+        assert(second.allow_attack(false, start + 13s));
+        assert(!first.allow_attack(false, start + 17999ms));
+        assert(first.allow_attack(false, start + 18s));
+        assert(first.allow_attack(false, start + 18s));
+        assert(first.allow_attack(true, start + 19s));
+        assert(!first.allow_attack(false, start + 22s));
+        assert(first.allow_attack(false, start + 27s));
+    }
+    {
         const std::wstring tt = L"/Game/Blueprints/Enemy/e_dw401_s0/e_dw401_Pawn_s0.e_dw401_Pawn_s0_C";
         const std::wstring data = L"/Game/Blueprints/Enemy/e_ex353/e_ex353_Pawn.e_ex353_Pawn_C";
         const std::wstring kg = L"/Game/Blueprints/Enemy/e_ex308/e_ex308_Pawn.e_ex308_Pawn_C";

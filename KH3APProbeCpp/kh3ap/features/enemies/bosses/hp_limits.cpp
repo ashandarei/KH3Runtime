@@ -128,8 +128,9 @@ namespace kh3ap::enemy_remap_detail
             !is_luxord_partner_slot(binding.level_entity_path, *source)) return;
         // Read once at pawn binding. The damage hook can run under engine
         // object locks and must stay limited to cached state and counter reads.
-        const bool post_luxord_checkpoint = binding.level_entity_path.starts_with(base_kg_area_b_entity_prefix) &&
-            is_base_kg_area_b_post_luxord_phase(read_boss_gameflow_flag(L"gameflow_KG_13_B"));
+        const auto phase_flag = luxord_area_phase_flag(binding.level_entity_path);
+        const bool post_luxord_checkpoint = !phase_flag.empty() &&
+            is_post_luxord_checkpoint(read_boss_gameflow_flag(phase_flag));
         auto* const function = UObjectGlobals::StaticFindObject<UFunction*>(
                 nullptr, nullptr, STR("/Script/TresGame.TresCharPawnBase:IsConditionHpLimitOne"));
         auto* const property = pawn->GetPropertyByNameInChain(STR("m_bIsHpLimitOne"));

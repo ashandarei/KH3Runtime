@@ -17,12 +17,20 @@ namespace kh3ap
 
     inline constexpr std::wstring_view base_kg_area_b_entity_prefix =
         L"/Game/Levels/kg/kg_02/umap/kg_02_enemy_Area_B.kg_02_enemy_Area_B:PersistentLevel.";
-    inline constexpr int32_t base_kg_area_b_post_luxord_phase = 1400;
-    inline constexpr int32_t base_kg_area_b_solo_phase = 1600;
+    inline constexpr std::wstring_view remind_kg_area_b_entity_prefix =
+        L"/Game/Levels/kg_DLC/kg_05/umap/kg_05_enemy_Area_B.kg_05_enemy_Area_B:PersistentLevel.";
 
-    [[nodiscard]] inline auto is_base_kg_area_b_post_luxord_phase(std::optional<int64_t> phase) -> bool
+    [[nodiscard]] inline auto luxord_area_phase_flag(std::wstring_view entity) -> std::wstring_view
     {
-        return phase == base_kg_area_b_post_luxord_phase || phase == base_kg_area_b_solo_phase;
+        if (entity.starts_with(base_kg_area_b_entity_prefix)) return L"gameflow_KG_13_B";
+        if (entity.starts_with(remind_kg_area_b_entity_prefix)) return L"gameflow_KG_DLC_13_B";
+        return {};
+    }
+
+    [[nodiscard]] inline auto is_post_luxord_checkpoint(std::optional<int64_t> phase) -> bool
+    {
+        // Both scripts use KG_02_EVENT_B_PHASE_02_END and _03_END for Retry.
+        return phase == 1400 || phase == 1600;
     }
 
     // Luxord's card game must finish before either of his two arena partners
@@ -31,9 +39,7 @@ namespace kh3ap
                                                      std::wstring_view source) -> bool
     {
         const bool base = entity.starts_with(base_kg_area_b_entity_prefix);
-        const bool remind =
-            entity.starts_with(L"/Game/Levels/kg_DLC/kg_05/umap/"
-                               L"kg_05_enemy_Area_B.kg_05_enemy_Area_B:PersistentLevel.");
+        const bool remind = entity.starts_with(remind_kg_area_b_entity_prefix);
         if (base && (source == L"/Game/Blueprints/Enemy/e_ex308/e_ex308_Pawn.e_ex308_Pawn_C" ||
                      source == L"/Game/Blueprints/Enemy/e_ex309/e_ex309_Pawn.e_ex309_Pawn_C"))
         {

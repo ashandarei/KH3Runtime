@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -73,6 +74,24 @@ namespace kh3ap
         L"/Game/Blueprints/Enemy/e_he902/e_he902_Pawn.e_he902_Pawn_C";
     inline constexpr std::wstring_view lava_titan_class =
         L"/Game/Blueprints/Enemy/e_he904/e_he904_Pawn.e_he904_Pawn_C";
+
+    // The Lava Titan's CanAttack decorator aborts in BOTH directions. It
+    // checks repeatedly even during the attack. Only start a recovery when
+    // the attack state actually ends, never on individual permission checks.
+    struct LavaTitanRecovery
+    {
+        using Clock = std::chrono::steady_clock;
+        static constexpr auto duration = std::chrono::seconds(5);
+        Clock::time_point ready_at{};
+        bool attacking{};
+
+        [[nodiscard]] auto allow_attack(bool in_attack, Clock::time_point now) -> bool
+        {
+            if (attacking && !in_attack) ready_at = now + duration;
+            attacking = in_attack;
+            return in_attack || now >= ready_at;
+        }
+    };
 
     [[nodiscard]] inline auto has_titan_partner_remaps(
         const std::unordered_map<std::wstring, std::wstring>& replacements) -> bool
