@@ -5,6 +5,15 @@
 int main()
 {
     using namespace kh3ap;
+    const IngredientJunkFilter junk{{L"TS", L"HE", L"TT"}, {L"FST_ITEM40"}};
+    assert(junk.accepts(L"HE", L"FST_ITEM40")); // Apple has only local junk.
+    assert(!junk.accepts(L"TS", L"FST_ITEM15")); // Garlic is shared with Corona.
+    assert(!junk.accepts(L"", L"FST_ITEM15"));
+    assert(junk.accepts(L"RA", L"FST_ITEM15"));
+    assert(IngredientJunkFilter{}.accepts(L"", L"FST_ITEM15"));
+    assert(ingredient_pickup_world(L"", L"Sora /Game/Levels/ts/ts_02.Sora") == L"TS");
+    assert(ingredient_pickup_world(L"", L"Sora /Game/Levels/ca/ca_01.Sora") == L"CA");
+    assert(ingredient_pickup_world(L"", L"Sora /Game/Other/ts/ts_02.Sora").empty());
     IngredientCounts before{}, after{};
     before[27] = 7; // Stock bought earlier must not prevent a natural pickup.
     after = before;
@@ -50,6 +59,8 @@ int main()
     for (const auto& spot : ingredient_spot_actors) {
         assert(paths.insert(spot.path).second);
         assert(valid_ingredient_spot_key(spot.key));
+        assert(ingredient_pickup_world(spot.key, {}) ==
+               ingredient_pickup_world({}, L"Pawn " + std::wstring(spot.path)));
         assert(spot.path.find(L"tutorial") == std::wstring_view::npos);
         spot_ids.insert(spot.key);
     }
