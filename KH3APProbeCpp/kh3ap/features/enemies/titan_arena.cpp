@@ -5,6 +5,7 @@
 #include "kh3ap/core/events/event_work.h"
 #include "kh3ap/core/platform/game_build.h"
 #include "kh3ap/features/enemies/bosses/binding.h"
+#include "kh3ap/features/enemies/boss_remap_policy.h"
 #include "kh3ap/features/enemies/titan_object_registry.h"
 #include <DynamicOutput/DynamicOutput.hpp>
 #include <Unreal/FWeakObjectPtr.hpp>
@@ -146,6 +147,20 @@ namespace kh3ap
         static const FName ice_class{L"e_he902_Pawn_C", FNAME_Add};
         static const FName lava_class{L"e_he904_Pawn_C", FNAME_Add};
         static const FName olympus_enemy_package{L"he_05_enemy_01", FNAME_Add};
+        static const std::array lava_attacks{
+            FName{L"e_he904_Attack1_MagmaSplash_T_C", FNAME_Add},
+            FName{L"e_he904_Attack2_Head_T_C", FNAME_Add},
+            FName{L"e_he904_Attack3_MagmaBreath_T_C", FNAME_Add},
+        };
+        struct LavaAttacker
+        {
+            FWeakObjectPtr pawn;
+            FWeakObjectPtr queue;
+            int32_t current_state_offset;
+            LavaTitanRecovery recovery;
+        };
+        // Per-pawn state lives only on the behavior tree's game-thread path.
+        static std::vector<LavaAttacker> lava_attackers;
         UObjectGlobals::RegisterHook(
                 STR("/Script/TresGame.TresEnemyPawnBase_e_he90y:CanAttack"),
                 [](UnrealScriptFunctionCallableContext& context, void*) {
@@ -189,11 +204,48 @@ namespace kh3ap
                     // The BT asks at the first attack decision, after the pawn
                     // is live. Supply the activation the paired encounter owns.
                     attack_enabled = 1;
+                    if (class_name.Equals(lava_class))
+                    {
+                        std::erase_if(lava_attackers, [pawn](const LavaAttacker& entry) {
+                            auto* const previous = entry.pawn.Get();
+                            return !previous || previous == pawn;
+                        });
+                        auto* queue = read_boss_owner_property(pawn, L"MyStateComp");
+                        auto* field = queue ? queue->GetPropertyByNameInChain(L"m_pCurrentState") : nullptr;
+                        if (field && field->GetClass().GetName() == L"ObjectProperty" &&
+                            field->GetElementSize() == sizeof(UObject*))
+                        {
+                            lava_attackers.push_back({make_uobject_weak(pawn), make_uobject_weak(queue),
+                                                      field->GetOffset_Internal(), {}});
+                        }
+                    }
                     Output::send<LogLevel::Normal>(
                             STR("[KH3APProbeCpp] Replacement Titan attack gate opened entity={} pawn={}\n"),
                             binding.level_entity_path, pawn->GetPathName());
                 },
-                [](UnrealScriptFunctionCallableContext&, void*) {},
+                [](UnrealScriptFunctionCallableContext& context, void*) {
+                    if (!context.RESULT_DECL || !s_runtime_enemy_remap.boss.boss_enabled.load()) return;
+                    auto& can_attack = *static_cast<uint8_t*>(context.RESULT_DECL);
+                    if (!can_attack || !is_uobject_valid_fast(context.Context)) return;
+                    for (auto& entry : lava_attackers)
+                    {
+                        if (entry.pawn.Get() != context.Context) continue;
+                        // Use the state queue already maintained by the game. No
+                        // discovery, reflected calls or timers between BT queries.
+                        auto* queue = entry.queue.Get();
+                        if (!is_uobject_valid_fast(queue)) return;
+                        UObject* action{};
+                        std::memcpy(&action, reinterpret_cast<const std::byte*>(queue) + entry.current_state_offset,
+                                    sizeof(action));
+                        if (!is_uobject_valid_fast(action) || !is_uobject_valid_fast(action->GetClassPrivate())) return;
+                        const auto name = action->GetClassPrivate()->GetNamePrivate();
+                        const bool attacking = std::ranges::any_of(lava_attacks, [name](const FName& attack) {
+                            return name.Equals(attack);
+                        });
+                        if (!entry.recovery.allow_attack(attacking, Clock::now())) can_attack = 0;
+                        break;
+                    }
+                },
                 nullptr);
     }
 
