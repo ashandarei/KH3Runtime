@@ -1,6 +1,7 @@
 #pragma once
 #include "kh3ap/bridge/transport/request_file_watcher.h"
 #include "kh3ap/diagnostics/gameplay_pipe.h"
+#include "kh3ap/features/enemies/enemy_clear/frame_input.h"
 
 #include "kh3ap/features/enemies/enemy_clear_service.h"
 #include "kh3ap/features/enemies/mom_barrier_service.h"
@@ -49,6 +50,12 @@ namespace kh3ap
         inline static constexpr auto request_name = L"runtime_enemy_clear_request.json";
         RequestFileWatcher requests{request_name};
         DiagnosticGameplayPipe diagnostic_pipe;
+        FrameInputMovie movie;
+        void frame_command(const std::string& text);
+        void play_input_frame() noexcept;
+        void end_movie(const char* reason) noexcept;
+        void sample_camera(UObject* controller, std::array<float, 3>& pos, std::array<float, 3>& rot);
+        UObject* selected_flow_actor(UObject* controller, UObject* expected_world);
         std::optional<uint64_t> pipe_ticket;
         bool mutation_context_ready{}, mutation_control_ready{};
         std::optional<std::filesystem::path> dir;

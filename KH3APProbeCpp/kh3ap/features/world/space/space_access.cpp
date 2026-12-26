@@ -99,6 +99,7 @@ namespace kh3ap
         const auto has = [this](std::wstring_view name) { return items.contains(std::wstring{name}); };
         for (const auto& world : gate_opener::worlds)
         {
+            if (world.portal == portals::data_garden_id) continue;
             const auto* def = portals::by_id(world.portal);
             if (def && (party_portals.contains(world.portal) ? portals::allowed(*def, has) : has(world.keyblade)))
                 allowed.emplace(def->code);

@@ -706,7 +706,10 @@ namespace kh3ap
             const auto point = door_vector(component, L"K2_GetComponentLocation");
             const auto distance = std::hypot(point[0] - position_before[0], point[1] - position_before[1],
                                              point[2] - position_before[2]);
-            if (!std::isfinite(distance) || distance > 6500)
+            // San Fransokyo has long-range (100 m) tower beacons. Include the
+            // approach to their lock radius in on-demand course observations.
+            const double radius = expected_world == L"/Game/Levels/bx/bx_02/bx_02.bx_02" ? 11000 : 6500;
+            if (!std::isfinite(distance) || distance > radius)
             {
                 continue;
             }

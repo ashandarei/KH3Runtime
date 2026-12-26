@@ -33,6 +33,7 @@ add_library(${TARGET} SHARED
     kh3ap/app/composition/rewards_bindings.cpp
     kh3ap/features/world/space/save_space_service.cpp
     kh3ap/features/world/portals/portal_service.cpp
+    kh3ap/features/world/portals/data_battles.cpp
     kh3ap/features/world/portals/portal_reflection.cpp
     kh3ap/features/world/portals/portal_gate_inventory.cpp
     kh3ap/features/world/portals/final_door.cpp
@@ -599,6 +600,7 @@ if(KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS)
         kh3ap/features/enemies/enemy_clear/camera.cpp
         kh3ap/features/enemies/enemy_clear/cover.cpp
         kh3ap/features/enemies/enemy_clear/input.cpp
+        kh3ap/features/enemies/enemy_clear/frame_input.cpp
         kh3ap/features/enemies/enemy_clear/interactions.cpp
         kh3ap/features/enemies/enemy_clear/chest_gates.cpp
         kh3ap/features/enemies/enemy_clear/reporting.cpp

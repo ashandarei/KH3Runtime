@@ -5,6 +5,7 @@
 
 namespace kh3ap::portals
 {
+    inline constexpr int data_garden_id = 9;
     inline constexpr auto dark_world_portal_id = 8;
 
     struct Kh02Access
@@ -44,7 +45,7 @@ namespace kh3ap::portals
                    .62f},
         Definition{7, L"ra", L"Party Member: Rapunzel", L"", L"MenuFaceRaRapunzel", L"", .66f},
         Definition{8, L"dw", L"Party Member: Aqua", L"", L"MenuFaceExAqua", L"", .66f},
-        Definition{9, L"rg", L"Party Member: Riku", L"", L"MenuFaceEx3Riku", L"", .69f},
+        Definition{data_garden_id, L"rg", L"", L"", L"", L""},
         Definition{10, L"bx", L"Party Member: Baymax", L"", L"MenuFaceBxBaymax", L"", .59f},
         Definition{11, L"mi", L"Party Member: Sulley", L"", L"MenuFaceMiSulley", L"", .61f},
         Definition{12, L"ts", L"Party Member: Woody", L"", L"MenuFaceTsWoody", L"", .61f},
@@ -63,7 +64,8 @@ namespace kh3ap::portals
     }
     template <class Has> bool allowed(const Definition& entry, Has has)
     {
-        return has(entry.first) || (!entry.second.empty() && has(entry.second));
+        return entry.id == data_garden_id || has(entry.first) ||
+               (!entry.second.empty() && has(entry.second));
     }
     template <class Has> bool allowed(std::wstring_view code, Has has)
     {

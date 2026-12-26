@@ -399,6 +399,7 @@ namespace kh3ap
                                    m_native_hook_service.title_or_ui_controller_active(),
                                    m_player_reacquire.ignored_map_active());
             },
+            [this]() { m_enemy_clear.after_engine_frame(); },
 #endif
         }};
     }

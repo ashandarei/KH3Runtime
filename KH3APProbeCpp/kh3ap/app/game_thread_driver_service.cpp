@@ -143,6 +143,12 @@ namespace kh3ap
             return tick_hook.install(
                     [this]() {
                         note_game_thread(STR("UGameEngine.Tick"));
+#if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
+                        if (state.unreal_initialized() && config.after_engine_frame)
+                        {
+                            config.after_engine_frame();
+                        }
+#endif
                         maybe_run_update();
                     },
                     config.build_stamp

@@ -1,7 +1,6 @@
 #include <memory>
 #include <optional>
 #include <utility>
-#include "kh3ap/app/config.h"
 #include "kh3ap/core/platform/game_build.h"
 #include "kh3ap/bridge/transport/bridge_channels.h"
 #ifdef S
@@ -19,7 +18,6 @@
 #endif
 #include <Windows.h>
 #include <cstring>
-#include <cwchar>
 #include "kh3ap/features/ingredients/ingredient_service.h"
 #include "kh3ap/features/ui/map_overlay/map_icon_options.h"
 #include "kh3ap/features/ingredients/ingredient_marker_roster.h"
@@ -161,6 +159,7 @@ namespace kh3ap
         int64_t slot{};
         std::set<std::wstring> acquired, acquired_spots, acquired_outside_caribbean;
         bool restrict_ingredient_checks_to_outside_caribbean{};
+        IngredientJunkFilter junk_filter;
         struct MapSpot
         {
             FWeakObjectPtr actor;
@@ -536,6 +535,8 @@ namespace kh3ap
                 restrict_ingredient_checks_to_outside_caribbean =
                     metadata.int64_field("ingredients").value_or(0) == 1 &&
                     metadata.int64_field("exclude_caribbean_ingredients").value_or(0) == 1;
+                junk_filter = {metadata.string_array_field("ingredient_junk_worlds"),
+                               metadata.string_array_field("ingredient_junk_types")};
                 acquired.clear();
                 acquired_spots.clear();
                 acquired_outside_caribbean.clear();
@@ -813,28 +814,14 @@ namespace kh3ap
             }
             return snapshot;
         }
-        static auto pickup_outside_caribbean(UObject* pawn, std::wstring_view spot) -> bool
+        static auto pickup_world(UObject* pawn, std::wstring_view spot) -> std::wstring
         {
-            if (!spot.empty())
-            {
-                return !spot.starts_with(L"CA_");
-            }
-            // Some field-prize callers have no catalogued actor in the VM stack.
             std::wstring full_name;
-            if (!try_get_uobject_full_name_fast(pawn, full_name))
+            if (spot.empty() && !try_get_uobject_full_name_fast(pawn, full_name))
             {
-                return false;
+                return {};
             }
-            const auto separator = full_name.find(L' ');
-            if (separator == std::wstring::npos)
-            {
-                return false;
-            }
-            const auto* path = full_name.c_str() + separator + 1;
-            constexpr std::wstring_view levels_prefix = L"/game/levels/";
-            constexpr auto caribbean_prefix = settings::s_caribbean_level_path_token;
-            return _wcsnicmp(path, levels_prefix.data(), levels_prefix.size()) == 0 &&
-                   _wcsnicmp(path, caribbean_prefix.data(), caribbean_prefix.size()) != 0;
+            return ingredient_pickup_world(spot, full_name);
         }
         void after(const Snapshot& snapshot, double elapsed_ms)
         {
@@ -851,12 +838,21 @@ namespace kh3ap
             }
             std::vector<std::wstring> additions;
             const auto changes = acquired_field_ingredients(snapshot.counts, *values, true);
+            std::wstring world;
+            if (!changes.empty() &&
+                (restrict_ingredient_checks_to_outside_caribbean || !junk_filter.worlds.empty()))
+            {
+                world = pickup_world(pawn, snapshot.spot);
+            }
             const bool track_outside_caribbean = restrict_ingredient_checks_to_outside_caribbean &&
-                                                !changes.empty() &&
-                                                pickup_outside_caribbean(pawn, snapshot.spot);
+                                                 !world.empty() && world != L"CA";
             for (int i : changes)
             {
                 auto key = ingredient_key(i);
+                if (!junk_filter.accepts(world, key))
+                {
+                    continue;
+                }
                 if (track_outside_caribbean && acquired_outside_caribbean.insert(key).second)
                 {
                     dirty = true;

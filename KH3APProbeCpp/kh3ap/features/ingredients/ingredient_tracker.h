@@ -1,5 +1,7 @@
 #pragma once
+#include <algorithm>
 #include <array>
+#include <cwctype>
 #include <cstddef>
 #include <string>
 #include <string_view>
@@ -33,6 +35,49 @@ namespace kh3ap
             if (spot.key == key) return true;
         return false;
     }
+
+    // A loose prize has no spot actor. Its recipient's level path carries
+    // the same two-letter world code as the authored spot IDs.
+    inline std::wstring ingredient_pickup_world(std::wstring_view spot, std::wstring_view pawn_name)
+    {
+        if (spot.size() > 2 && spot[2] == L'_')
+        {
+            return std::wstring(spot.substr(0, 2));
+        }
+        const auto separator = pawn_name.find(L' ');
+        if (separator == std::wstring_view::npos)
+        {
+            return {};
+        }
+        const auto path = pawn_name.substr(separator + 1);
+        constexpr std::wstring_view prefix = L"/game/levels/";
+        if (path.size() <= prefix.size() + 2 || path[prefix.size() + 2] != L'/' ||
+            !std::equal(prefix.begin(), prefix.end(), path.begin(),
+                        [](wchar_t lower, wchar_t value) { return lower == std::towlower(value); }))
+        {
+            return {};
+        }
+        std::wstring world(path.substr(prefix.size(), 2));
+        for (auto& letter : world)
+        {
+            letter = static_cast<wchar_t>(std::towupper(letter));
+        }
+        return world;
+    }
+
+    struct IngredientJunkFilter
+    {
+        std::vector<std::wstring> worlds;
+        std::vector<std::wstring> types;
+
+        bool accepts(std::wstring_view world, std::wstring_view ingredient) const
+        {
+            // All-junk types still pay their local consumable. A shared type
+            // must wait for a pickup in a positively identified non-junk world.
+            return worlds.empty() || std::find(types.begin(), types.end(), ingredient) != types.end() ||
+                   (!world.empty() && std::find(worlds.begin(), worlds.end(), world) == worlds.end());
+        }
+    };
 
     constexpr bool is_field_ingredient(int id)
     {

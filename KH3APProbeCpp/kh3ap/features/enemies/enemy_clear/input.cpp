@@ -258,25 +258,16 @@ namespace kh3ap
             else if (!interaction_dispatched && now < release_at &&
                      integer(pawn, L"GetStateID") == player_state_ids::shooter_mode)
             {
-                auto* spot = try_read_reflected_object_property_value(
-                    controller, L"m_pAthleticFlowStartPointDispComponent");
-                if (is_uobject_valid_fast(spot))
+                if (auto* owner = selected_flow_actor(controller, world.Get()))
                 {
-                    Call owner_call(spot, L"GetOwner");
-                    owner_call.invoke();
-                    auto* owner = try_read_function_object_param(owner_call.function, owner_call.params.data(),
-                                                                 L"ReturnValue");
-                    if (is_uobject_valid_fast(owner) && actor_owning_world(owner) == world.Get())
+                    interaction_actor = owner->GetPathName();
+                    if (interaction_actor == expected_airstep_actor)
                     {
-                        interaction_actor = owner->GetPathName();
-                        if (interaction_actor == expected_airstep_actor)
-                        {
-                            position_immediate = position(pawn);
-                            runtime_controller_action_input(controller, L"guard", true);
-                            interaction_dispatched = airstep_guard_held = true;
-                            airstep_guard_until = now + std::chrono::milliseconds(75);
-                            release_at = airstep_guard_until;
-                        }
+                        position_immediate = position(pawn);
+                        runtime_controller_action_input(controller, L"guard", true);
+                        interaction_dispatched = airstep_guard_held = true;
+                        airstep_guard_until = now + std::chrono::milliseconds(75);
+                        release_at = airstep_guard_until;
                     }
                 }
             }

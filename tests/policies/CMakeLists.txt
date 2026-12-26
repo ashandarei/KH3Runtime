@@ -37,6 +37,7 @@ set(_kh3_policy_tests
     chest_journal
     bridge_command_schedule
     player_identity
+    frame_input_policy
     ui_input_event
     ui_control_command_catalog
     magic_command_policy

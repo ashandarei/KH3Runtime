@@ -224,17 +224,12 @@ namespace kh3ap::portals
         shown_mark = make_uobject_weak(mark);
     }
 
-    void FinalDoor::bind(UObject* context)
+    bool FinalDoor::refresh_clears(bool force)
     {
-        invalidate();
-        if (is_uobject_valid_fast(final_actor.Get()))
-        {
-            return;
-        }
         if (!final_subscribed)
         {
             std::set<uint64_t> watched;
-            for (const auto& flag : final_door::worlds)
+            for (const auto& flag : garden_worlds)
             {
                 FName name(std::wstring{flag.name}, FNAME_Add);
                 uint64_t raw{};
@@ -251,59 +246,15 @@ namespace kh3ap::portals
             subscribe_game_flags(final_flags, true);
             final_subscribed = true;
         }
-        auto* klass = find_loaded_runtime_asset_class(
-            L"/Game/Maps/GardenOfAssemblage/uasset/Actors/g_rg_symbol_01/Portal01.Portal01_C");
-        if (!klass)
+        if (!force && !final_flags.pending())
         {
-            return;
+            return false;
         }
-        TArray<AActor*> actors;
-        UGameplayStatics::GetAllActorsOfClass(context, klass, actors);
-        if (actors.Num() != 1 || !is_uobject_valid_fast(actors[0]))
-        {
-            return;
-        }
-        final_actor = make_uobject_weak(actors[0]);
-        desired_worlds.reset();
-        displayed_worlds.reset();
-        counter_next_check = {};
-        counter_load_deadline = {};
-        final_enabled.reset();
-        final_pending = true;
-    }
-    void FinalDoor::update_final_door(const RuntimeSpaceAccess& access,
-                                      const FWeakObjectPtr& observed_pawn, bool active)
-    {
-        const auto view = reconciliation::view();
-        if (view != final_view)
-        {
-            final_view = view;
-            final_pending = true;
-        }
-        if (final_flags.pending())
-        {
-            final_flags.take();
-            final_pending = true;
-        }
-        if (!final_pending || !active)
-        {
-            return;
-        }
-        auto* actor = final_actor.Get();
-        auto* context = observed_pawn.Get();
-        if (!is_uobject_valid_fast(actor) || !is_uobject_valid_fast(context))
-        {
-            return;
-        }
-        auto* gate = actor->GetPropertyByNameInChain(L"APFinalDoorEnabled");
-        auto* reactor = object_property(actor, L"TresReactor");
-        if (!gate || !gate->IsA<FBoolProperty>() || !reactor)
-        {
-            throw std::runtime_error("final_door_asset_contract");
-        }
+        final_flags.take();
         auto* owner = library(L"/Script/TresGame.Default__TresGameBlueprintLibrary");
-        int completed = 0;
-        for (const auto& flag : final_door::worlds)
+        GardenClears current;
+        size_t index = 0;
+        for (const auto& flag : garden_worlds)
         {
             Call query(owner, flag.boolean ? L"GetGameFlagBoolean" : L"GetGameFlag");
             if (!write_name_or_string_function_param(query.field(L"FlagName"), query.data.data(),
@@ -319,8 +270,9 @@ namespace kh3ap::portals
                 {
                     throw std::runtime_error("final_door_boolean_flag");
                 }
-                completed += static_cast<FBoolProperty*>(result)->GetPropertyValueInContainer(
-                    query.data.data());
+                current.worlds[index++] =
+                    static_cast<FBoolProperty*>(result)->GetPropertyValueInContainer(
+                        query.data.data());
             }
             else
             {
@@ -352,9 +304,68 @@ namespace kh3ap::portals
                     cleared = static_cast<FBoolProperty*>(out)->GetPropertyValueInContainer(
                         twilight.data.data());
                 }
-                completed += cleared;
+                current.worlds[index++] = cleared;
             }
         }
+        clears = current;
+        invalidate();
+        return true;
+    }
+
+    void FinalDoor::bind(UObject* context)
+    {
+        invalidate();
+        if (is_uobject_valid_fast(final_actor.Get()))
+        {
+            return;
+        }
+        auto* klass = find_loaded_runtime_asset_class(
+            L"/Game/Maps/GardenOfAssemblage/uasset/Actors/g_rg_symbol_01/Portal01.Portal01_C");
+        if (!klass)
+        {
+            return;
+        }
+        TArray<AActor*> actors;
+        UGameplayStatics::GetAllActorsOfClass(context, klass, actors);
+        if (actors.Num() != 1 || !is_uobject_valid_fast(actors[0]))
+        {
+            return;
+        }
+        final_actor = make_uobject_weak(actors[0]);
+        desired_worlds.reset();
+        displayed_worlds.reset();
+        counter_next_check = {};
+        counter_load_deadline = {};
+        final_enabled.reset();
+        final_pending = true;
+    }
+    void FinalDoor::update_final_door(const RuntimeSpaceAccess& access,
+                                      const FWeakObjectPtr& observed_pawn, bool active)
+    {
+        const auto view = reconciliation::view();
+        if (view != final_view)
+        {
+            final_view = view;
+            final_pending = true;
+        }
+        if (!final_pending || !active)
+        {
+            return;
+        }
+        auto* actor = final_actor.Get();
+        auto* context = observed_pawn.Get();
+        if (!is_uobject_valid_fast(actor) || !is_uobject_valid_fast(context))
+        {
+            return;
+        }
+        auto* gate = actor->GetPropertyByNameInChain(L"APFinalDoorEnabled");
+        auto* reactor = object_property(actor, L"TresReactor");
+        if (!gate || !gate->IsA<FBoolProperty>() || !reactor)
+        {
+            throw std::runtime_error("final_door_asset_contract");
+        }
+        auto* owner = library(L"/Script/TresGame.Default__TresGameBlueprintLibrary");
+        const int completed = clears.count(true);
         Call stock(owner, L"BP_TresGetBackyardItemNum");
         stock.object_arg(L"WorldContextObject", context);
         if (!write_name_or_string_function_param(stock.field(L"InItemKeyName"), stock.data.data(),

@@ -32,6 +32,14 @@ namespace kh3ap::portals
         };
         Result tick(Clock::time_point now, const FWeakObjectPtr& observed_pawn);
         void add_actor(UObject* actor, int id);
+        void tick_data_battles(Clock::time_point now, const FWeakObjectPtr& pawn,
+                               const struct GardenClears& clears);
+        void invalidate_data_battles()
+        {
+            data_pending = true;
+            data_deadline = {};
+            data_next_check = {};
+        }
         size_t actor_count() const
         {
             return entries.size();
@@ -68,6 +76,16 @@ namespace kh3ap::portals
             float mark_power{-1.f};
         };
         std::vector<Entry> entries;
+        struct Symbol
+        {
+            FWeakObjectPtr actor, material, original_mark;
+            float original_bump_offset{};
+            std::optional<bool> enabled;
+        };
+        std::array<Symbol, 13> symbols{};
+        static constexpr std::wstring_view saix_mark = L"ThreeWorlds";
+        bool data_pending{};
+        Clock::time_point data_deadline{}, data_next_check{};
         // Render a portrait once, then let the shipped portal shader apply its
         // depth, moving smoke and distortion. No character image enters the pak.
         struct Canvas
@@ -101,6 +119,7 @@ namespace kh3ap::portals
         void visual_probe(UObject* context);
         void visual_tuning();
         bool process_canvas_requests(UObject* context);
+        void capture_canvases(UObject* context);
         void record_first_present(Clock::time_point now);
 #endif
 
@@ -108,8 +127,8 @@ namespace kh3ap::portals
         static constexpr int portrait_canvas_pixels = 512;
         static std::wstring portrait_path(std::wstring_view name);
         UObject* load(UObject* context, const std::wstring& path);
-        UObject* canvas(UObject* context, UObject* portrait, std::wstring_view name,
-                        float face_center);
+        UObject* canvas(UObject* context, UObject* source_asset, std::wstring_view name,
+                        float face_center, UObject* second = nullptr);
         void prepare(UObject* context, const Entry& e);
         bool prepared(const Entry& e) const;
         void animate(Entry& e, float time);

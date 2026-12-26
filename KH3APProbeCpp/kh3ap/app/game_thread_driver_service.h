@@ -21,6 +21,7 @@ namespace kh3ap
                 std::chrono::steady_clock::time_point)> run_update{};
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
         std::function<std::wstring()> hitch_context{};
+        std::function<void()> after_engine_frame{};
 #endif
     };
 

@@ -1,4 +1,5 @@
 #pragma once
+#include "kh3ap/features/world/portals/data_battle_policy.h"
 #include "kh3ap/features/story/progression/game_flag_events.h"
 #include "kh3ap/core/objects/uobject_weak.h"
 #include <chrono>
@@ -21,6 +22,8 @@ namespace kh3ap::portals
 
     public:
         ~FinalDoor();
+        bool refresh_clears(bool force);
+        GardenClears clears;
         void bind(RC::Unreal::UObject* context);
         void invalidate()
         {

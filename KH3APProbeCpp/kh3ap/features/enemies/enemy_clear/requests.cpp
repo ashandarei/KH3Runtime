@@ -300,6 +300,16 @@ namespace kh3ap
             finish(L"error", L"invalid_or_expired_identity");
             return;
         }
+        if (pipe_ticket && command == L"input_frames")
+        {
+            frame_command(*text);
+            return;
+        }
+        if (movie.running())
+        {
+            finish(L"error", L"input_movie_busy");
+            return;
+        }
         if (pipe_ticket && command != L"inspect" && command != L"inspect_transform" && command != L"inspect_navigation" &&
             command != L"inspect_scene" && command != L"move_gameplay" && command != L"steer_gameplay" &&
             command != L"look_gameplay" && command != L"press_action" && command != L"attack_combo" &&

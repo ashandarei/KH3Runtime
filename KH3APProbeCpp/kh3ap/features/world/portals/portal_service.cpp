@@ -36,7 +36,7 @@ namespace kh3ap
         std::function<UObject*()> pawn;
         inline static Impl* instance{};
         FWeakObjectPtr observed_pawn, observed_world, engine, departing_world;
-        bool travel_pending{}, garden_active{}, context_refresh_pending{true};
+        bool travel_pending{}, garden_active{}, data_active{}, context_refresh_pending{true};
         uint64_t consumed_input_generation{};
         bool access_refresh_pending{true};
         bool warned{};
@@ -71,7 +71,7 @@ namespace kh3ap
                 departing_world = make_uobject_weak(current_world());
             }
             travel_pending = true;
-            if (has_resources())
+            if (has_resources() || data_active)
             {
                 presentation.log_release();
                 // These rooted MIDs/targets have a map actor as their Outer. A
@@ -81,7 +81,7 @@ namespace kh3ap
             }
             observed_pawn = FWeakObjectPtr{};
             observed_world = FWeakObjectPtr{};
-            garden_active = false;
+            garden_active = data_active = false;
             context_refresh_pending = false;
             access_refresh_pending = true;
             presentation.reset_animation();
@@ -211,10 +211,17 @@ namespace kh3ap
             }
             access_refresh_pending = false;
             final_door.invalidate();
+            const bool had_pair = access.space.items.contains(L"Oathkeeper") &&
+                                  access.space.items.contains(L"Oblivion");
             const bool doors_changed = access.refresh();
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
             ++presentation.access_refreshes;
 #endif
+            if (data_active && had_pair != (access.space.items.contains(L"Oathkeeper") &&
+                                            access.space.items.contains(L"Oblivion")))
+            {
+                presentation.invalidate_data_battles();
+            }
             if (doors_changed)
             {
                 presentation.invalidate();
@@ -245,20 +252,25 @@ namespace kh3ap
             // Portal materials belong to the current Garden world. An owned
             // ally can provide that context while Sora is parked or absent.
             auto* context = runtime_current_player_pawn();
+            const bool in_data_room =
+                is_uobject_valid_fast(world) &&
+                world->GetFullName().find(L"/Game/Levels/rg_DLC/rg_03/rg_03.rg_03") !=
+                    std::wstring::npos;
             if (!is_uobject_valid_fast(context) || !is_uobject_valid_fast(world) ||
-                (world->GetFullName().find(L"/Game/Maps/GardenOfAssemblage/umap/GoA_01.") ==
+                (!in_data_room &&
+                 world->GetFullName().find(L"/Game/Maps/GardenOfAssemblage/umap/GoA_01.") ==
                      std::wstring::npos &&
                  world->GetFullName().find(L"/Game/Maps/GardenOfAssemblage/umap/GoA_02.") ==
                      std::wstring::npos) ||
                 static_cast<AActor*>(context)->GetWorld() != world)
             {
-                if (has_resources())
+                if (has_resources() || data_active)
                 {
                     clear(false);
                 }
                 observed_pawn = FWeakObjectPtr{};
                 observed_world = FWeakObjectPtr{};
-                garden_active = false;
+                garden_active = data_active = false;
                 return;
             }
             if (observed_world.Get() != world)
@@ -269,7 +281,14 @@ namespace kh3ap
                 refresh_access();
             }
             observed_pawn = make_uobject_weak(context);
-            garden_active = true;
+            garden_active = !in_data_room;
+            data_active = in_data_room;
+            final_door.refresh_clears(true);
+            if (data_active)
+            {
+                presentation.invalidate_data_battles();
+                return;
+            }
             final_door.bind(context);
             if (!presentation.actor_count())
             {
@@ -313,6 +332,19 @@ namespace kh3ap
                 if (context_refresh_pending)
                 {
                     refresh_context();
+                }
+                if (!travel_pending && (garden_active || data_active) &&
+                    final_door.refresh_clears(false))
+                {
+                    if (data_active)
+                    {
+                        presentation.invalidate_data_battles();
+                    }
+                }
+                if (!travel_pending && data_active)
+                {
+                    presentation.tick_data_battles(now, observed_pawn, final_door.clears);
+                    return;
                 }
                 const bool active = !travel_pending && garden_active;
                 final_door.tick(now, access.space, observed_pawn, active);

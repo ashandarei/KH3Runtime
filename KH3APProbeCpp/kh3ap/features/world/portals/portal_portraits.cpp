@@ -4,7 +4,10 @@
 #include "kh3ap/features/world/portals/portal_reflection.h"
 #include "kh3ap/features/world/portals/portal_presentation.h"
 #include "kh3ap/core/objects/asset_load_helpers.h"
+#include "kh3ap/features/world/portals/data_battle_policy.h"
 #include <Unreal/Property/FBoolProperty.hpp>
+#include <Unreal/FString.hpp>
+#include <memory>
 #include <cmath>
 
 namespace kh3ap::portals
@@ -25,6 +28,45 @@ namespace kh3ap::portals
         constexpr float portrait_width_fraction = .48f;
         constexpr float portrait_height_fraction = .375f;
         constexpr float portrait_tint_channel = .38f;
+        void draw_label(UObject* canvas, UObject* font, const std::wstring& label,
+                        int32_t font_size, float x, float y)
+        {
+            Call draw(canvas, L"K2_DrawText");
+            draw.object_arg(L"RenderFont", font);
+            draw.floats<2>(L"ScreenPosition", {x, y});
+            draw.floats<4>(L"RenderColor", {1.f, 1.f, 1.f, 1.f});
+            auto* text = draw.field(L"RenderText");
+            auto* size = font->GetPropertyByNameInChain(L"LegacyFontSize");
+            if (!size || size->GetClass().GetName() != L"IntProperty" ||
+                size->GetElementSize() != sizeof(int32_t) ||
+                text->GetClass().GetName() != L"StrProperty" ||
+                text->GetElementSize() != sizeof(FString) ||
+                !write_bool_function_param(draw.field(L"bCentreX"), draw.data.data(), true) ||
+                !write_bool_function_param(draw.field(L"bCentreY"), draw.data.data(), true))
+            {
+                throw std::runtime_error("portal_font_layout");
+            }
+            // This engine's canvas has no text scale. Restore the shared HUD font
+            // immediately after the synchronous game-thread draw.
+            struct ScopedText
+            {
+                FString* value;
+                int32_t& points;
+                int32_t previous;
+                ~ScopedText()
+                {
+                    points = previous;
+                    std::destroy_at(value);
+                }
+            };
+            auto& points = *size->ContainerPtrToValuePtr<int32_t>(font);
+            auto* value = text->ContainerPtrToValuePtr<FString>(draw.data.data());
+            std::construct_at(value, label.c_str());
+            ScopedText scoped{value, points, points};
+            points = font_size;
+            draw.run();
+        }
+
         void color(UObject* material, const wchar_t* name, const std::array<float, 4>& value)
         {
             Call c(material, L"SetVectorParameterValue");
@@ -98,8 +140,8 @@ namespace kh3ap::portals
         }
         return nullptr;
     }
-    UObject* PortalPresentation::canvas(UObject* context, UObject* portrait, std::wstring_view name,
-                                        float face_center)
+    UObject* PortalPresentation::canvas(UObject* context, UObject* source_asset,
+                                        std::wstring_view name, float face_center, UObject* second)
     {
         constexpr float portrait_canvas_extent = static_cast<float>(portrait_canvas_pixels);
         auto& value = canvases[std::wstring{name}];
@@ -145,7 +187,12 @@ namespace kh3ap::portals
         Call clear_target(rendering, L"ClearRenderTarget2D");
         clear_target.object_arg(L"WorldContextObject", context);
         clear_target.object_arg(L"TextureRenderTarget", target);
-        clear_target.floats<4>(L"ClearColor", {0.f, 0.f, 0.f, 0.f});
+        const bool world_title = name.starts_with(L"MenuWorldTitle");
+        const bool has_caption = world_title && second;
+        const float center = portrait_canvas_extent * .5f;
+        // Canvas text writes RGB only. Keep its black background opaque for the mark shader.
+        clear_target.floats<4>(L"ClearColor",
+                               {0.f, 0.f, 0.f, name == saix_mark || has_caption ? 1.f : 0.f});
         clear_target.run();
         Call begin(rendering, L"BeginDrawCanvasToRenderTarget");
         begin.object_arg(L"WorldContextObject", context);
@@ -157,26 +204,63 @@ namespace kh3ap::portals
         {
             throw std::runtime_error("portal_drawing_canvas");
         }
-        Call draw(drawing_canvas, L"K2_DrawTexture");
-        draw.object_arg(L"RenderTexture", portrait);
-        // This is the stock mark's own UV space; the shader places that mark
-        // inside the opening. Do not pre-offset it into the portal mesh's UVs.
-        draw.floats<2>(L"ScreenPosition",
-                       {(0.5f - face_center * portrait_width_fraction) * portrait_canvas_extent,
-                        (.5f - .5f * portrait_height_fraction) * portrait_canvas_extent});
-        draw.floats<2>(L"ScreenSize", {portrait_width_fraction * portrait_canvas_extent,
-                                       portrait_height_fraction * portrait_canvas_extent});
-        draw.floats<2>(L"CoordinatePosition", {0.f, 0.f});
-        draw.floats<2>(L"CoordinateSize", {1.f, 1.f});
-        draw.floats<4>(L"RenderColor",
-                       {portrait_tint_channel, portrait_tint_channel, portrait_tint_channel, 1.f});
-        auto* blend = draw.field(L"BlendMode");
-        if (blend->GetElementSize() != 1)
+        auto tile = [&](UObject* image, float x, float y, float w, float h,
+                        std::array<float, 4> tint, bool mirror = false)
         {
-            throw std::runtime_error("portal_canvas_blend");
+            Call draw(drawing_canvas, L"K2_DrawTexture");
+            draw.object_arg(L"RenderTexture", image);
+            draw.floats<2>(L"ScreenPosition", {x, y});
+            draw.floats<2>(L"ScreenSize", {w, h});
+            draw.floats<2>(L"CoordinatePosition", {mirror ? 1.f : 0.f, 0.f});
+            draw.floats<2>(L"CoordinateSize", {mirror ? -1.f : 1.f, 1.f});
+            draw.floats<4>(L"RenderColor", tint);
+            auto* blend = draw.field(L"BlendMode");
+            if (blend->GetElementSize() != 1)
+            {
+                throw std::runtime_error("portal_canvas_blend");
+            }
+            // Copy the first layer's RGBA. AlphaComposite keeps both outlines
+            // where the second square's transparent pixels overlap the first.
+            // For a caption, Translucent keeps the clear alpha underneath the
+            // letters even where they overlap the title's transparent padding.
+            const uint8_t mode = has_caption ? 2 : (mirror ? 5 : 0);
+            *blend->ContainerPtrToValuePtr<uint8_t>(draw.data.data()) = mode;
+            draw.run();
+        };
+        if (name == L"CrossedBlades")
+        {
+            tile(source_asset, -32, -32, 576, 576, {.58f, .74f, 1.f, 1.f});
+            tile(second, -32, -32, 576, 576, {1.f, .67f, .36f, 1.f}, true);
         }
-        *blend->ContainerPtrToValuePtr<uint8_t>(draw.data.data()) = 0; // EBlendMode::BLEND_Opaque
-        draw.run();
+        else if (name == saix_mark)
+        {
+            draw_label(drawing_canvas, source_asset, std::to_wstring(saix_required_worlds), 64,
+                       center, center);
+        }
+        else if (world_title)
+        {
+            // The circular opening sits just below the center of the mark texture.
+            // Inset the 512 x 400 titles so their edges clear the curved rim.
+            const float opening_center = center + 18.f;
+            const float width = has_caption ? 200.f : 232.f;
+            const float height = width * (400.f / 512.f);
+            const float title_center = has_caption ? opening_center - 23.f : opening_center;
+            tile(source_asset, center - width * .5f, title_center - height * .5f,
+                 width, height, {.8f, .8f, .8f, 1.f});
+            if (has_caption)
+            {
+                draw_label(drawing_canvas, second, L"Re Mind", 18, center, opening_center + 67.f);
+            }
+        }
+        else
+        {
+            tile(source_asset,
+                 (0.5f - face_center * portrait_width_fraction) * portrait_canvas_extent,
+                 (.5f - .5f * portrait_height_fraction) * portrait_canvas_extent,
+                 portrait_width_fraction * portrait_canvas_extent,
+                 portrait_height_fraction * portrait_canvas_extent,
+                 {portrait_tint_channel, portrait_tint_channel, portrait_tint_channel, 1.f});
+        }
         Call end(rendering, L"EndDrawCanvasToRenderTarget");
         end.object_arg(L"WorldContextObject", context);
         auto* source = begin.field(L"Context");
@@ -287,7 +371,8 @@ namespace kh3ap::portals
     }
     void PortalPresentation::apply_access(Entry& e)
     {
-        if (!access.space.access_ready || !access.overrides_stock_unlock(e.id))
+        if ((!access.space.access_ready && e.id != data_garden_id) ||
+            !access.overrides_stock_unlock(e.id))
         {
             return;
         }
@@ -371,16 +456,7 @@ namespace kh3ap::portals
         {
             return;
         }
-        auto* a = load(context, portrait_path(def->portrait_a));
-        auto* b = def->portrait_b.empty() ? a : load(context, portrait_path(def->portrait_b));
-        if (!a || !b)
-        {
-            return;
-        }
-        auto* image_a = canvas(context, a, def->portrait_a, def->face_a_x);
-        auto* image_b =
-            def->portrait_b.empty() ? image_a : canvas(context, b, def->portrait_b, def->face_b_x);
-        if (!image_a || !image_b)
+        if (!prepared(e))
         {
             return;
         }

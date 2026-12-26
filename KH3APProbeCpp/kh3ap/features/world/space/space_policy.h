@@ -370,7 +370,7 @@ namespace kh3ap::space
         Landing{L"ca", 9, L"Wheel of Fate"},  Landing{L"mi", 11, L"Happy Gear"},
         Landing{L"tt", 12, L"Shooting Star"}, Landing{L"kg", 14, L"Starlight"},
         Landing{L"bx", 19, L"Nano Gear"},     Landing{L"dw", 3, L"Oblivion"},
-        Landing{L"rg", 24, L"Oathkeeper"},    Landing{L"di", 23, L"Kingdom Key"},
+        Landing{L"di", 23, L"Kingdom Key"},
     };
 
     struct EmbarkDestination
