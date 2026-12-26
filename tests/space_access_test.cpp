@@ -8,6 +8,7 @@
 #include <fstream>
 #include <map>
 #include "mixed_portal_fixture.h"
+#include "kh3ap/features/world/portals/data_battle_policy.h"
 
 namespace
 {
@@ -238,6 +239,9 @@ int main()
     snapshots[root / "ap_items.json"] = items;
     ++revisions[root / "ap_items.json"];
     kh3ap::portals::PortalAccess mixed([&] { return directory; });
+    // The entrance works before the receipt snapshot and has no lock mark.
+    assert(mixed.owned(9) && !mixed.show_portrait(9));
+    assert(kh3ap::portals::allowed(L"rg", [](std::wstring_view) { return false; }));
     assert(!mixed.show_portrait(4) && !mixed.gate_candidate(4));
     assert(mixed.refresh());
     assert(mixed.show_portrait(4) && mixed.overrides_stock_unlock(4));
@@ -245,7 +249,27 @@ int main()
     assert(mixed.show_portrait(8) && !mixed.dark_world_available());
     assert(!mixed.gate_candidate(8) && !mixed.gate_candidate(14));
     assert(mixed.gate_candidate(4));
+    assert(mixed.overrides_stock_unlock(9) && !mixed.gate_candidate(9));
+    assert(mixed.owned(9) && !mixed.show_portrait(9));
+    kh3ap::portals::GardenClears clears;
+    assert(!clears.unlocked(13, false, false));
+    assert(!clears.unlocked(13, true, false));
+    assert(!clears.unlocked(13, false, true));
+    assert(clears.unlocked(13, true, true));
+    constexpr int expected[]{4,3,12,7,11,6,5,10,2,9,1};
+    for (size_t index = 0; index < clears.worlds.size(); ++index) {
+        clears = {};
+        clears.worlds[index] = true;
+        assert(clears.count() == 1 && clears.count(true) == (index < 9));
+        for (int id = 1; id <= 13; ++id)
+            assert(clears.unlocked(id, false, false) == (id == expected[index]));
+    }
+    clears.worlds[9] = true;
+    assert(!clears.unlocked(8, false, false));
+    clears.worlds[3] = true;
+    assert(clears.unlocked(8, false, false) && clears.count(true) == 1);
     kh3ap::gate_opener::State ledger;
+    assert(!ledger.consume(9, {1}));
     assert(ledger.consume(4, {1}));
     const auto before_gate = mixed.level_lock_revision;
     assert(mixed.sync_gates(L"seed", 7, 1, ledger));

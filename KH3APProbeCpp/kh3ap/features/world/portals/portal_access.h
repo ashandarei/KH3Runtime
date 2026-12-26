@@ -62,11 +62,15 @@ namespace kh3ap::portals
         }
         bool overrides_stock_unlock(int portal) const
         {
-            return uses_party_unlock(portal) || gates.opened(portal) ||
+            return portal == data_garden_id || uses_party_unlock(portal) || gates.opened(portal) ||
                    (portal == portals::dark_world_portal_id && space.kh02_enabled);
         }
         bool owned(int portal) const
         {
+            if (portal == data_garden_id)
+            {
+                return true;
+            }
             if (portal == portals::dark_world_portal_id && space.kh02_enabled)
             {
                 return space.access_ready && space.allowed.contains(L"dw");
@@ -89,8 +93,8 @@ namespace kh3ap::portals
         bool gate_candidate(int portal) const
         {
             // A Gate Opener cannot replace the KH0.2 chapter's configured portal unlock.
-            return space.access_ready && by_id(portal) && !gates.opened(portal) &&
-                   !(portal == dark_world_portal_id && space.kh02_enabled);
+            return portal != data_garden_id && space.access_ready && by_id(portal) &&
+                   !gates.opened(portal) && !(portal == dark_world_portal_id && space.kh02_enabled);
         }
 
     private:

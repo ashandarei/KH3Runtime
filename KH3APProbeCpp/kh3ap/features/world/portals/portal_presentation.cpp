@@ -132,6 +132,8 @@ namespace kh3ap::portals
             }
         }
         const bool had_resources = has_resources();
+        symbols = {};
+        data_pending = false;
         canvases.clear();
         entries.clear();
         requested.clear();
@@ -277,8 +279,7 @@ namespace kh3ap::portals
             {
                 apply_access(e);
                 render(context, e);
-                complete = complete && prepared(e) &&
-                           (access.owned(e.id) || !access.uses_party_unlock(e.id) || e.shown);
+                complete = complete && prepared(e) && (!access.show_portrait(e.id) || e.shown);
             }
             presentation_pending = !complete;
         }

@@ -89,6 +89,7 @@ namespace kh3ap::portals
 
     RC::Unreal::UObject* object_property(RC::Unreal::UObject* object, const wchar_t* name);
     RC::Unreal::UObject* library(const wchar_t* path);
+    float read_scalar(RC::Unreal::UObject* material, const wchar_t* name);
     void scalar(RC::Unreal::UObject* material, const wchar_t* name, float value);
     void texture(RC::Unreal::UObject* material, const wchar_t* name, RC::Unreal::UObject* value);
     void set_material(RC::Unreal::UObject* mesh, RC::Unreal::UObject* material);

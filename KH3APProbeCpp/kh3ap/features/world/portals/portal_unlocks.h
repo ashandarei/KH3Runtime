@@ -27,6 +27,8 @@ namespace kh3ap::portals
             return std::nullopt;
         for (const auto& world : gate_opener::worlds)
         {
+            if (world.portal == data_garden_id)
+                continue;
             if (mode == mixed_mode)
             {
                 const auto item = read_item(catalog_key(world.name));
@@ -38,8 +40,6 @@ namespace kh3ap::portals
             }
             ids.insert(world.portal);
         }
-        if (mode == mixed_mode && read_item("Data Battles") != read_item("Radiant Garden"))
-            return std::nullopt;
         return ids;
     }
 }

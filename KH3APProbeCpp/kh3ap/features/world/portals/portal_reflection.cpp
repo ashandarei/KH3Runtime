@@ -28,6 +28,22 @@ namespace kh3ap::portals
         }
         return o;
     }
+    float read_scalar(UObject* material, const wchar_t* name)
+    {
+        Call c(material, L"K2_GetScalarParameterValue");
+        if (!write_name_or_string_function_param(c.field(L"ParameterName"), c.data.data(),
+                                                 name))
+        {
+            throw std::runtime_error("portal_scalar_read");
+        }
+        c.run();
+        auto* p = c.field(L"ReturnValue");
+        if (p->GetElementSize() != sizeof(float) || p->GetClass().GetName() != L"FloatProperty")
+        {
+            throw std::runtime_error("portal_scalar_read_layout");
+        }
+        return *p->ContainerPtrToValuePtr<float>(c.data.data());
+    }
     void scalar(UObject* material, const wchar_t* name, float value)
     {
         Call c(material, L"SetScalarParameterValue");

@@ -189,6 +189,8 @@ namespace kh3ap::chest_manifest
                 {
                     door_blades.insert(text(name));
                 }
+                if (doors != portals::party_mode)
+                    door_blades.erase("Oathkeeper");
                 if (doors == portals::mixed_mode)
                 {
                     for (const auto& world : gate_opener::worlds)

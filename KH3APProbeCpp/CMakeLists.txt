@@ -33,6 +33,7 @@ add_library(${TARGET} SHARED
     kh3ap/app/composition/rewards_bindings.cpp
     kh3ap/features/world/space/save_space_service.cpp
     kh3ap/features/world/portals/portal_service.cpp
+    kh3ap/features/world/portals/data_battles.cpp
     kh3ap/features/world/portals/portal_reflection.cpp
     kh3ap/features/world/portals/portal_gate_inventory.cpp
     kh3ap/features/world/portals/final_door.cpp

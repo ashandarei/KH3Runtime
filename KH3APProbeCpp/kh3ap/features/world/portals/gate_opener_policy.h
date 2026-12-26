@@ -15,7 +15,7 @@ inline constexpr std::array worlds{
     World{6, L"Arendelle", L"Crystal Snow"},
     World{7, L"Kingdom of Corona", L"Ever After"},
     World{8, L"Dark World", L"Oblivion"},
-    World{9, L"Radiant Garden", L"Oathkeeper"},
+    World{portals::data_garden_id, L"Radiant Garden", L""},
     World{10, L"San Fransokyo", L"Nano Gear"},
     World{11, L"Monstropolis", L"Happy Gear"},
     World{12, L"Toy Box", L"Favorite Deputy"},
@@ -38,7 +38,7 @@ inline std::wstring texture(const World& world) {
 struct State {
     std::map<int64_t, int> spent;
     bool opened(int portal) const {
-        if (!portals::by_id(portal)) return false; // Includes the forbidden Portal014.
+        if (portal == portals::data_garden_id || !portals::by_id(portal)) return false; // Includes the forbidden Portal014.
         for (const auto& [receipt, selected] : spent) if (selected == portal) return true;
         return false;
     }
@@ -48,7 +48,7 @@ struct State {
         return count;
     }
     bool consume(int portal, const std::set<int64_t>& received) {
-        if (!portals::by_id(portal) || opened(portal)) return false;
+        if (portal == portals::data_garden_id || !portals::by_id(portal) || opened(portal)) return false;
         for (auto receipt : received) if (!spent.contains(receipt)) {
             spent.emplace(receipt, portal);
             return true;

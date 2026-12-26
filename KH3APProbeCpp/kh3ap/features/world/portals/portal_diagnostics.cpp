@@ -22,22 +22,6 @@ namespace kh3ap::portals
         constexpr auto portrait_material_switch_cycle = 4;
         constexpr auto portrait_material_switch_on_count = 2;
         constexpr auto portrait_material_opacity_cycle = 2;
-        float read_scalar(UObject* material, const wchar_t* name)
-        {
-            Call c(material, L"K2_GetScalarParameterValue");
-            if (!write_name_or_string_function_param(c.field(L"ParameterName"), c.data.data(),
-                                                     name))
-            {
-                throw std::runtime_error("portal_scalar_read");
-            }
-            c.run();
-            auto* p = c.field(L"ReturnValue");
-            if (p->GetElementSize() != sizeof(float) || p->GetClass().GetName() != L"FloatProperty")
-            {
-                throw std::runtime_error("portal_scalar_read_layout");
-            }
-            return *p->ContainerPtrToValuePtr<float>(c.data.data());
-        }
     } // namespace
 
     void PortalPresentation::visual_probe(UObject* context)
@@ -307,6 +291,12 @@ namespace kh3ap::portals
             refresh_context = true;
             std::filesystem::remove(refresh_request);
         }
+        capture_canvases(context);
+        return refresh_context;
+    }
+
+    void PortalPresentation::capture_canvases(UObject* context)
+    {
         // Explicit local diagnostic request: inspect the offscreen icon
         // canvases, without a viewport capture or computer input.
         const auto capture_request = access.space.bridge / L"portal_capture_canvases.request";
@@ -336,7 +326,6 @@ namespace kh3ap::portals
             }
             std::filesystem::remove(capture_request);
         }
-        return refresh_context;
     }
 
     void PortalPresentation::record_first_present(std::chrono::steady_clock::time_point now)

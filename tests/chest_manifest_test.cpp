@@ -131,7 +131,7 @@ int main()
     assert(!catalog.snapshot({}, 42, "bridge", widen).roxas_chestsanity);
     assert(keys.size() == 14); // Fifteen palettes minus the native-match chest.
     assert(typed_keys.map_keyblades.size() == 14); // All blades, minus the Melody overlap.
-    assert((eligible_names(typed_keys.eligible_keyblades) == std::set<std::wstring>{L"Classic Tone", L"Grand Chef", L"Hunny Spout"}));
+    assert((eligible_names(typed_keys.eligible_keyblades) == std::set<std::wstring>{L"Classic Tone", L"Grand Chef", L"Hunny Spout", L"Oathkeeper"}));
     for (const auto& [name, palette] : shared["palettes"].get_ref<const Json::object_t&>())
         if (typed_keys.eligible_keyblades.contains(widen(name)))
             assert(typed_keys.eligible_keyblades.at(widen(name)) == widen(palette["token"].get_ref<const std::string&>()));
@@ -198,8 +198,8 @@ int main()
     mixed_seed["mixed_portal_unlocks"] = Json::parse(mixed_portal_fixture);
     catalog.configure(mixed_seed);
     assert((eligible_names(catalog.snapshot({}, 42, "bridge", widen).eligible_keyblades) ==
-            std::set<std::wstring>{L"Classic Tone", L"Grand Chef", L"Hunny Spout", L"Hero's Origin", L"Oblivion"}));
-    mixed_seed["mixed_portal_unlocks"]["Data Battles"] = "Party Member: Riku";
+            std::set<std::wstring>{L"Classic Tone", L"Grand Chef", L"Hunny Spout", L"Hero's Origin", L"Oblivion", L"Oathkeeper"}));
+    mixed_seed["mixed_portal_unlocks"]["Toy Box"] = "Party Member: Riku";
     rejects([&] { catalog.configure(mixed_seed); });
 
     Json::array_t placements;
