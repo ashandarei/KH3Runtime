@@ -599,6 +599,7 @@ if(KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS)
         kh3ap/features/enemies/enemy_clear/camera.cpp
         kh3ap/features/enemies/enemy_clear/cover.cpp
         kh3ap/features/enemies/enemy_clear/input.cpp
+        kh3ap/features/enemies/enemy_clear/frame_input.cpp
         kh3ap/features/enemies/enemy_clear/interactions.cpp
         kh3ap/features/enemies/enemy_clear/chest_gates.cpp
         kh3ap/features/enemies/enemy_clear/reporting.cpp

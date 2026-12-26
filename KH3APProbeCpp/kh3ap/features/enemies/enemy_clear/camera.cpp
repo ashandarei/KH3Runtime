@@ -402,16 +402,15 @@ namespace kh3ap
         }
     }
 
-    void RuntimeEnemyClearService::Impl::inspect_camera(UObject* pawn)
+    void RuntimeEnemyClearService::Impl::sample_camera(UObject* controller, std::array<float, 3>& pos,
+                                                       std::array<float, 3>& rot)
     {
-        auto* controller = try_read_reflected_object_property_value(pawn, L"Controller");
         auto* manager =
             try_read_reflected_object_property_value(controller, L"PlayerCameraManager");
         if (!is_uobject_valid_fast(manager))
         {
             throw std::runtime_error("camera_manager_unavailable");
         }
-        std::array<float, 3> pos{}, rot{};
         for (auto [name, dest] :
              {std::pair{L"GetCameraLocation", &pos}, std::pair{L"GetCameraRotation", &rot}})
         {
@@ -426,6 +425,14 @@ namespace kh3ap
             std::memcpy(dest->data(), p->ContainerPtrToValuePtr<void>(query.params.data()),
                         sizeof(std::array<float, 3>));
         }
+    }
+
+    void RuntimeEnemyClearService::Impl::inspect_camera(UObject* pawn)
+    {
+        auto* controller = try_read_reflected_object_property_value(pawn, L"Controller");
+        auto* manager = try_read_reflected_object_property_value(controller, L"PlayerCameraManager");
+        std::array<float, 3> pos{}, rot{};
+        sample_camera(controller, pos, rot);
         auto* queue = try_read_reflected_object_property_value(pawn, L"MyStateComp");
         auto* state = try_read_reflected_object_property_value(queue, L"m_pCurrentState");
         std::wstring target, photo_target;

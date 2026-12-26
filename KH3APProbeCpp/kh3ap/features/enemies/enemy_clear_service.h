@@ -31,6 +31,7 @@ namespace kh3ap
         explicit RuntimeEnemyClearService(RuntimeEnemyClearConfig config);
         ~RuntimeEnemyClearService();
         void tick();
+        void after_engine_frame() noexcept;
         // One-shot replay at the next natural jump of the explicitly selected boss.
         static void stage_requested_tram_xion_jump(RC::Unreal::UObject* boss);
         // Diagnostic New Game lease: protect each possessed opening pawn before
