@@ -20,6 +20,8 @@ namespace kh3ap::portals
     {
         constexpr auto symbol_class =
             L"/Game/Blueprints/Gimmick/rg_DLC/g_rg_symbol/g_rg_symbolBase.g_rg_symbolBase_C";
+        constexpr auto computer_class =
+            L"/Game/Blueprints/Gimmick/rg_DLC/g_rg_Computer/g_rg_Computer_01.g_rg_Computer_01_C";
         constexpr auto blade_root =
             L"/Game/Maps/GardenOfAssemblage/uasset/Textures/PortalDormantImages/30Percent/";
         constexpr auto portal_font = L"/Game/Blueprints/GoA/UI/KHGummi_Font.KHGummi_Font";
@@ -37,6 +39,32 @@ namespace kh3ap::portals
             }
             get.run();
             return try_read_function_object_param(get.function, get.data.data(), L"ReturnValue");
+        }
+
+        UObject* room_computer(UObject* context, UObject* symbol)
+        {
+            // Resolve the current instance on each visit. Only the playable symbols'
+            // level should be affected, never the main Garden's travel computer.
+            if (!is_uobject_valid_fast(symbol))
+            {
+                return nullptr;
+            }
+            auto* level = symbol->GetOuterPrivate();
+            auto* klass = find_loaded_runtime_asset_class(computer_class);
+            if (!is_uobject_valid_fast(level) || !klass)
+            {
+                return nullptr;
+            }
+            TArray<AActor*> computers;
+            UGameplayStatics::GetAllActorsOfClass(context, klass, computers);
+            for (auto* actor : computers)
+            {
+                if (is_uobject_valid_fast(actor) && actor->GetOuterPrivate() == level)
+                {
+                    return actor;
+                }
+            }
+            return nullptr;
         }
 
         bool active(UObject* reactor)
@@ -111,13 +139,8 @@ namespace kh3ap::portals
             }
         }
 
-        // Only the Limitcut room's computer. Leave the travel computer in GoA_01 alone.
-        auto* computer = UObjectGlobals::StaticFindObject<UObject*>(
-            nullptr, nullptr,
-            L"/Game/Levels/rg_DLC/rg_03/umap/"
-            L"rg_03_gimmick.rg_03_gimmick:PersistentLevel.g_rg_Computer");
-        auto* interaction =
-            is_uobject_valid_fast(computer) ? object_property(computer, L"TresReactor") : nullptr;
+        auto* computer = room_computer(context, symbols.front().actor.Get());
+        auto* interaction = computer ? object_property(computer, L"TresReactor") : nullptr;
         if (interaction && active(interaction))
         {
             Call(interaction, L"BP_DeactivateGimmickComponent").run();
@@ -240,9 +263,10 @@ namespace kh3ap::portals
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
         RC::Output::send<RC::LogLevel::Normal>(
             STR("[KH3APProbeCpp] Data portals ready={} clears={} enabled_mask={} oathkeeper={} "
-                "oblivion={} marks={} computer_disabled={}\n"),
+                "oblivion={} marks={} computer_disabled={} computer={}\n"),
             complete, clears.count(), enabled_mask, oath, oblivion, canvases.size(),
-            computer_disabled);
+            computer_disabled,
+            is_uobject_valid_fast(computer) ? computer->GetFullName() : L"missing");
 #endif
         if (!complete)
         {
