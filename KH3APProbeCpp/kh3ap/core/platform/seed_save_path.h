@@ -90,6 +90,10 @@ namespace kh3ap
         {
             return {};
         }
+        if (end <= start)
+        {
+            return {std::nullopt, true};
+        }
         const auto account = std::wstring_view{lower}.substr(start, end - start);
         const bool valid_account = steam
             ? !account.empty() && account.size() <= 32 && account.find_first_not_of(L"0123456789") == account.npos
