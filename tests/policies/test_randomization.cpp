@@ -27,7 +27,8 @@ int main()
             if (input.contains("mods"))
             {
                 const auto path = kh3ap::find_seed_pak(std::filesystem::u8path(input.at("mods").get<std::string>()));
-                std::cout << nlohmann::json{{"pak", path.generic_string()}}.dump() << '\n';
+                if (!path) throw std::runtime_error("No KH3 seed pak installed");
+                std::cout << nlohmann::json{{"pak", path->generic_string()}}.dump() << '\n';
             }
             else std::cout << kh3ap::randomization::generate(settings).dump() << '\n';
         }

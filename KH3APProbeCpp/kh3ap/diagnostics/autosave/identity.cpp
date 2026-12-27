@@ -1,9 +1,9 @@
 #include "kh3ap/diagnostics/kh3_autosave_probe.h"
 #include "kh3ap/diagnostics/autosave/support.h"
 #include "kh3ap/core/platform/steam_identity.h"
+#include "kh3ap/core/platform/seed_save_path.h"
 #include <DynamicOutput/DynamicOutput.hpp>
 #include <cstdint>
-#include <filesystem>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -33,7 +33,7 @@ namespace kh3ap
     using namespace autosave_detail;
     auto Kh3AutosaveProbe::redirect_save_root_to_account(uintptr_t fstring_address) -> bool
     {
-        if (fstring_address == 0 || steam_save_root_fstring_copy_assign_address_ == 0)
+        if (seed_save_root().empty() || fstring_address == 0 || steam_save_root_fstring_copy_assign_address_ == 0)
         {
             return false;
         }
@@ -57,36 +57,18 @@ namespace kh3ap
         }
 
         const std::wstring current_root{current_text.data(), current_text.size() - 1};
-        const std::optional<std::wstring> redirected_root =
-            redirect_steam_shared_save(kh3_steam_save_root_with_shared_account(current_root),
-                                       steam_local_save_root());
+        if (current_root == seed_save_root())
+        {
+            return true;
+        }
+        const auto redirected_root = route_seed_save_path(current_root, seed_save_root(), true).redirected;
         if (!redirected_root.has_value())
         {
             Output::send<LogLevel::Warning>(
                 STR("[KH3APProbeCpp] SteamSaveRootRedirect root rejected source_root={} "
-                    "target_account={} reason=unrecognized_root_or_invalid_target\n"),
-                current_root, kh3_steam_shared_save_account_id);
+                    "save_target={} reason=unrecognized_root_or_invalid_target\n"),
+                current_root, seed_save_root());
             return false;
-        }
-        if (steam_save_root_redirect_count_ == 0 && !steam_local_save_root().empty())
-        {
-            // KH3 manages kh3sv2/data itself during system data initialization.
-            std::error_code error;
-            std::filesystem::create_directories(*redirected_root, error);
-            if (error)
-            {
-                Output::send<LogLevel::Warning>(
-                    STR("[KH3APProbeCpp] Cannot create local Steam SaveGames directory, error={}\n"),
-                    error.value());
-            }
-        }
-        if (*redirected_root == current_root)
-        {
-            Output::send<LogLevel::Warning>(
-                STR("[KH3APProbeCpp] SteamSaveRootRedirect root verified source_root={} "
-                    "target_root={} target_account={} changed=false verification=true\n"),
-                current_root, *redirected_root, kh3_steam_shared_save_account_id);
-            return true;
         }
 
         const auto copy_assign =
@@ -119,8 +101,8 @@ namespace kh3ap
         const bool redirected = assign_text(*redirected_root) && matches_text(*redirected_root);
         Output::send<LogLevel::Warning>(
             STR("[KH3APProbeCpp] SteamSaveRootRedirect root commit source_root={} target_root={} "
-                "target_account={} changed=true verification={}\n"),
-            current_root, *redirected_root, kh3_steam_shared_save_account_id, redirected);
+                "save_target={} changed=true verification={}\n"),
+            current_root, *redirected_root, seed_save_root(), redirected);
         if (!redirected)
         {
             assign_text(current_root);
@@ -201,8 +183,8 @@ namespace kh3ap
             Output::send<LogLevel::Warning>(
                 STR("[KH3APProbeCpp] SteamSaveRootRedirect applied after vanilla identity refresh "
                     "count={} identity_consistent=true identity_authority=vanilla_steam "
-                    "identity_mutation=false save_root_account={}\n"),
-                steam_save_root_redirect_count_, kh3_steam_shared_save_account_id);
+                    "identity_mutation=false save_target={}\n"),
+                steam_save_root_redirect_count_, seed_save_root());
         }
         return true;
     }

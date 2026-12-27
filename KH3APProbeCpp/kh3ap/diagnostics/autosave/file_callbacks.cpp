@@ -2,7 +2,6 @@
 #include "kh3ap/diagnostics/autosave/support.h"
 #include "kh3ap/bridge/rewards/reconciliation/reconciliation.h"
 #include "kh3ap/bridge/utilities.h"
-#include "kh3ap/core/platform/steam_identity.h"
 #include <intrin.h>
 #include <cstdint>
 #include <optional>
@@ -21,12 +20,13 @@ namespace kh3ap
         void* template_file)
     {
         Kh3AutosaveProbe* const owner = s_save_file_open_probe_owner;
-        const std::optional<std::wstring> redirected_file_name =
-            owner && owner->steam_shared_save_path_redirect_enabled_ && file_name
-                ? redirected_kh3_steam_save_path(file_name)
-                : std::nullopt;
-        const wchar_t* const effective_file_name =
-            redirected_file_name.has_value() ? redirected_file_name->c_str() : file_name;
+        const auto route = route_kh3_save_path(file_name);
+        if (route.denied)
+        {
+            SetLastError(ERROR_ACCESS_DENIED);
+            return INVALID_HANDLE_VALUE;
+        }
+        const wchar_t* const effective_file_name = route.effective(file_name);
         const bool is_vanilla_save_file =
             owner && path_is_vanilla_kh3_save_file(effective_file_name);
         const bool is_olympus_coliseum_progress_save =
@@ -104,11 +104,13 @@ namespace kh3ap
                                                               void* security_attributes)
     {
         Kh3AutosaveProbe* const owner = s_save_file_open_probe_owner;
-        const std::optional<std::wstring> redirected =
-            owner && owner->steam_shared_save_path_redirect_enabled_
-                ? redirected_kh3_steam_save_path(path)
-                : std::nullopt;
-        const wchar_t* const effective_path = redirected.has_value() ? redirected->c_str() : path;
+        const auto route = route_kh3_save_path(path);
+        if (route.denied)
+        {
+            SetLastError(ERROR_ACCESS_DENIED);
+            return FALSE;
+        }
+        const wchar_t* const effective_path = route.effective(path);
         if (owner && owner->create_directory_w_trampoline_ != 0)
         {
             return reinterpret_cast<CreateDirectoryWFn>(owner->create_directory_w_trampoline_)(
@@ -121,11 +123,13 @@ namespace kh3ap
     int __stdcall Kh3AutosaveProbe::hooked_delete_file_w(const wchar_t* path)
     {
         Kh3AutosaveProbe* const owner = s_save_file_open_probe_owner;
-        const std::optional<std::wstring> redirected =
-            owner && owner->steam_shared_save_path_redirect_enabled_
-                ? redirected_kh3_steam_save_path(path)
-                : std::nullopt;
-        const wchar_t* const effective_path = redirected.has_value() ? redirected->c_str() : path;
+        const auto route = route_kh3_save_path(path);
+        if (route.denied)
+        {
+            SetLastError(ERROR_ACCESS_DENIED);
+            return FALSE;
+        }
+        const wchar_t* const effective_path = route.effective(path);
         if (owner && owner->delete_file_w_trampoline_ != 0)
         {
             return reinterpret_cast<DeleteFileWFn>(owner->delete_file_w_trampoline_)(
@@ -137,11 +141,13 @@ namespace kh3ap
     void* __stdcall Kh3AutosaveProbe::hooked_find_first_file_w(const wchar_t* path, void* find_data)
     {
         Kh3AutosaveProbe* const owner = s_save_file_open_probe_owner;
-        const std::optional<std::wstring> redirected =
-            owner && owner->steam_shared_save_path_redirect_enabled_
-                ? redirected_kh3_steam_save_path(path)
-                : std::nullopt;
-        const wchar_t* const effective_path = redirected.has_value() ? redirected->c_str() : path;
+        const auto route = route_kh3_save_path(path);
+        if (route.denied)
+        {
+            SetLastError(ERROR_ACCESS_DENIED);
+            return INVALID_HANDLE_VALUE;
+        }
+        const wchar_t* const effective_path = route.effective(path);
         if (owner && owner->find_first_file_w_trampoline_ != 0)
         {
             return reinterpret_cast<FindFirstFileWFn>(owner->find_first_file_w_trampoline_)(
@@ -153,11 +159,13 @@ namespace kh3ap
     uint32_t __stdcall Kh3AutosaveProbe::hooked_get_file_attributes_w(const wchar_t* path)
     {
         Kh3AutosaveProbe* const owner = s_save_file_open_probe_owner;
-        const std::optional<std::wstring> redirected =
-            owner && owner->steam_shared_save_path_redirect_enabled_
-                ? redirected_kh3_steam_save_path(path)
-                : std::nullopt;
-        const wchar_t* const effective_path = redirected.has_value() ? redirected->c_str() : path;
+        const auto route = route_kh3_save_path(path);
+        if (route.denied)
+        {
+            SetLastError(ERROR_ACCESS_DENIED);
+            return INVALID_FILE_ATTRIBUTES;
+        }
+        const wchar_t* const effective_path = route.effective(path);
         if (owner && owner->get_file_attributes_w_trampoline_ != 0)
         {
             return reinterpret_cast<GetFileAttributesWFn>(owner->get_file_attributes_w_trampoline_)(
@@ -171,11 +179,13 @@ namespace kh3ap
                                                                     void* file_information)
     {
         Kh3AutosaveProbe* const owner = s_save_file_open_probe_owner;
-        const std::optional<std::wstring> redirected =
-            owner && owner->steam_shared_save_path_redirect_enabled_
-                ? redirected_kh3_steam_save_path(path)
-                : std::nullopt;
-        const wchar_t* const effective_path = redirected.has_value() ? redirected->c_str() : path;
+        const auto route = route_kh3_save_path(path);
+        if (route.denied)
+        {
+            SetLastError(ERROR_ACCESS_DENIED);
+            return FALSE;
+        }
+        const wchar_t* const effective_path = route.effective(path);
         const auto info_level = static_cast<GET_FILEEX_INFO_LEVELS>(info_level_id);
         if (owner && owner->get_file_attributes_ex_w_trampoline_ != 0)
         {
@@ -190,15 +200,15 @@ namespace kh3ap
                                                        const wchar_t* new_path)
     {
         Kh3AutosaveProbe* const owner = s_save_file_open_probe_owner;
-        const bool redirect_enabled = owner && owner->steam_shared_save_path_redirect_enabled_;
-        const std::optional<std::wstring> redirected_existing =
-            redirect_enabled ? redirected_kh3_steam_save_path(existing_path) : std::nullopt;
-        const std::optional<std::wstring> redirected_new =
-            redirect_enabled ? redirected_kh3_steam_save_path(new_path) : std::nullopt;
-        const wchar_t* const effective_existing =
-            redirected_existing.has_value() ? redirected_existing->c_str() : existing_path;
-        const wchar_t* const effective_new =
-            redirected_new.has_value() ? redirected_new->c_str() : new_path;
+        const auto source = route_kh3_save_path(existing_path);
+        const auto destination = route_kh3_save_path(new_path);
+        if (source.denied || destination.denied)
+        {
+            SetLastError(ERROR_ACCESS_DENIED);
+            return FALSE;
+        }
+        const wchar_t* const effective_existing = source.effective(existing_path);
+        const wchar_t* const effective_new = destination.effective(new_path);
         if (owner && owner->move_file_w_trampoline_ != 0)
         {
             return reinterpret_cast<MoveFileWFn>(owner->move_file_w_trampoline_)(effective_existing,
@@ -210,11 +220,13 @@ namespace kh3ap
     int __stdcall Kh3AutosaveProbe::hooked_remove_directory_w(const wchar_t* path)
     {
         Kh3AutosaveProbe* const owner = s_save_file_open_probe_owner;
-        const std::optional<std::wstring> redirected =
-            owner && owner->steam_shared_save_path_redirect_enabled_
-                ? redirected_kh3_steam_save_path(path)
-                : std::nullopt;
-        const wchar_t* const effective_path = redirected.has_value() ? redirected->c_str() : path;
+        const auto route = route_kh3_save_path(path);
+        if (route.denied)
+        {
+            SetLastError(ERROR_ACCESS_DENIED);
+            return FALSE;
+        }
+        const wchar_t* const effective_path = route.effective(path);
         if (owner && owner->remove_directory_w_trampoline_ != 0)
         {
             return reinterpret_cast<RemoveDirectoryWFn>(owner->remove_directory_w_trampoline_)(
@@ -227,11 +239,13 @@ namespace kh3ap
                                                                  uint32_t file_attributes)
     {
         Kh3AutosaveProbe* const owner = s_save_file_open_probe_owner;
-        const std::optional<std::wstring> redirected =
-            owner && owner->steam_shared_save_path_redirect_enabled_
-                ? redirected_kh3_steam_save_path(path)
-                : std::nullopt;
-        const wchar_t* const effective_path = redirected.has_value() ? redirected->c_str() : path;
+        const auto route = route_kh3_save_path(path);
+        if (route.denied)
+        {
+            SetLastError(ERROR_ACCESS_DENIED);
+            return FALSE;
+        }
+        const wchar_t* const effective_path = route.effective(path);
         if (owner && owner->set_file_attributes_w_trampoline_ != 0)
         {
             return reinterpret_cast<SetFileAttributesWFn>(owner->set_file_attributes_w_trampoline_)(

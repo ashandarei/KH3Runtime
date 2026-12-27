@@ -1,6 +1,7 @@
 #pragma once
 #include "kh3ap/diagnostics/kh3_autosave_probe.h"
 #include "kh3ap/diagnostics/autosave/profiles.h"
+#include "kh3ap/core/platform/seed_save_path.h"
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -85,7 +86,9 @@ namespace kh3ap::autosave_detail
 
     auto path_is_vanilla_kh3_save_file(const wchar_t* path) -> bool;
 
-    auto redirected_kh3_steam_save_path(const wchar_t* path) -> std::optional<std::wstring>;
+    auto configure_seed_save_redirect(bool steam, const std::wstring& folder) -> void;
+    auto seed_save_root() -> const std::wstring&;
+    auto route_kh3_save_path(const wchar_t* path) -> SeedSaveRoute;
 
     auto path_is_olympus_coliseum_progress_save_file(const wchar_t* path) -> bool;
 

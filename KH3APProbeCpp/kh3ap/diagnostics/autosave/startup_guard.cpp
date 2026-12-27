@@ -1,7 +1,7 @@
 #include "kh3ap/diagnostics/autosave/detour.h"
 #include "kh3ap/diagnostics/kh3_autosave_probe.h"
 #include "kh3ap/diagnostics/autosave/support.h"
-#include "kh3ap/core/platform/steam_identity.h"
+#include "kh3ap/core/settings/pak_seed_settings.h"
 #include <DynamicOutput/DynamicOutput.hpp>
 #include <array>
 #include <cstddef>
@@ -15,6 +15,20 @@ using namespace RC::Unreal;
 namespace kh3ap
 {
     using namespace autosave_detail;
+    namespace
+    {
+        // Returning from the mod constructor would let the game open its account saves.
+        [[noreturn]] void cancel_seed_startup(const wchar_t* reason)
+        {
+            Output::send<LogLevel::Error>(STR("[KH3APProbeCpp] Seed save startup cancelled: {}\n"), reason);
+            const auto message = std::wstring{reason} +
+                L"\n\nKH3 will close to protect your normal saves. Check the selected seed in Save Manager "
+                L"and the UE4SS log before relaunching.";
+            MessageBoxW(nullptr, message.c_str(), L"KH3 Archipelago save error", MB_OK | MB_ICONERROR);
+            ExitProcess(ERROR_INVALID_DATA);
+        }
+    }
+
     auto Kh3AutosaveProbe::install_exit_confirmation_bypass() -> void
     {
         if (message_box_w_hook_installed_)
@@ -52,25 +66,51 @@ namespace kh3ap
         }
         save_integrity_key_refresh_hook_attempted_ = true;
 
-        const std::optional<MainModuleImageRange> main_module_image =
-            try_get_main_module_image_range();
-        const NativeSaveRequestProfile* const build_profile =
-            main_module_image.has_value()
-                ? native_save_request_profile_for_image(*main_module_image)
-                : nullptr;
-        if (!build_profile || build_profile->storefront != STR("steam"))
+        bool steam = false;
+        try
         {
-            Output::send<LogLevel::Warning>(
-                STR("[KH3APProbeCpp] SteamSaveStartupGuard skipped "
-                    "reason=unsupported_non_steam_image image_size=0x{:x} "
-                    "image_timestamp=0x{:08x}\n"),
-                main_module_image.has_value() ? main_module_image->size : 0,
-                main_module_image.has_value() ? main_module_image->timestamp : 0);
+            const auto folder = installed_seed_save_folder();
+            if (!folder)
+            {
+                return;
+            }
+            const auto image = try_get_main_module_image_range();
+            const auto* profile = image ? native_save_request_profile_for_image(*image) : nullptr;
+            if (!profile)
+            {
+                cancel_seed_startup(L"This KH3 build does not support isolated seed saves.");
+            }
+            steam = profile->storefront == STR("steam");
+            configure_seed_save_redirect(steam, *folder);
+            if (seed_save_root().empty())
+            {
+                cancel_seed_startup(L"Cannot locate the save directory for this seed.");
+            }
+
+            save_path_redirect_enabled_ = true;
+            install_save_file_open_probe(steam ? STR("steam_save_startup_guard") : STR("egs_seed_save_startup"));
+            if (!save_redirect_hooks_ready())
+            {
+                cancel_seed_startup(L"KH3 could not redirect all save file operations.");
+            }
+        }
+        catch (const std::filesystem::filesystem_error& error)
+        {
+            Output::send<LogLevel::Error>(STR("[KH3APProbeCpp] Seed save directory error={}\n"),
+                                          error.code().value());
+            cancel_seed_startup(L"Cannot create the save directory for this seed. Check folder permissions.");
+        }
+        catch (const std::exception& error)
+        {
+            const std::string reason = error.what();
+            Output::send<LogLevel::Error>(STR("[KH3APProbeCpp] Seed save setup failed: {}\n"),
+                                          std::wstring(reason.begin(), reason.end()));
+            cancel_seed_startup(L"Cannot prepare isolated saves. Make sure exactly one valid seed is installed.");
+        }
+        if (!steam)
+        {
             return;
         }
-
-        steam_shared_save_path_redirect_enabled_ = true;
-        install_save_file_open_probe(STR("steam_save_startup_guard"));
 
         HMODULE const main_module = GetModuleHandleW(nullptr);
         const uintptr_t main_base = reinterpret_cast<uintptr_t>(main_module);
@@ -104,6 +144,11 @@ namespace kh3ap
                 save_integrity_key_refresh_trampoline_ = 0;
                 s_steam_save_startup_guard_owner = nullptr;
             }
+        }
+
+        if (!save_integrity_key_refresh_hook_installed_)
+        {
+            cancel_seed_startup(L"KH3 could not redirect the Steam save folder.");
         }
 
         const uintptr_t validation_address =
@@ -163,7 +208,7 @@ namespace kh3ap
                 "validation_signature_ok={} validation_installed={} version_status_address={} "
                 "version_status_signature_ok={} version_status_installed={} "
                 "message_box_installed={} save_root_redirect_enabled={} "
-                "save_root_target_account={} identity_authority=vanilla_steam "
+                "save_root_target={} identity_authority=vanilla_steam "
                 "identity_mutation=false\n"),
             reinterpret_cast<void*>(refresh_address), signature_ok,
             save_integrity_key_refresh_hook_installed_,
@@ -172,7 +217,7 @@ namespace kh3ap
             save_integrity_validation_hook_installed_,
             reinterpret_cast<void*>(version_status_address), version_status_signature_ok,
             save_payload_version_status_hook_installed_, message_box_w_hook_installed_, true,
-            kh3_steam_shared_save_account_id);
+            seed_save_root());
     }
 
     auto Kh3AutosaveProbe::uninstall_steam_save_startup_guard() -> void
