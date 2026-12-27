@@ -1,4 +1,5 @@
 #include "kh3ap/core/platform/mom_socket_observer.h"
+#include "kh3ap/core/input/controller_preferences_service.h"
 #include <cassert>
 #include <condition_variable>
 #include <mutex>
@@ -26,12 +27,23 @@ int main() {
     };
     SOCKET client = INVALID_SOCKET;
     {
-        kh3ap::RuntimeMoMSocketObserver observer(ntohs(address.sin_port), [&](bool value) {
-            std::lock_guard lock(mutex);
-            active = value;
-            ++transitions;
-            changed.notify_all();
-        }, "fixture-greeting\n");
+        // Wine still needs the launch handshake with background input disabled.
+        const std::string expected = "KH3AP_MOM_V1 " + std::string(32, 'a') + "\n";
+        kh3ap::RuntimeControllerPreferencesConfig config;
+        config.background_input_supported = false;
+        config.observe_melody_of_memory = [&](std::function<void(bool)> notify) {
+            return std::make_shared<kh3ap::RuntimeMoMSocketObserver>(ntohs(address.sin_port),
+                    [&, notify = std::move(notify)](bool value) {
+                        notify(value);
+                        std::lock_guard lock(mutex);
+                        active = value;
+                        ++transitions;
+                        changed.notify_all();
+                    }, expected);
+        };
+        kh3ap::RuntimeControllerPreferencesService preferences{std::move(config)};
+        preferences.install_once(false);
+        preferences.install_once(false);
         for (int round = 0; round < 2; ++round) {
             client = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
             assert(connect(client, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0);
@@ -39,12 +51,14 @@ int main() {
             setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&timeout), sizeof(timeout));
             std::string greeting;
             char value{};
-            while (greeting.size() < 17 && recv(client, &value, 1, 0) == 1) greeting += value;
-            assert(greeting == "fixture-greeting\n");
+            while (greeting.size() < expected.size() && recv(client, &value, 1, 0) == 1) greeting += value;
+            assert(greeting == expected);
             wait(true, round * 2 + 1);
+            assert(!preferences.background_input_allowed());
             if (round == 0) {
                 closesocket(client);
                 wait(false, 2);
+                assert(!preferences.background_input_allowed());
             }
         }
         // Destruction must wake the blocking active-client wait.

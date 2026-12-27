@@ -25,11 +25,13 @@ public:
     auto install_once(std::optional<bool> legacy_focus_enabled = {}) -> void {
         if (installed_) return;
         installed_ = true;
-        if (!background_input_supported()) return;
-        const auto saved = config_.read_background_input ? config_.read_background_input() : std::nullopt;
-        background_input_allowed_.store(saved.value_or(legacy_focus_enabled ? !*legacy_focus_enabled : false));
-        if (!saved && config_.write_background_input)
-            (void)config_.write_background_input(background_input_allowed());
+        if (background_input_supported()) {
+            const auto saved = config_.read_background_input ? config_.read_background_input() : std::nullopt;
+            background_input_allowed_.store(saved.value_or(legacy_focus_enabled ? !*legacy_focus_enabled : false));
+            if (!saved && config_.write_background_input)
+                (void)config_.write_background_input(background_input_allowed());
+        }
+        // The Linux client requires the MoM handshake even when Wine owns input.
         if (config_.observe_melody_of_memory)
             mom_subscription_ = config_.observe_melody_of_memory(
                     [this](bool active) { mom_active_.store(active); });
