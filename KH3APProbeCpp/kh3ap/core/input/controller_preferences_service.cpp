@@ -22,39 +22,8 @@ namespace kh3ap {
         constexpr auto first_unprivileged_activity_port = 1024;
         constexpr auto maximum_activity_port = 65535;
         constexpr auto activity_token_hex_characters = 32;
-    }
 
-auto make_controller_preferences_config() -> RuntimeControllerPreferencesConfig {
-    if (GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version"))
-        return {.background_input_supported = false};
-    wchar_t local_app_data[windows_path_buffer_characters]{};
-    const DWORD size = GetEnvironmentVariableW(L"LOCALAPPDATA", local_app_data, windows_path_buffer_characters);
-    if (size == 0 || size >= windows_path_buffer_characters) return {};
-    const auto path = std::filesystem::path{local_app_data} / L"KH3AP" / L"controller_preferences.json";
-    return {
-        .read_background_input = [path]() -> std::optional<bool> {
-            const auto text = read_text_file(path);
-            return text ? JsonFieldReader::bool_field(*text, "background_controller_input") : std::nullopt;
-        },
-        .write_background_input = [path](bool allowed) {
-            return write_text_file_atomic_verified(path,
-                std::string{"{\n  \"background_controller_input\": "} +
-                (allowed ? "true" : "false") + "\n}\n");
-        },
-        .observe_melody_of_memory = [](std::function<void(bool)> activity) -> std::shared_ptr<void> {
-            struct Sources {
-                std::mutex mutex;
-                bool windows{}, native{};
-                std::function<void(bool)> activity;
-                std::shared_ptr<void> window, socket;
-                void update(bool external, bool active) {
-                    std::lock_guard lock(mutex);
-                    (external ? native : windows) = active;
-                    activity(windows || native);
-                }
-            };
-            auto sources = std::make_shared<Sources>();
-            sources->activity = std::move(activity);
+        auto observe_mom_socket(std::function<void(bool)> activity) -> std::shared_ptr<void> {
             char port_text[16]{};
             const auto length = GetEnvironmentVariableA("KH3AP_MOM_ACTIVITY_PORT", port_text, sizeof(port_text));
             std::optional<unsigned short> configured_port;
@@ -88,14 +57,48 @@ auto make_controller_preferences_config() -> RuntimeControllerPreferencesConfig 
                     }
                 }
             }
-            if (configured_port) {
-                try {
-                    sources->socket = std::make_shared<RuntimeMoMSocketObserver>(
-                        *configured_port, [p = sources.get()](bool active) { p->update(true, active); }, greeting);
-                } catch (const std::exception&) {
-                    RC::Output::send<RC::LogLevel::Normal>(STR("[KH3APProbeCpp] MoM Linux activity listener unavailable; check configured port.\n"));
-                }
+            if (!configured_port) return {};
+            try {
+                return std::make_shared<RuntimeMoMSocketObserver>(*configured_port, std::move(activity), greeting);
+            } catch (const std::exception&) {
+                RC::Output::send<RC::LogLevel::Normal>(STR("[KH3APProbeCpp] MoM Linux activity listener unavailable; check configured port.\n"));
+                return {};
             }
+        }
+    }
+
+auto make_controller_preferences_config() -> RuntimeControllerPreferencesConfig {
+    if (GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version"))
+        return {.observe_melody_of_memory = observe_mom_socket, .background_input_supported = false};
+    wchar_t local_app_data[windows_path_buffer_characters]{};
+    const DWORD size = GetEnvironmentVariableW(L"LOCALAPPDATA", local_app_data, windows_path_buffer_characters);
+    if (size == 0 || size >= windows_path_buffer_characters) return {};
+    const auto path = std::filesystem::path{local_app_data} / L"KH3AP" / L"controller_preferences.json";
+    return {
+        .read_background_input = [path]() -> std::optional<bool> {
+            const auto text = read_text_file(path);
+            return text ? JsonFieldReader::bool_field(*text, "background_controller_input") : std::nullopt;
+        },
+        .write_background_input = [path](bool allowed) {
+            return write_text_file_atomic_verified(path,
+                std::string{"{\n  \"background_controller_input\": "} +
+                (allowed ? "true" : "false") + "\n}\n");
+        },
+        .observe_melody_of_memory = [](std::function<void(bool)> activity) -> std::shared_ptr<void> {
+            struct Sources {
+                std::mutex mutex;
+                bool windows{}, native{};
+                std::function<void(bool)> activity;
+                std::shared_ptr<void> window, socket;
+                void update(bool external, bool active) {
+                    std::lock_guard lock(mutex);
+                    (external ? native : windows) = active;
+                    activity(windows || native);
+                }
+            };
+            auto sources = std::make_shared<Sources>();
+            sources->activity = std::move(activity);
+            sources->socket = observe_mom_socket([p = sources.get()](bool active) { p->update(true, active); });
             sources->window = std::make_shared<RuntimeMoMWindowObserver>(
                     [p = sources.get()](bool active) { p->update(false, active); },
                     [](const char* event, DWORD value) {
