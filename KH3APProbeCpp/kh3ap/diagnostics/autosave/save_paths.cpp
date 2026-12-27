@@ -1,6 +1,8 @@
 #include "kh3ap/diagnostics/kh3_autosave_probe.h"
 #include "kh3ap/diagnostics/autosave/support.h"
-#include "kh3ap/core/platform/steam_identity.h"
+#include <DynamicOutput/DynamicOutput.hpp>
+#include <filesystem>
+#include <atomic>
 #include <cstdint>
 #include <cwchar>
 #include <optional>
@@ -16,6 +18,10 @@ namespace kh3ap
     namespace
     {
         constexpr auto max_observed_slot_number = 1000;
+        // Set once before installing the file callbacks. Switching paks requires a restart.
+        std::wstring selected_save_root;
+        bool steam_store = false;
+        std::atomic_bool reported_redirect{};
     }
 
     using namespace autosave_detail;
@@ -31,11 +37,38 @@ namespace kh3ap
                    std::wcsstr(path, L"KHIII_system") != nullptr;
         }
 
-        auto redirected_kh3_steam_save_path(const wchar_t* path) -> std::optional<std::wstring>
+        auto seed_save_root() -> const std::wstring&
         {
-            if (!path)
+            return selected_save_root;
+        }
+
+        auto configure_seed_save_redirect(bool steam, const std::wstring& folder) -> void
+        {
+            steam_store = steam;
+            std::wstring buffer(32768, L'\0');
+            const bool wine = GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr;
+            const auto length = wine
+                ? GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()))
+                : GetEnvironmentVariableW(L"LOCALAPPDATA", buffer.data(), static_cast<DWORD>(buffer.size()));
+            if (!length || length >= buffer.size())
             {
-                return std::nullopt;
+                Output::send<LogLevel::Error>(STR("[KH3APProbeCpp] Cannot locate seed save storage\n"));
+                return;
+            }
+            buffer.resize(length);
+            const std::filesystem::path path{buffer};
+            const auto base = wine ? path.parent_path().parent_path().parent_path() / L"Archipelago/Saves"
+                                   : path / L"KH3AP/Saves";
+            selected_save_root = prepare_seed_save_directory(base, steam, folder);
+            Output::send<LogLevel::Normal>(
+                STR("[KH3APProbeCpp] SeedSaveRoot target={}\n"), selected_save_root);
+        }
+
+        auto route_kh3_save_path(const wchar_t* path) -> SeedSaveRoute
+        {
+            if (!path || selected_save_root.empty())
+            {
+                return {};
             }
 
             // These hooks see every file operation in the main executable.
@@ -53,11 +86,20 @@ namespace kh3ap
             }
             if (!possible_kh3_path)
             {
-                return std::nullopt;
+                return {};
             }
 
-            return redirect_steam_shared_save(kh3_steam_save_path_with_shared_account(value),
-                                              steam_local_save_root());
+            auto route = route_seed_save_path(value, selected_save_root, steam_store);
+            if (route.denied)
+            {
+                Output::send<LogLevel::Error>(STR("[KH3APProbeCpp] Blocked unsafe KH3 account save path\n"));
+            }
+            if (route.redirected && !reported_redirect.exchange(true))
+            {
+                Output::send<LogLevel::Normal>(
+                    STR("[KH3APProbeCpp] SeedSaveRoot observed game access target={}\n"), selected_save_root);
+            }
+            return route;
         }
 
         auto path_is_olympus_coliseum_progress_save_file(const wchar_t* path) -> bool

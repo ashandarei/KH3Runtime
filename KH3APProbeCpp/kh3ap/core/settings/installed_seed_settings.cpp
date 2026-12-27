@@ -2,6 +2,7 @@
 #include <optional>
 #include <utility>
 #include "kh3ap/core/settings/pak_seed_settings.h"
+#include "kh3ap/core/platform/seed_save_path.h"
 #include "kh3ap/bridge/serialization/json.h"
 #include "kh3ap/bridge/serialization/json_fields.h"
 #include "kh3ap/features/enemies/randomization.h"
@@ -16,6 +17,8 @@ namespace kh3ap
         constexpr auto max_windows_module_path_chars = 32768;
         struct InstalledSeedDocuments
         {
+            bool no_seed{};
+            std::wstring save_folder;
             std::optional<std::string> settings;
             std::shared_ptr<const json::SeedDocument> slot;
             std::shared_ptr<const json::SeedDocument> hints;
@@ -41,8 +44,13 @@ namespace kh3ap
                                           .parent_path()
                                           .parent_path();
                     const auto pak = find_seed_pak(root / L"Content/Paks/~mods");
-                    auto records = read_pak_seed_records(pak);
                     InstalledSeedDocuments result;
+                    if (!pak)
+                    {
+                        result.no_seed = true;
+                        return result;
+                    }
+                    auto records = read_pak_seed_records(*pak);
                     result.options = json::decode_seed_document(
                         "runtime_seed_settings.json", records.at("runtime_seed_settings.json"));
                     randomization::validate_settings(result.options->value);
@@ -57,6 +65,17 @@ namespace kh3ap
                         !slot.at("bridge").at("locations").is_array())
                     {
                         throw std::runtime_error("Installed seed catalog identity mismatch");
+                    }
+                    const auto& seed = identity.at("seed_name");
+                    const auto& player = identity.at("slot");
+                    if (!seed.is_string() || !player.is_number_integer() || player <= 0 || player > INT_MAX)
+                    {
+                        throw std::runtime_error("Invalid KH3 save identity");
+                    }
+                    result.save_folder = seed_save_folder(seed.get<std::string>(), player.get<int>());
+                    if (!seed_save_pak_matches(pak->filename().wstring(), result.save_folder))
+                    {
+                        throw std::runtime_error("KH3 seed pak filename and save identity disagree");
                     }
                     result.settings = std::move(records.at("runtime_seed_settings.json"));
                     try
@@ -80,7 +99,7 @@ namespace kh3ap
                     RC::Output::send<RC::LogLevel::Normal>(
                         L"[KH3APProbeCpp] Native seed settings/catalog loaded from pak={} "
                         L"locations={} loose_files=false\n",
-                        pak.wstring(), slot.at("bridge").at("locations").size());
+                        pak->wstring(), slot.at("bridge").at("locations").size());
                     return result;
                 }
                 catch (const std::exception& error)
@@ -123,6 +142,20 @@ namespace kh3ap
     auto installed_pak_seed_settings() -> const std::optional<std::string>&
     {
         return installed_documents().settings;
+    }
+
+    auto installed_seed_save_folder() -> std::optional<std::wstring>
+    {
+        const auto& documents = installed_documents();
+        if (documents.no_seed)
+        {
+            return std::nullopt;
+        }
+        if (documents.save_folder.empty())
+        {
+            throw std::runtime_error("Cannot determine the installed KH3 seed's save folder");
+        }
+        return documents.save_folder;
     }
 
     auto installed_seed_slot_data() -> const JsonObject&

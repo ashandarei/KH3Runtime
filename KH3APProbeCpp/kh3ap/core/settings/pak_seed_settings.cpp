@@ -191,8 +191,12 @@ namespace kh3ap
         return read_records(pak, true);
     }
 
-    auto find_seed_pak(const std::filesystem::path& mods) -> std::filesystem::path
+    auto find_seed_pak(const std::filesystem::path& mods) -> std::optional<std::filesystem::path>
     {
+        if (!std::filesystem::exists(mods))
+        {
+            return std::nullopt;
+        }
         const std::wregex pattern{LR"(^pakchunk9-.+-randomizer-AP_[0-9]+-[0-9]+_99_P\.pak$)", std::regex::icase};
         std::optional<std::filesystem::path> result;
         for (const auto& entry : std::filesystem::recursive_directory_iterator(mods))
@@ -201,7 +205,6 @@ namespace kh3ap
             if (result) throw std::runtime_error("Multiple KH3 seed paks installed; select one run before launching");
             result = entry.path();
         }
-        if (!result) throw std::runtime_error("No KH3 seed pak installed");
-        return *result;
+        return result;
     }
 }

@@ -1,6 +1,5 @@
 #include "kh3ap/diagnostics/kh3_autosave_probe.h"
 #include "kh3ap/diagnostics/autosave/support.h"
-#include "kh3ap/core/platform/steam_identity.h"
 #include <DynamicOutput/DynamicOutput.hpp>
 #include "kh3ap/bridge/utilities.h"
 #include <cstdint>
@@ -17,18 +16,22 @@ using namespace RC::Unreal;
 namespace kh3ap
 {
     using namespace autosave_detail;
+    auto Kh3AutosaveProbe::save_redirect_hooks_ready() const -> bool
+    {
+        return save_file_open_probe_installed_ && create_directory_w_redirect_installed_ &&
+               delete_file_w_redirect_installed_ && find_first_file_w_redirect_installed_ &&
+               get_file_attributes_w_redirect_installed_ && get_file_attributes_ex_w_redirect_installed_ &&
+               move_file_w_redirect_installed_ && remove_directory_w_redirect_installed_ &&
+               set_file_attributes_w_redirect_installed_;
+    }
+
     auto Kh3AutosaveProbe::install_save_file_open_probe(std::wstring_view reason) -> void
     {
         const bool should_install_create_file = !save_file_open_probe_installed_;
         const bool should_install_close_handle =
             config_.manual_save_close_tracking_enabled && !save_file_close_probe_installed_;
-        const bool all_redirect_hooks_installed =
-            create_directory_w_redirect_installed_ && delete_file_w_redirect_installed_ &&
-            find_first_file_w_redirect_installed_ && get_file_attributes_w_redirect_installed_ &&
-            get_file_attributes_ex_w_redirect_installed_ && move_file_w_redirect_installed_ &&
-            remove_directory_w_redirect_installed_ && set_file_attributes_w_redirect_installed_;
         const bool should_install_redirect_hooks =
-            steam_shared_save_path_redirect_enabled_ && !all_redirect_hooks_installed;
+            save_path_redirect_enabled_ && !save_redirect_hooks_ready();
         if (!should_install_create_file && !should_install_close_handle &&
             !should_install_redirect_hooks)
         {
@@ -181,9 +184,9 @@ namespace kh3ap
             redirect_stream << ",\"observed_at\":\"" << now_iso8601_utc() << "\"";
             json_field(redirect_stream, "build_stamp", config_.build_stamp);
             json_field(redirect_stream, "reason", reason);
-            json_field(redirect_stream, "target_account", kh3_steam_shared_save_account_id);
+            json_field(redirect_stream, "save_target", seed_save_root());
             redirect_stream << ",\"enabled\":"
-                            << (steam_shared_save_path_redirect_enabled_ ? "true" : "false");
+                            << (save_path_redirect_enabled_ ? "true" : "false");
             redirect_stream << ",\"create_directory_w\":"
                             << (create_directory_w_redirect_installed_ ? "true" : "false");
             redirect_stream << ",\"delete_file_w\":"
@@ -215,10 +218,10 @@ namespace kh3ap
             config_.manual_save_close_tracking_enabled, close_handle,
             save_file_close_probe_installed_);
         Output::send<LogLevel::Warning>(
-            STR("[KH3APProbeCpp] SteamSavePathRedirect IAT hooks enabled={} target_account={} "
+            STR("[KH3APProbeCpp] SavePathRedirect IAT hooks enabled={} save_target={} "
                 "CreateDirectoryW={} DeleteFileW={} FindFirstFileW={} GetFileAttributesW={} "
                 "GetFileAttributesExW={} MoveFileW={} RemoveDirectoryW={} SetFileAttributesW={}\n"),
-            steam_shared_save_path_redirect_enabled_, kh3_steam_shared_save_account_id,
+            save_path_redirect_enabled_, seed_save_root(),
             create_directory_w_redirect_installed_, delete_file_w_redirect_installed_,
             find_first_file_w_redirect_installed_, get_file_attributes_w_redirect_installed_,
             get_file_attributes_ex_w_redirect_installed_, move_file_w_redirect_installed_,
@@ -301,6 +304,6 @@ namespace kh3ap
         {
             s_save_file_open_probe_owner = nullptr;
         }
-        steam_shared_save_path_redirect_enabled_ = false;
+        save_path_redirect_enabled_ = false;
     }
 } // namespace kh3ap

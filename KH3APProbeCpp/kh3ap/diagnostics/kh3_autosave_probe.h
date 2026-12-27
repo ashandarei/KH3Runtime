@@ -165,6 +165,7 @@ namespace kh3ap
         auto record_non_randomizer_slot(std::wstring_view caller_name, const DecodedSaveSlot& slot) -> void;
         auto try_decode_save_slot(void* params) -> DecodedSaveSlot;
         auto install_save_file_open_probe(std::wstring_view reason) -> void;
+        auto save_redirect_hooks_ready() const -> bool;
         auto uninstall_save_file_open_probe() -> void;
         auto install_native_save_request_probe(std::wstring_view reason) -> void;
         auto uninstall_native_save_request_probe() -> void;
@@ -314,7 +315,7 @@ namespace kh3ap
         bool save_write_probe_installed_{false};
         void** close_handle_iat_slot_{nullptr};
         uint64_t close_handle_trampoline_{0};
-        bool steam_shared_save_path_redirect_enabled_{false};
+        bool save_path_redirect_enabled_{false};
         bool save_file_open_probe_attempted_{false};
         bool save_file_open_probe_installed_{false};
         bool save_file_close_probe_installed_{false};
