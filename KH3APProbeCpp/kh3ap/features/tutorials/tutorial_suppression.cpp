@@ -1,4 +1,5 @@
 #include "kh3ap/core/platform/game_build.h"
+#include "kh3ap/core/objects/asset_load_helpers.h"
 #include <polyhook2/Detour/x64Detour.hpp>
 #include "kh3ap/features/tutorials/tutorial_suppression.h"
 #include "kh3ap/hooks/native_detour_lifetime.h"
@@ -240,16 +241,35 @@ namespace kh3ap
 
         void register_script_tutorial_hooks()
         {
-        for (const bool with_message:{false,true})
-        {
-            const auto* path=with_message?L"/Script/TresGame.TresGameBlueprintLibrary:TresUI_OpenGameHelpWithMessage":
-                L"/Script/TresGame.TresGameBlueprintLibrary:TresUI_OpenGameHelp";
-            UObjectGlobals::RegisterHook(path,[with_message](UnrealScriptFunctionCallableContext& context,void*) {
-                if (script_is_tutorial(context,with_message)) ++script_tutorial_depth;
-            },[with_message](UnrealScriptFunctionCallableContext& context,void*) {
-                if (script_is_tutorial(context,with_message) && script_tutorial_depth) --script_tutorial_depth;
-            },nullptr);
-        }
+            for (const bool with_message : {false, true})
+            {
+                const auto* path = with_message
+                    ? L"/Script/TresGame.TresGameBlueprintLibrary:TresUI_OpenGameHelpWithMessage"
+                    : L"/Script/TresGame.TresGameBlueprintLibrary:TresUI_OpenGameHelp";
+                auto* function = resolve_runtime_script_function(path);
+                if (!function)
+                {
+                    Output::send<LogLevel::Warning>(
+                        L"[KH3APProbeCpp] TutorialSuppression function missing path={}\n", path);
+                    continue;
+                }
+                UObjectGlobals::RegisterHook(
+                    function,
+                    [with_message](UnrealScriptFunctionCallableContext& context, void*)
+                    {
+                        if (script_is_tutorial(context, with_message))
+                        {
+                            ++script_tutorial_depth;
+                        }
+                    },
+                    [with_message](UnrealScriptFunctionCallableContext& context, void*)
+                    {
+                        if (script_is_tutorial(context, with_message) && script_tutorial_depth)
+                        {
+                            --script_tutorial_depth;
+                        }
+                    }, nullptr);
+            }
         }
 
         bool matches(uintptr_t address, std::initializer_list<uint8_t> bytes)

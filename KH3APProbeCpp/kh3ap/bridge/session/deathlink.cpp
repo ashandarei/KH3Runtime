@@ -757,6 +757,21 @@ namespace kh3ap::deathlink
                 {
                     sora(j);
                 }
+                else if (job.channel == channels::current_state_write_polyhook_events)
+                {
+                    // Retry can replace the world before a Game Over snapshot or
+                    // pause focus reaches us. Keep the owned transition in event
+                    // order, including when it precedes the apply acknowledgement.
+                    if (alternate_player_active || dispatched_epoch < 0 ||
+                        (!pending() && !recovering()) ||
+                        !flag(field(j, "state_comp_matches_cached_pawn")) ||
+                        (text(field(j, "state_class")) != "TresPlayerState_GameOver" &&
+                         text(field(j, "new_state_class")) != "TresPlayerState_GameOver"))
+                    {
+                        return;
+                    }
+                    player_state(true, false, "Sora hit Game Over.");
+                }
                 else if (job.channel == channels::runtime_context)
                 {
                     context = j;
@@ -898,6 +913,8 @@ namespace kh3ap::deathlink
     {
         if (channel == channels::runtime_deathlink_control ||
             channel == channels::runtime_sora_state || channel == channels::runtime_context ||
+            (channel == channels::current_state_write_polyhook_events && view()->fenced &&
+             json.find("TresPlayerState_GameOver") != std::string_view::npos) ||
             channel == channels::runtime_item_apply_event ||
             channel == channels::runtime_reconciliation_state)
         {

@@ -38,6 +38,7 @@ namespace kh3ap
         double native_minimap_alpha{1.};
         int last_status{-1};
         std::wstring movie_path, texture_path;
+        FWeakObjectPtr area_texture;
         std::wstring chest_movie_path, minimap_movie_path;
         MapMovieBinding area_player, chest_player, minimap_player;
         std::wstring chest_asset_path;
@@ -49,6 +50,7 @@ namespace kh3ap
         double map_x{}, map_y{}, layout_zoom{};
         bool layout_legend{};
         int keybind_hint_lines{-1};
+        std::uint64_t hint_inventory_revision{}, hint_view_revision{};
         std::vector<size_t> legend_rows, layout_legend_rows;
         std::vector<size_t> owned_legend_rows, rendered_owned_legend_rows;
         bool legend_style_dirty{true};
@@ -118,6 +120,7 @@ namespace kh3ap
         MapOverlayChestSchedule chest_schedule;
         bool chest_layout_dirty{true};
         bool minimap_presented{};
+        MinimapRevision missing_texture;
         std::wstring minimap_texture_path;
         std::optional<MapOverlayArea> minimap_area;
         std::chrono::steady_clock::time_point next_minimap_markers{};
@@ -172,7 +175,7 @@ namespace kh3ap
 
         auto restore_native_minimap() -> void;
 
-        auto suppress_native_minimap(UObject* p) -> void;
+        auto suppress_native_minimap(UObject* hud) -> void;
 
         auto suspend() -> void;
 
@@ -186,7 +189,8 @@ namespace kh3ap
                              MapIconOption map)
             -> void;
 
-        auto draw_keybinds(UObject* p, double sw, double sh, bool relayout) -> void;
+        auto draw_keybinds(UObject* p, double sw, double sh, bool relayout, bool refresh_chests)
+            -> void;
 
         auto draw_chests(UObject* p, UObject* overlay, const MapOverlayPoint& pc, double fit,
                          double sw, std::chrono::steady_clock::time_point now) -> void;
@@ -197,8 +201,8 @@ namespace kh3ap
         auto hide_minimap() -> void;
 
         auto tick_minimap(UObject* p, std::chrono::steady_clock::time_point now,
-                          UObject* handoff_world = nullptr) -> void;
+                          MinimapRevision revision, UObject* handoff_world = nullptr) -> void;
 
-        auto tick() -> void;
+        auto tick(MinimapRevision revision) -> void;
     };
 } // namespace kh3ap

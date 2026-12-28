@@ -16,6 +16,8 @@ namespace kh3ap
     {
     public:
         RuntimeNativeWakeHook() = default;
+        using Resolver = RC::Unreal::UFunction* (*)(const wchar_t*);
+        explicit RuntimeNativeWakeHook(Resolver resolve) : resolve_(resolve) {}
         RuntimeNativeWakeHook(const RuntimeNativeWakeHook&) = delete;
         auto operator=(const RuntimeNativeWakeHook&) -> RuntimeNativeWakeHook& = delete;
         RuntimeNativeWakeHook(RuntimeNativeWakeHook&&) = delete;
@@ -54,7 +56,8 @@ namespace kh3ap
             try
             {
                 path_ = path;
-                auto* function = UObjectGlobals::StaticFindObject<UFunction*>(nullptr, nullptr, path);
+                auto* function = resolve_ ? resolve_(path)
+                                          : UObjectGlobals::StaticFindObject<UFunction*>(nullptr, nullptr, path);
                 if (!is_uobject_valid_fast(function))
                 {
                     return fail(L"function_missing");
@@ -99,6 +102,7 @@ namespace kh3ap
             return false;
         }
 
+        Resolver resolve_{};
         bool attempted_{}, installed_{};
         std::wstring path_;
         std::wstring_view failure_reason_;

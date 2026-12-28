@@ -12,43 +12,44 @@ namespace kh3ap::portals
 {
     using namespace RC::Unreal;
 
-    void PortalGateInventory::sync(const reconciliation::View& view,
+    bool PortalGateInventory::sync(const std::shared_ptr<const reconciliation::View>& snapshot,
                                    const RuntimeSpaceAccess& access,
                                    const std::function<UObject*()>& pawn)
     {
+        const auto& view = *snapshot;
         if (!view.ready || view.seed != access.seed || view.slot != access.ap_slot)
         {
-            return;
+            return true;
         }
         const auto count = static_cast<int64_t>(view.gates.available(view.gate_receipts));
-        const auto signature = std::make_tuple(view.seed, view.epoch, count);
+        const auto signature = std::tie(view.seed, view.epoch, count);
         if (gate_inventory_synced && signature == gate_inventory_signature)
         {
-            return;
+            return true;
         }
-        auto* sora = pawn();
-        const auto current_view = reconciliation::view();
-        // Delivery/load publications and possession changes wake unfinished
-        // synchronization. Do not repeatedly query native inventory while idle.
-        if (gate_inventory_view == current_view && gate_inventory_pawn.Get() == sora)
-        {
-            return;
-        }
-        gate_inventory_view = current_view;
-        gate_inventory_pawn = make_uobject_weak(sora);
-        if (view.delivery)
+        if (gate_inventory_view != snapshot && view.delivery)
         {
             for (const auto& grant : view.delivery->grants)
             {
                 if (grant.runtime_token == L"KEY_ITEM20")
                 {
-                    return;
+                    // Delivery must publish a new view before this is actionable.
+                    return true;
                 }
             }
         }
+        auto* sora = pawn();
+        // Delivery/load publications and possession changes wake unfinished
+        // synchronization. Do not repeatedly query native inventory while idle.
+        if (gate_inventory_view == snapshot && gate_inventory_pawn.Get() == sora)
+        {
+            return false;
+        }
+        gate_inventory_view = snapshot;
+        gate_inventory_pawn = make_uobject_weak(sora);
         if (!is_uobject_valid_fast(sora))
         {
-            return;
+            return false;
         }
         auto* owner = library(L"/Script/TresGame.Default__TresGameBlueprintLibrary");
         const auto stock = [&]()
@@ -76,7 +77,7 @@ namespace kh3ap::portals
 #endif
         if (actual < count || actual > std::numeric_limits<uint8_t>::max())
         {
-            return;
+            return false;
         }
         for (int remaining = actual; remaining > count; --remaining)
         {
@@ -95,5 +96,6 @@ namespace kh3ap::portals
         }
         gate_inventory_signature = signature;
         gate_inventory_synced = true;
+        return true;
     }
 } // namespace kh3ap::portals

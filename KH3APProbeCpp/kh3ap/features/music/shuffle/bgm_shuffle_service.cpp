@@ -1,4 +1,5 @@
 #include "kh3ap/features/music/shuffle/bgm_shuffle_service_impl.h"
+#include "kh3ap/core/objects/asset_load_helpers.h"
 #include <Unreal/FFrame.hpp>
 #include "kh3ap/features/music/shuffle/music_request_bytecode.h"
 
@@ -312,10 +313,7 @@ namespace kh3ap
     auto RuntimeBgmShuffleService::Impl::install_hook() -> void
     {
         hook_installed = true;
-        play_function = UObjectGlobals::StaticFindObject<UFunction*>(
-                nullptr,
-                nullptr,
-                std::wstring{play_function_path}.c_str());
+        play_function = resolve_runtime_script_function(play_function_path.data());
         if (!play_function || !is_uobject_valid_fast(play_function))
         {
             play_function = nullptr;
@@ -323,8 +321,8 @@ namespace kh3ap
                     STR("[KH3APProbeCpp] Music shuffle Play hook target missing; native event reconciliation remains available\n"));
             return;
         }
-        if (auto* function = UObjectGlobals::StaticFindObject<UFunction*>(
-                nullptr, nullptr, STR("/Script/SQEXSEAD.SQEXSEADBGMSlotController:SetPath"));
+        if (auto* function = resolve_runtime_script_function(
+                STR("/Script/SQEXSEAD.SQEXSEADBGMSlotController:SetPath"));
             is_uobject_valid_fast(function))
         {
             set_path_function = make_uobject_weak(function);

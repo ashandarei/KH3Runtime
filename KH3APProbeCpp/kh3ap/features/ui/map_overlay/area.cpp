@@ -5,6 +5,7 @@
 #include <DynamicOutput/DynamicOutput.hpp>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -17,13 +18,14 @@ namespace kh3ap
     using namespace map_overlay_detail;
     using namespace map_overlay_settings;
 
-    auto RuntimeMapOverlayService::Impl::tick() -> void
+    auto RuntimeMapOverlayService::Impl::tick(MinimapRevision revision) -> void
     {
 
         const auto options = icon_options();
         if (last_icon_options != options)
         {
             last_icon_options = options;
+            missing_texture = {};
             next_chests = {};
             next_minimap_markers = {};
             chest_layout_dirty = true;
@@ -40,8 +42,9 @@ namespace kh3ap
             pending_toggle = false;
             input.cancel_open();
         }
-        if (!opened && !pending_toggle && movie_path.empty() && !input.pending() && !mini_enabled &&
-            chest_movie_path.empty() && minimap_movie_path.empty())
+        if (!opened && !pending_toggle && !input.pending() && movie_path.empty() &&
+            chest_movie_path.empty() && minimap_movie_path.empty() &&
+            (!mini_enabled || revision.unchanged_since(missing_texture)))
         {
             return;
         }
@@ -81,7 +84,7 @@ namespace kh3ap
             {
                 if (auto* world = config.minimap_handoff_world(); world && pawn_world.Get() == world)
                 {
-                    tick_minimap(nullptr, now, world);
+                    tick_minimap(nullptr, now, revision, world);
                     return;
                 }
             }
@@ -112,14 +115,10 @@ namespace kh3ap
         }
         // The normal minimap and its separate AP icons are hidden only while
         // the large map is presented. Closing restores the original opacity.
-        if (presented)
-        {
-            suppress_native_minimap(p);
-        }
-        else
+        if (!presented)
         {
             restore_native_minimap();
-            tick_minimap(p, now);
+            tick_minimap(p, now, revision);
         }
         if (!opened && !pending_toggle)
         {
@@ -130,26 +129,30 @@ namespace kh3ap
 #endif
         // Native HUD/roots are resolved live; mod movie identities use the
         // verified native serial allocator instead of plain weak assignment.
-        auto [h, n] = live_parts(p);
-        auto* r = root(n);
-        auto* texture = object(n, L"m_LoadedAsyncTexture");
-        auto* asset = object(n, L"m_SwfMovie");
-        eligible = r && texture && asset;
+        const auto [hud, nav] = live_parts(p);
+        // Keep the stock map hidden even if layout needs another frame. On
+        // the first presentation, wait until both layers are ready below.
+        if (presented)
+        {
+            suppress_native_minimap(hud);
+        }
+        const auto [native, texture, canvas, pc, asset] = minimap_parts(nav);
+        eligible = native && texture && asset;
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
         constexpr int hud_available_flag = 1 << 0;
         constexpr int nav_available_flag = 1 << 1;
         constexpr int root_available_flag = 1 << 2;
         constexpr int texture_available_flag = 1 << 3;
         constexpr int eligible_flag = 1 << 4;
-        const int status = (h ? hud_available_flag : 0) | (n ? nav_available_flag : 0) |
-                           (r ? root_available_flag : 0) | (texture ? texture_available_flag : 0) |
+        const int status = (hud ? hud_available_flag : 0) | (nav ? nav_available_flag : 0) |
+                           (native ? root_available_flag : 0) | (texture ? texture_available_flag : 0) |
                            (eligible ? eligible_flag : 0);
         if (last_status != status)
         {
             last_status = status;
             Output::send<LogLevel::Warning>(
                 STR("[KH3APProbeCpp] Native area map availability status={} nav={}\n"), status,
-                n ? n->GetPathName() : L"none");
+                nav ? nav->GetPathName() : L"none");
         }
 #endif
         if (!eligible)
@@ -235,8 +238,6 @@ namespace kh3ap
         {
             return;
         }
-        auto* canvas = object(n, L"m_MapCanvas");
-        auto* pc = object(n, L"m_MarkerPc");
         if (!canvas || !pc)
         {
             hide();
@@ -296,8 +297,15 @@ namespace kh3ap
         {
             return;
         }
-        const auto path = texture->GetPathName();
-        if (texture_path != path)
+        // The live texture can be replaced asynchronously. Resolve its path
+        // only on replacement, as the minimap does, including same-path reloads.
+        std::optional<std::wstring> replacement_path;
+        if (area_texture.Get() != texture)
+        {
+            replacement_path = texture->GetPathName();
+            area_texture = make_uobject_weak(texture);
+        }
+        if (replacement_path && texture_path != *replacement_path)
         {
             show_battle_level(false);
             gfx_set(config.gfx_paths, overlay, L"visible", 0, true);
@@ -312,13 +320,13 @@ namespace kh3ap
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
             const auto image_start = std::chrono::steady_clock::now();
 #endif
-            (void)gfx_invoke(config.gfx_paths, overlay, L"loadImage", path.c_str());
+            (void)gfx_invoke(config.gfx_paths, overlay, L"loadImage", replacement_path->c_str());
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
             const auto metadata_start = std::chrono::steady_clock::now();
             timing.image_ms =
                 std::chrono::duration<double, std::milli>(metadata_start - image_start).count();
 #endif
-            texture_path = path;
+            texture_path = std::move(*replacement_path);
             area = area_metadata(texture);
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
             timing.metadata_ms = std::chrono::duration<double, std::milli>(
@@ -602,6 +610,7 @@ namespace kh3ap
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
         const auto chests_start = std::chrono::steady_clock::now();
 #endif
+        const bool refresh_chests = now >= next_chests;
         draw_chests(p, overlay, *point, fit, sw, now);
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
         timing.chests_ms = std::chrono::duration<double, std::milli>(
@@ -612,7 +621,7 @@ namespace kh3ap
         draw_save_points(canvas, overlay, fit, sw, now);
         // The first layout runs while the movie is hidden. Apply the hints on
         // presentation even when the new movie has the previous one's layout.
-        draw_keybinds(p, sw, sh, relayout || !presented);
+        draw_keybinds(p, sw, sh, relayout || !presented, refresh_chests);
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
         timing.save_points_ms = std::chrono::duration<double, std::milli>(
                                     std::chrono::steady_clock::now() - save_points_start)
@@ -625,6 +634,7 @@ namespace kh3ap
             boolean(overlay, L"visible", true);
             boolean(chest_root(), L"visible", true);
             presented = true;
+            suppress_native_minimap(hud);
 #if KH3AP_ENABLE_PERFORMANCE_DIAGNOSTICS
             Output::send<LogLevel::Warning>(
                 STR("[KH3APProbeCpp] Area map presented after layout stage={}x{} image={}x{}\n"),
@@ -632,14 +642,13 @@ namespace kh3ap
 #endif
         }
         show_battle_level(true);
-        suppress_native_minimap(p);
         if (!logged)
         {
             logged = true;
             Output::send<LogLevel::Warning>(STR("[KH3APProbeCpp] Native area map active texture={} "
                                                 "x={} y={} heading={} stage={}x{} image={}x{}\n"),
-                                            path, point->x, point->y, point->heading, sw, sh, iw,
-                                            ih);
+                                            texture_path, point->x, point->y, point->heading, sw,
+                                            sh, iw, ih);
         }
     }
 } // namespace kh3ap

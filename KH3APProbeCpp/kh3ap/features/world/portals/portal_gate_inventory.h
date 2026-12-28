@@ -18,8 +18,11 @@ namespace kh3ap::portals
     class PortalGateInventory
     {
     public:
-        void sync(const reconciliation::View& view, const RuntimeSpaceAccess& access,
-                  const std::function<RC::Unreal::UObject*()>& pawn);
+        // False keeps the possession check alive for unfinished native work.
+        // A new publication or access change always requests another sync.
+        [[nodiscard]] bool sync(const std::shared_ptr<const reconciliation::View>& snapshot,
+                                const RuntimeSpaceAccess& access,
+                                const std::function<RC::Unreal::UObject*()>& pawn);
 
     private:
         std::tuple<std::wstring, int64_t, int64_t> gate_inventory_signature;

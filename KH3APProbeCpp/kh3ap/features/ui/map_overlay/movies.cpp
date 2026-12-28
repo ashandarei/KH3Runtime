@@ -295,29 +295,38 @@ namespace kh3ap
         // A discarded world has no remaining display to hide.
         battle_level_presented = visible && applied;
     }
+    namespace
+    {
+        auto native_minimap_clip(const GfxProbeFunctionPaths& paths, UObject* hud) -> UObject*
+        {
+            // Follow the same live HUD proxy that owns the minimap canvas.
+            // No temporary GetMember wrapper survives a HUD rebuild or GC.
+            if (auto* clip = object(object(hud, L"m_NaviMap"), L"m_ASObject"))
+            {
+                return clip;
+            }
+            auto* right = gfx_object(paths, root(hud), L"hudRight");
+            return gfx_object(paths, right, L"naviMap");
+        }
+    } // namespace
+
     auto RuntimeMapOverlayService::Impl::restore_native_minimap() -> void
     {
-        // Re-resolve temporary GFx wrappers through their weak native HUD owner.
-        // A GetMember wrapper must not own restoration across frames or GC.
         auto* hud = suppressed_minimap_hud.Get();
         if (!hud)
         {
             return;
         }
-        auto* right = gfx_object(config.gfx_paths, root(hud), L"hudRight");
-        auto* clip = gfx_object(config.gfx_paths, right, L"naviMap");
-        if (is_uobject_valid_fast(clip))
+        if (auto* clip = native_minimap_clip(config.gfx_paths, hud))
         {
             gfx_set(config.gfx_paths, clip, L"alpha", native_minimap_alpha);
         }
         suppressed_minimap_hud = {};
     }
-    auto RuntimeMapOverlayService::Impl::suppress_native_minimap(UObject* p) -> void
+    auto RuntimeMapOverlayService::Impl::suppress_native_minimap(UObject* hud) -> void
     {
-        const auto [hud, nav] = live_parts(p);
-        auto* right = gfx_object(config.gfx_paths, root(hud), L"hudRight");
-        auto* clip = gfx_object(config.gfx_paths, right, L"naviMap");
-        if (!is_uobject_valid_fast(clip))
+        auto* clip = native_minimap_clip(config.gfx_paths, hud);
+        if (!clip)
         {
             return;
         }
@@ -379,6 +388,7 @@ namespace kh3ap
         displayed_ingredients = 0;
         movie_path.clear();
         texture_path.clear();
+        area_texture = {};
         area.reset();
         next_chests = {};
         last_chest_count = -1;

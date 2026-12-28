@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -18,6 +19,7 @@ public:
     auto install() -> void;
     auto uninstall() -> void;
     auto flush_pending() -> void;
+    [[nodiscard]] auto selection_revision() const -> std::uint64_t;
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;

@@ -276,7 +276,14 @@ namespace kh3ap
                 auto* value = *fields[index]->ContainerPtrToValuePtr<UObject*>(nav);
                 return is_uobject_valid_fast(value) ? value : nullptr;
             };
-            return {object(read(0), L"m_ASObject"), read(1), read(2), read(3), read(4)};
+            // Only a genuinely empty field can suspend the overlay. A stale
+            // reference during replacement invalidates the whole snapshot.
+            auto* texture = *fields[1]->ContainerPtrToValuePtr<UObject*>(nav);
+            if (texture && !is_uobject_valid_fast(texture))
+            {
+                return {};
+            }
+            return {object(read(0), L"m_ASObject"), texture, read(2), read(3), read(4)};
         }
 
         auto live_parts(UObject* pawn) -> std::pair<UObject*, UObject*>

@@ -16,6 +16,9 @@ namespace {
 UObject* library{}; UObject* loaded{}; UObject* expected_context{};
 UFunction* conversion{}; UFunction* load_function{};
 int global_lookups{}, param_lookups{}, initialized{}, destroyed{};
+constexpr auto script_path = L"/Script/Test.Library:Event";
+UObject* script_fallback{};
+int script_lookups{};
 bool init_fails{};
 std::wstring observed_path;
 int32_t observed_uuid{};
@@ -25,6 +28,11 @@ auto add(UObject& object,UClass* type,UObject* outer=nullptr) -> void {
 }
 }
 auto RC::Unreal::UObjectGlobals::find(const wchar_t* path) -> UObject* {
+    if (std::wstring_view{path} == script_path)
+    {
+        ++script_lookups;
+        return script_fallback;
+    }
     assert(std::wstring_view{path}==L"/Script/Engine.Default__KismetSystemLibrary");
     ++global_lookups; return library;
 }
@@ -136,4 +144,28 @@ int main() {
     assert(request_runtime_asset_load(&context,L"/Game/Async.Async",&resolution,24680));
     assert(observed_uuid==24680 && observed_path==L"/Game/Async.Async");
     assert(resolution==L"kismet_load_asset_requested" && initialized==destroyed);
+
+    // Exact native functions take the hash path. A name match on the wrong
+    // object or the same function name on another owner must never bind.
+    UFunction target;
+    add(target, &function_type, &library_type);
+    target.object_path = script_path;
+    loaded = &target;
+    assert(!resolve_runtime_script_function(nullptr));
+    assert(!resolve_runtime_script_function(L""));
+    assert(resolve_runtime_script_function(script_path) == &target);
+    assert(observed_path == script_path && script_lookups == 0);
+    loaded = &context;
+    context.object_path = script_path;
+    script_fallback = &target;
+    assert(resolve_runtime_script_function(script_path) == &target);
+    assert(script_lookups == 1);
+    target.object_path = L"/Script/Test.Other:Event";
+    loaded = &target;
+    assert(!resolve_runtime_script_function(script_path));
+    assert(script_lookups == 2);
+    loaded = nullptr;
+    script_fallback = nullptr;
+    assert(!resolve_runtime_script_function(script_path));
+    assert(script_lookups == 3 && initialized == destroyed);
 }
