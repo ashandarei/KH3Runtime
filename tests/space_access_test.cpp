@@ -256,18 +256,32 @@ int main()
     assert(!clears.unlocked(13, true, false));
     assert(!clears.unlocked(13, false, true));
     assert(clears.unlocked(13, true, true));
-    constexpr int expected[]{4,3,12,7,11,6,5,10,2,9,1};
+    constexpr int expected_portal_ids[]{4,3,12,7,11,6,5,10,2,9,1};
     for (size_t index = 0; index < clears.worlds.size(); ++index) {
         clears = {};
         clears.worlds[index] = true;
         assert(clears.count() == 1 && clears.count(true) == (index < 9));
         for (int id = 1; id <= 13; ++id)
-            assert(clears.unlocked(id, false, false) == (id == expected[index]));
+            assert(clears.unlocked(id, false, false) == (id == expected_portal_ids[index]));
     }
     clears.worlds[9] = true;
     assert(!clears.unlocked(8, false, false));
     clears.worlds[3] = true;
     assert(clears.unlocked(8, false, false) && clears.count(true) == 1);
+    kh3ap::portals::PortalGateSchedule schedule;
+    using GateWork = kh3ap::portals::PortalGateSchedule::Work;
+    assert(schedule.due(0) == GateWork::Refresh);
+    schedule.updated(0, false);
+    assert(schedule.due(0) == GateWork::RetryInventory);
+    assert(schedule.due(1) == GateWork::Refresh);
+    schedule.updated(0, true);
+    assert(schedule.due(0) == GateWork::Idle);
+    assert(schedule.due(1) == GateWork::Refresh);
+    schedule.updated(1, true);
+    assert(schedule.due(1) == GateWork::Idle);
+    assert(schedule.due(2) == GateWork::Refresh);
+    schedule = {}; // Same publication with a new access binding.
+    assert(schedule.due(1) == GateWork::Refresh);
     kh3ap::gate_opener::State ledger;
     assert(!ledger.consume(9, {1}));
     assert(ledger.consume(4, {1}));

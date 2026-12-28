@@ -323,7 +323,7 @@ namespace kh3ap
         phase_trace.mark(STR("goa_settings_menu"));
         m_minimap_context.flush_pending();
         phase_trace.mark(STR("minimap_context"));
-        m_map_overlay.tick();
+        m_map_overlay.tick({m_minimap_context.selection_revision(), m_current_player_revision});
         phase_trace.mark(STR("map_overlay"));
         m_keyblade_level_menu.tick();
         m_workshop.tick();

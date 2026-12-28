@@ -25,6 +25,9 @@ The native chest palette supplies treasure-to-Keyblade identities. Ownership is
 shared by both maps and invalidated by grants, reconciliation epochs, seed/player
 or pawn/menu/cutscene changes. Failed reads stay dim/hidden and retry on marker
 updates. Icon selection does not alter interaction gates or physical palettes.
+The locked-chest key hint uses the same roster refresh. Changes to keybind
+visibility, inventory or the published palette also wake it between refreshes.
+An incomplete hint write retries until the clip is ready or the map closes.
 
 ## Other markers and update boundaries
 
@@ -44,9 +47,13 @@ updates. Icon selection does not alter interaction gates or physical palettes.
   Neither discovery nor snapshots run with collectible icons hidden on both maps.
 - Save points mirror the native minimap's visible markers twice per second
   through its resident `addMarker` method, reusing at most 64 animated symbols.
-- Moving map/minimap geometry uses the existing 16 ms gate. Large-map closure
-  leaves enabled minimap icons active; when both layers are inactive, only the
-  lightweight pawn/menu readiness checks remain.
+- Moving map/minimap geometry uses the existing 16 ms gate. Closing the large
+  map leaves enabled minimap icons active.
+- A bound HUD and navigation movie with an empty texture field can wait for
+  a native selection or player change when no movie or input needs work.
+  The selector signals every completion, including a reload of the same row.
+  Map lifecycle and icon setting changes clear the observation. Missing owners,
+  stale textures, handoffs and an unavailable selector keep live checks active.
 
 ## Projection and presentation
 
@@ -63,7 +70,7 @@ Both overlay layers start hidden until texture dimensions, layout and markers
 are ready. Clip from local (0, 0) with matching map-relative offsets. Verify
 transforms on the following update, accept pixel rounding and bound repair retries.
 
-Each update reads live player geometry, HUD visibility and both ancestor
+Each active minimap update reads live player geometry, HUD visibility and both ancestor
 transform chains. The display reader borrows its function and layout only
 within that update. Across updates, weak class identities guard the cached
 navigation field layout and weak object identities guard the ancestor lists.
@@ -77,6 +84,12 @@ L3/F8 closure hides and pauses the area movie while preserving decoded art,
 texture and layout. Reopening refreshes Sora/collectibles before reveal. Menus,
 lost gameplay readiness, pawn or area changes discard it. Save-point pools follow
 that movie's lifetime. Temporary movies do not capture OS input.
+
+The large map uses the current HUD and navigation fields for both geometry
+and stock map suppression. The HUD's native map proxy supplies the clip, with
+the ActionScript member path available during proxy setup. Remember the original
+opacity on first display and restore it through the weak HUD owner on close.
+Check the live texture against its weak identity before resolving the asset path.
 
 ## Movie and palette contract
 

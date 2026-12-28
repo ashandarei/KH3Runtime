@@ -7,6 +7,7 @@
 namespace RC::Unreal
 {
     class UClass;
+    class UFunction;
     class UObject;
 }
 
@@ -32,6 +33,10 @@ namespace kh3ap
             -> RC::Unreal::UObject*;
     auto find_loaded_runtime_asset_class(std::wstring_view class_path)
             -> RC::Unreal::UClass*;
+
+    // Game thread only. Resolve an exact /Script/Package.Class:Function
+    // through the engine object hash, preserving the UE4SS lookup on a miss.
+    auto resolve_runtime_script_function(const wchar_t* path) -> RC::Unreal::UFunction*;
 
     // Requests a nonblocking soft-object load through Kismet's latent action
     // manager. The caller must invoke this on the game thread with a live

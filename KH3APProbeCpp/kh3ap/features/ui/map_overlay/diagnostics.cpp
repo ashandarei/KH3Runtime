@@ -32,6 +32,11 @@ namespace kh3ap
         auto* hints = gfx_object(impl_->config.gfx_paths, impl_->chest_root(), L"keybindHints");
         const auto hints_visible =
             hints ? try_gfx_get_member_value(impl_->config.gfx_paths, hints, L"visible") : L"";
+        // Read the stock movie independently of the overlay's suppression state.
+        const auto [hud, nav] = live_parts(pawn);
+        auto* right = gfx_object(impl_->config.gfx_paths, root(hud), L"hudRight");
+        auto* clip = gfx_object(impl_->config.gfx_paths, right, L"naviMap");
+        const auto alpha = gfx_number(impl_->config.gfx_paths, clip, L"alpha");
         auto chests = nlohmann::json::array();
         for (const auto& chest : impl_->chests)
         {
@@ -56,6 +61,13 @@ namespace kh3ap
                               {"area_chests", impl_->displayed_icons},
                               {"minimap_chests", impl_->minimap_chests},
                               {"minimap_presented", impl_->minimap_presented},
+                              {"native_minimap_alpha",
+                               alpha ? nlohmann::json(*alpha) : nlohmann::json(nullptr)},
+                              {"native_minimap_proxy",
+                               object(object(hud, L"m_NaviMap"), L"m_ASObject") != nullptr},
+                              {"native_minimap_texture",
+                               object(nav, L"m_LoadedAsyncTexture") != nullptr},
+                              {"missing_texture_revision", impl_->missing_texture.selection},
                               {"save_binding",
                                {{"ready", binding->ready},
                                 {"error", binding->error},

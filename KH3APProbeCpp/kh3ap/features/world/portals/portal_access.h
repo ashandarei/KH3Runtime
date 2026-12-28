@@ -1,9 +1,41 @@
 #pragma once
 #include "kh3ap/features/world/portals/gate_opener_policy.h"
 #include "kh3ap/features/world/space/space_access.h"
+#include <optional>
 
 namespace kh3ap::portals
 {
+    // A bridge refresh can change which slot the same ledger belongs to.
+    // Keep unfinished possession checks separate from ledger notifications.
+    class PortalGateSchedule
+    {
+    public:
+        enum class Work
+        {
+            Idle,
+            Refresh,
+            RetryInventory
+        };
+
+        [[nodiscard]] Work due(uint64_t revision) const
+        {
+            if (observed != revision)
+            {
+                return Work::Refresh;
+            }
+            return inventory_pending ? Work::RetryInventory : Work::Idle;
+        }
+
+        void updated(uint64_t revision, bool inventory_ready)
+        {
+            observed = revision;
+            inventory_pending = !inventory_ready;
+        }
+
+    private:
+        std::optional<uint64_t> observed;
+        bool inventory_pending{};
+    };
 
     // Shared by the Blueprint queries, Gate Opener menu and portrait renderer.
     struct PortalAccess

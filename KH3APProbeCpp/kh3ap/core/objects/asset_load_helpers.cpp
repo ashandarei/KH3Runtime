@@ -355,6 +355,30 @@ namespace kh3ap
                                                                 : nullptr;
     }
 
+    auto resolve_runtime_script_function(const wchar_t* path) -> UFunction*
+    {
+        if (!path || !*path)
+        {
+            return nullptr;
+        }
+        const auto exact = [path](UObject* candidate) -> UFunction*
+        {
+            if (is_uobject_a_fast(candidate, UFunction::StaticClass()) &&
+                candidate->GetPathName() == path)
+            {
+                return static_cast<UFunction*>(candidate);
+            }
+            return nullptr;
+        };
+        // StaticFindObject searches the global array on the first lookup of
+        // each distinct function. The game already indexes these loaded names.
+        if (auto* resolved = exact(find_loaded_runtime_asset(path)))
+        {
+            return resolved;
+        }
+        return exact(UObjectGlobals::StaticFindObject<UObject*>(nullptr, nullptr, path));
+    }
+
     auto request_runtime_asset_load(UObject* world_context_object, std::wstring_view asset_path,
                                     std::wstring* resolution_source, int32_t latent_uuid) -> bool
     {

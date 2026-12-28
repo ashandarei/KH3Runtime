@@ -31,6 +31,7 @@ namespace kh3ap
     }
     auto RuntimeMapOverlayService::Impl::tick_minimap(UObject* p,
                                                       std::chrono::steady_clock::time_point now,
+                                                      MinimapRevision revision,
                                                       UObject* handoff_world)
         -> void
     {
@@ -45,13 +46,26 @@ namespace kh3ap
         };
         phase(L"map_overlay:mini_hud_reads");
 #endif
-        if (!icon_enabled(MapIconOption::Minimap) || !(icon_options() & map_marker_options))
+        missing_texture = {};
+        if (!map_icon_enabled(last_icon_options, MapIconOption::Minimap) ||
+            !(last_icon_options & map_marker_options))
         {
             hide_minimap();
             return;
         }
         auto [hud, nav] = handoff_world ? live_parts_for_world(handoff_world) : live_parts(p);
         const auto [native, texture, canvas, pc, asset] = minimap_parts(nav);
+        if (!texture || !native || !canvas || !pc || !asset)
+        {
+            // A bound navigation movie can have no map (e.g. the Garden).
+            // Missing owners or an unfinished handoff still need live validation.
+            if (!texture && hud && native && asset && !handoff_world)
+            {
+                missing_texture = revision;
+            }
+            hide_minimap();
+            return;
+        }
         GfxDisplayReader display_info;
         auto get = [&](UObject* o, const wchar_t* name)
         {
@@ -76,7 +90,7 @@ namespace kh3ap
         // Native AS proxies track HUD/movie rebuilds without retaining old
         // member wrappers. All three owning links are read live each frame.
         auto* host = object(object(object(hud, L"m_NaviMap"), L"m_NaviMapCanvas"), L"m_ASObject");
-        if (!native || !texture || !canvas || !pc || !asset || !host)
+        if (!host)
         {
             hide_minimap();
             return;

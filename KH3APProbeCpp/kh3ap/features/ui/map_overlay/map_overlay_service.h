@@ -3,6 +3,7 @@
 #include "kh3ap/features/ui/map_overlay/lucky_emblem_marker.h"
 #include "kh3ap/features/ui/map_overlay/ingredient_marker.h"
 #include "kh3ap/features/ui/map_overlay/map_icon_options.h"
+#include "kh3ap/features/ui/map_overlay/minimap_availability.h"
 #include "kh3ap/core/performance_build.h"
 #include <functional>
 #include <memory>
@@ -34,7 +35,7 @@ public:
     explicit RuntimeMapOverlayService(RuntimeMapOverlayConfig);
     ~RuntimeMapOverlayService();
     auto route(int controller, std::wstring_view key, int event, bool gamepad) -> bool;
-    auto tick() -> void;
+    auto tick(MinimapRevision revision) -> void;
     // Called from the existing game-thread treasure observation drain.
     auto notify_treasure_changed() -> void;
     auto notify_chest_changed(const RC::Unreal::FWeakObjectPtr&) -> void;

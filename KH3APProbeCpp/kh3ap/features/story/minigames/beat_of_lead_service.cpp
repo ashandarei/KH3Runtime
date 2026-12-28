@@ -4,6 +4,7 @@
 #include "kh3ap/core/reflection/reflection_core.h"
 #include "kh3ap/bridge/utilities.h"
 #include "kh3ap/core/objects/uobject_weak.h"
+#include "kh3ap/core/objects/asset_load_helpers.h"
 #include "kh3ap/core/events/event_work.h"
 #include "kh3ap/core/events/wake_hook.h"
 
@@ -400,7 +401,8 @@ namespace kh3ap
         FBoolProperty* minigame_property{};
         FProperty* score_property{};
         RuntimeEventWork work;
-        RuntimeNativeWakeHook score_hook,total_hook;
+        RuntimeNativeWakeHook score_hook{resolve_runtime_script_function};
+        RuntimeNativeWakeHook total_hook{resolve_runtime_script_function};
         bool hooks_attempted{},hooks_ready{};
         bool reflection_failure_reported{};
     };

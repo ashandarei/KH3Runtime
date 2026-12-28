@@ -66,9 +66,21 @@ namespace kh3ap
                at(marker_root(), map_x - layout.view_x, map_y - layout.view_y);
     }
     auto RuntimeMapOverlayService::Impl::draw_keybinds(UObject* p, double sw, double sh,
-                                                       bool relayout) -> void
+                                                       bool relayout, bool refresh_chests) -> void
     {
         const bool enabled = !config.keybinds_enabled || config.keybinds_enabled();
+        // The locked-chest hint follows the marker roster. A grant or a new
+        // palette can also change it between marker updates.
+        const auto inventory = read_runtime_keyblade_inventory_revision();
+        const auto view = reconciliation::view_revision();
+        if (!relayout && !refresh_chests && keybind_hint_lines >= 0 &&
+            enabled == (keybind_hint_lines > 0) && hint_inventory_revision == inventory &&
+            hint_view_revision == view)
+        {
+            return;
+        }
+        hint_inventory_revision = inventory;
+        hint_view_revision = view;
         bool locked = false;
         if (enabled && area)
         {
@@ -105,6 +117,8 @@ namespace kh3ap
         {
             return;
         }
+        // A missing or partially initialized clip must retry the pending write.
+        keybind_hint_lines = -1;
         auto* hints = gfx_object(config.gfx_paths, chest_root(), L"keybindHints");
         if (!hints)
         {

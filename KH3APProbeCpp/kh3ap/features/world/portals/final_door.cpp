@@ -342,12 +342,6 @@ namespace kh3ap::portals
     void FinalDoor::update_final_door(const RuntimeSpaceAccess& access,
                                       const FWeakObjectPtr& observed_pawn, bool active)
     {
-        const auto view = reconciliation::view();
-        if (view != final_view)
-        {
-            final_view = view;
-            final_pending = true;
-        }
         if (!final_pending || !active)
         {
             return;
@@ -381,6 +375,7 @@ namespace kh3ap::portals
             throw std::runtime_error("final_door_heart_count");
         }
         const int hearts = *count->ContainerPtrToValuePtr<int>(stock.data.data());
+        const auto view = reconciliation::view();
         const bool ready = access.access_ready && view->ready && view->seed == access.seed &&
                            view->slot == access.ap_slot;
         const bool enabled = final_door::enabled(ready, hearts, access.heart_piece_count, completed,

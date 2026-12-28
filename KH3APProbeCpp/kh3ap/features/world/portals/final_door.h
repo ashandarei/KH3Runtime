@@ -3,15 +3,10 @@
 #include "kh3ap/features/story/progression/game_flag_events.h"
 #include "kh3ap/core/objects/uobject_weak.h"
 #include <chrono>
-#include <memory>
 #include <optional>
 namespace kh3ap
 {
     struct RuntimeSpaceAccess;
-    namespace reconciliation
-    {
-        struct View;
-    }
 } // namespace kh3ap
 
 namespace kh3ap::portals
@@ -46,7 +41,6 @@ namespace kh3ap::portals
         RC::Unreal::FWeakObjectPtr final_actor;
         VBonusFlagEvents final_flags{true};
         bool final_subscribed{}, final_pending{true};
-        std::shared_ptr<const reconciliation::View> final_view;
         std::optional<bool> final_enabled;
         RC::Unreal::FWeakObjectPtr marked_material, shown_mark;
         std::optional<int> desired_worlds, displayed_worlds;

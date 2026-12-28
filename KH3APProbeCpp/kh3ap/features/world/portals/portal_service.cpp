@@ -39,6 +39,7 @@ namespace kh3ap
         bool travel_pending{}, garden_active{}, data_active{}, context_refresh_pending{true};
         uint64_t consumed_input_generation{};
         bool access_refresh_pending{true};
+        portals::PortalGateSchedule gate_schedule;
         bool warned{};
         Impl(RuntimeSpaceAccess::BridgeResolver b, std::function<UObject*()> p)
             : access(std::move(b)), pawn(std::move(p))
@@ -210,6 +211,7 @@ namespace kh3ap
                 return;
             }
             access_refresh_pending = false;
+            gate_schedule = {};
             final_door.invalidate();
             const bool had_pair = access.space.items.contains(L"Oathkeeper") &&
                                   access.space.items.contains(L"Oblivion");
@@ -317,18 +319,35 @@ namespace kh3ap
                     presentation.actor_count(), access.space.party_portals.size());
             }
         }
+        void sync_gates()
+        {
+            // Read the revision before the snapshot. A publication racing this
+            // read will be observed again on the next update.
+            const auto revision = reconciliation::view_revision();
+            using Work = portals::PortalGateSchedule::Work;
+            const auto work = gate_schedule.due(revision);
+            if (work == Work::Idle)
+            {
+                return;
+            }
+            const auto view = reconciliation::view();
+            if (work == Work::Refresh)
+            {
+                if (access.sync_gates(view->seed, view->slot, view->epoch, view->gates))
+                {
+                    presentation.invalidate();
+                    context_refresh_pending = true;
+                }
+                final_door.invalidate();
+            }
+            gate_schedule.updated(revision, inventory.sync(view, access.space, pawn));
+        }
         void tick(std::chrono::steady_clock::time_point now)
         {
             refresh_access();
-            const auto view = reconciliation::view();
-            if (access.sync_gates(view->seed, view->slot, view->epoch, view->gates))
-            {
-                presentation.invalidate();
-                context_refresh_pending = true;
-            }
             try
             {
-                inventory.sync(*view, access.space, pawn);
+                sync_gates();
                 if (context_refresh_pending)
                 {
                     refresh_context();

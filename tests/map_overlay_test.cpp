@@ -1,5 +1,6 @@
 #include "kh3ap/features/ui/map_overlay/map_overlay_math.h"
 #include "kh3ap/features/ui/map_overlay/map_overlay_chest_schedule.h"
+#include "kh3ap/features/ui/map_overlay/minimap_availability.h"
 #include "kh3ap/features/ui/map_overlay/map_icon_options.h"
 #include "kh3ap/features/ui/map_overlay/map_chest_policy.h"
 #include "kh3ap/core/events/keyblade_inventory_events.h"
@@ -10,6 +11,18 @@
 #include <vector>
 using namespace kh3ap;
 int main() {
+    // A missing native selection hook cannot establish that the map stayed empty.
+    const MinimapRevision unobserved{0, 7};
+    const MinimapRevision empty_map{3, 7};
+    const MinimapRevision selected{4, 7};
+    const MinimapRevision new_player{3, 8};
+    assert(!unobserved.unchanged_since(unobserved));
+    assert(!unobserved.unchanged_since(empty_map));
+    assert(!empty_map.unchanged_since({}));
+    assert(empty_map.unchanged_since(empty_map));
+    assert(!selected.unchanged_since(empty_map));
+    assert(!new_player.unchanged_since(empty_map));
+
     // KH0.2 checks are outside the ordinary chest ledger. Their native openings
     // must still refresh the shared area-map/minimap completion snapshot.
     ChestOpenEvents openings;

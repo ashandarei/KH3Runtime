@@ -69,6 +69,30 @@ int main()
     }
     assert(fake::removals == 1 && !fake::callback && RC::Output::warnings == 0);
 
+    fake::reset();
+    {
+        RuntimeNativeWakeHook hook{[](const wchar_t* path)
+        {
+            assert(std::wstring_view{path} == L"test");
+            return &fake::function;
+        }};
+        assert(hook.install(L"test", 4, [&] { ++notifications; }));
+        assert(hook.install(L"ignored", 4, [] {}));
+        assert(fake::lookups == 0 && fake::registrations == 1);
+        RC::Unreal::UObjectGlobals::Context context;
+        fake::callback(context, nullptr);
+        assert(notifications == 2);
+    }
+    assert(fake::removals == 1 && !fake::callback);
+    fake::reset();
+    {
+        RuntimeNativeWakeHook hook{[](const wchar_t*) { return &fake::function; }};
+        fake::function.parameter_size = 8;
+        assert(!hook.install(L"test", 4, [] {}));
+        assert(hook.failure_reason() == L"parameter_size_mismatch");
+        assert(!fake::lookups && !fake::registrations);
+    }
+
     for (int failure = 0; failure < 4; ++failure)
     {
         fake::reset();

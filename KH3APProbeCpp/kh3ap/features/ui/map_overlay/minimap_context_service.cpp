@@ -13,6 +13,7 @@
 #include <Unreal/UObject.hpp>
 #include <sstream>
 #include <array>
+#include <atomic>
 #include <cstring>
 #include <DynamicOutput/DynamicOutput.hpp>
 #include <Unreal/NameTypes.hpp>
@@ -42,6 +43,7 @@ struct RuntimeMinimapContextService::Impl {
     FName pending_nav_name;
     std::wstring pending_row, last_row, last_texture_path;
     bool pending{};
+    std::atomic_uint64_t selection_revision{};
 
     // EGS CL1065258: the native NaviMapGra selector called for both resident
     // textures and async completion (the latter calls it with load=false).
@@ -58,6 +60,9 @@ struct RuntimeMinimapContextService::Impl {
         const bool valid = is_uobject_valid_fast(nav);
         const auto before = valid ? selected_row(nav) : FName{};
         reinterpret_cast<SelectMap>(self->trampoline)(nav, requested, load);
+        // Even a same-row selection can finish an asynchronous texture load.
+        // Wake the overlay independently of the bridge's row deduplication.
+        self->selection_revision.fetch_add(1, std::memory_order_release);
         try {
             if (!valid || !is_uobject_valid_fast(nav)) return;
             const auto after = selected_row(nav);
@@ -100,12 +105,14 @@ struct RuntimeMinimapContextService::Impl {
             RC::Output::send<RC::LogLevel::Error>(STR("[KH3APProbeCpp] Minimap event hook install failed\n"));
             return;
         }
+        selection_revision.fetch_add(1, std::memory_order_release);
         RC::Output::send<RC::LogLevel::Warning>(STR("[KH3APProbeCpp] Minimap event hook installed storefront={} selector=0x{:X}; no minimap polling\n"),profile->image_size==kh3ap::native_build::steam.image_size?STR("steam"):STR("egs"),profile->minimap_select.rva);
     }
     auto uninstall() -> void {
         if (detour) { detour->unHook(); detour.reset(); }
         if (owner == this) owner = nullptr;
         trampoline = 0;
+        selection_revision.store(0, std::memory_order_release);
         pending = false;
     }
     ~Impl() { uninstall(); }
@@ -184,4 +191,8 @@ RuntimeMinimapContextService::~RuntimeMinimapContextService() = default;
 auto RuntimeMinimapContextService::install() -> void { impl_->install(); }
 auto RuntimeMinimapContextService::uninstall() -> void { impl_->uninstall(); }
 auto RuntimeMinimapContextService::flush_pending() -> void { impl_->flush_pending(); }
+auto RuntimeMinimapContextService::selection_revision() const -> std::uint64_t
+{
+    return impl_->selection_revision.load(std::memory_order_acquire);
+}
 }

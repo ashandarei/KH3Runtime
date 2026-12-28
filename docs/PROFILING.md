@@ -63,3 +63,34 @@ and heading against the original reads. See the [overlay contract](../KH3APProbe
 for projection, invalidation and layer lifecycle. Validate populated/empty command
 paths separately, plus travel, both maps and viewport resize/restoration. Keep
 native service timings distinct from rendering and end-to-end input latency.
+
+## Matched map and portal captures
+
+Compare `on_update`, `on_update_phase:map_overlay` and `on_update_phase:portals`
+across repeated launches with matching build modes, seed, position, chest roster
+and map state. The inner `on_update:map_overlay` scope covers only large-map
+work and its boundary changed when HUD suppression moved. Use the enclosing
+phase for comparisons. Weight logged interval averages by their sample counts.
+Sub-microsecond averages can appear as zero.
+
+Check an empty Garden HUD, travel to a textured area, open and reopen the large
+map, then return. Keep diagnostic queries outside the timed windows. Verify
+the missing-texture revision clears, native map opacity returns to its original
+value and both marker layers agree with their pre-change counts. Compare portal
+ownership and presentation by portal ID after return. Access changes and new
+reconciliation revisions must still refresh the gates and final door. Only an
+unfinished native inventory check needs to revisit possession between events.
+
+## Startup function lookup
+
+The game-thread tutorial, Beat of Lead and Garden music callbacks resolve their
+six loaded script functions through the engine object index. A match must be a
+live UFunction with the exact requested path. A miss uses the previous UE4SS
+lookup with the same checks. Registration timing and callback behavior stay
+unchanged.
+
+Compare fresh launches with the same seed and start map. In the first
+`OnUpdateSlowPhases` record compare `tutorial_suppression`. On the update that
+initializes the Garden, compare `beat_of_lead_completion` and `bgm_shuffle`.
+Verify the score hooks and tutorial setup succeeded. These are individual
+phase costs, separate from wall-clock launch time and steady-state updates.

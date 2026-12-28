@@ -14,9 +14,9 @@ namespace kh3ap
     }
     RuntimeMapOverlayService::~RuntimeMapOverlayService() = default;
 
-    auto RuntimeMapOverlayService::tick() -> void
+    auto RuntimeMapOverlayService::tick(MinimapRevision revision) -> void
     {
-        impl_->tick();
+        impl_->tick(revision);
     }
     auto RuntimeMapOverlayService::notify_treasure_changed() -> void
     {
@@ -32,6 +32,7 @@ namespace kh3ap
     }
     auto RuntimeMapOverlayService::reset_map_lifecycle() -> void
     {
+        impl_->missing_texture = {};
         impl_->chests.clear();
         impl_->chest_world = {};
         impl_->chest_discovery.request_scan();
