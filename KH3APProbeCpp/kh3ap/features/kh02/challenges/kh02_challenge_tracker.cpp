@@ -3,6 +3,7 @@
 #include "kh02_combat_event_journal.h"
 #include "kh02_freeze_observer.h"
 #include "kh02_enemy_weakness.h"
+#include "kh3ap/features/kh02/combat/kh02_darkside_targets.h"
 #include "kh02_challenge_actor_state.h"
 #include "kh02_challenge_ids.h"
 #include "kh02_challenge_hooks.h"
@@ -74,6 +75,7 @@ namespace kh3ap
         uint64_t shotlock_results{};
 
         Kh02FreezeObserver freeze_observer;
+        Kh02DarksideTargets darkside_targets;
         std::map<int, kh02_tracking::NoDamageAttempt> no_damage;
         FWeakObjectPtr pawn, world;
         uint64_t revision = UINT64_MAX;
@@ -122,6 +124,7 @@ namespace kh3ap
             }
             try
             {
+                self->darkside_targets.state_changed(component);
                 if (component != try_read_reflected_object_property_value(self->pawn.Get(), L"MyStateComp") ||
                     !self->active(self->pawn.Get()))
                 {
@@ -308,6 +311,10 @@ namespace kh3ap
                         }
                         return result;
                     }
+                    if (victim_type == L"e_dw407_Pawn_C" || victim_type == L"e_dw407b_Pawn_C")
+                    {
+                        self->darkside_targets.damaged(weak);
+                    }
                     const auto identity = weak_key(weak);
                     // A kill is authoritative only after the original damage call
                     // caused the game's defeat-counter update for this weak identity.
@@ -356,6 +363,10 @@ namespace kh3ap
         {
             thread = GetCurrentThreadId();
             hooks.install(error);
+            if (!w || world.Get() != w)
+            {
+                darkside_targets = {};
+            }
             if (world.Get() != w || pawn.Get() != p || revision != r)
             {
                 journal.clear();
@@ -372,7 +383,7 @@ namespace kh3ap
 
         bool pending() const
         {
-            return pawn.Get() && (pending_change || freeze_observer.pending() ||
+            return pawn.Get() && (pending_change || darkside_targets.pending() || freeze_observer.pending() ||
                                   player_state.rail_resolution_pending() || player_state.sliding() ||
                                   !journal.deaths().empty() ||
                                   observed_level_revision != character_level_revision.load(std::memory_order_acquire));
@@ -386,6 +397,17 @@ namespace kh3ap
             }
             const auto now = Clock::now();
             bool changed = std::exchange(pending_change, false);
+            if (darkside_targets.pending())
+            {
+                try
+                {
+                    darkside_targets.sync(world.Get());
+                }
+                catch (const std::exception& failure)
+                {
+                    error = failure.what();
+                }
+            }
             freeze_observer.tick();
             player_state.resolve_pending_rail();
             if (player_state.sliding() &&

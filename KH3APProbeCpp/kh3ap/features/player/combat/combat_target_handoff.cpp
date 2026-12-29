@@ -25,7 +25,7 @@ namespace kh3ap::combat_target_handoff
     namespace
     {
         constexpr const wchar_t* action_target_fields[]{L"m_Target", L"m_LockonTarget"};
-        FWeakObjectPtr source, source_world;
+        FWeakObjectPtr source, source_world, tank_yard_level;
         struct ActionTarget
         {
             FWeakObjectPtr state;
@@ -62,9 +62,14 @@ namespace kh3ap::combat_target_handoff
         combat_blackboard_handoff::release();
         source = {};
         source_world = {};
+        tank_yard_level = {};
         controllers.clear();
         actions.clear();
         cached_players.clear();
+    }
+    UObject* tank_yard_battle_level(UObject* outgoing)
+    {
+        return source.Get() == outgoing ? tank_yard_level.Get() : nullptr;
     }
     bool prepare(UObject* outgoing)
     {
@@ -75,7 +80,9 @@ namespace kh3ap::combat_target_handoff
         if (!is_uobject_valid_fast(enemy_class) || !is_uobject_valid_fast(action_class)) return false;
         source = make_uobject_weak(outgoing);
         source_world = make_uobject_weak(actor_owning_world(outgoing));
-        if (source.Get() != outgoing || !source_world.Get()) return false;
+        auto* world = source_world.Get();
+        if (source.Get() != outgoing || !world) return false;
+        const bool power_plant = world->GetName() == L"mi_03";
         combat_blackboard_handoff::capture_cameras(outgoing);
         const auto capture_action = [&](UObject* state)
         {
@@ -97,6 +104,13 @@ namespace kh3ap::combat_target_handoff
         for (auto* enemy : enemies)
         {
             if (!is_uobject_valid_fast(enemy) || actor_owning_world(enemy) != source_world.Get()) continue;
+            // Follow the live wave across reloads. Battle03's volume is also
+            // loaded during the preceding fight, before its enemies spawn.
+            if (power_plant && !tank_yard_level.Get() &&
+                enemy->GetPathName().starts_with(L"/Game/Levels/mi/mi_03/umap/mi_03_enemy_04.mi_03_enemy_04:PersistentLevel."))
+            {
+                tank_yard_level = make_uobject_weak(enemy->GetOuterPrivate());
+            }
             // Titan scripts retain a strong player independently of AI targets.
             // Capture only exact references to the verified outgoing pawn.
             if (object(enemy, L"m_Player") == outgoing)

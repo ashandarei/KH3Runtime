@@ -2,6 +2,7 @@
 #include "kh3ap/features/player/characters/character_profile.h"
 #include "kh3ap/features/player/characters/character_pawn_pool.h"
 #include "kh3ap/features/player/characters/swap/stats.h"
+#include "kh3ap/features/player/combat/combat_target_handoff.h"
 #include <polyhook2/Detour/x64Detour.hpp>
 #include "kh3ap/core/reflection/reflected_property_cache.h"
 #include "kh3ap/core/reflection/reflection_core.h"
@@ -74,6 +75,7 @@ namespace kh3ap::character_pawn_pool
             std::vector<TickState> ticks;
             std::vector<ActorState> actors;
             bool parked{};
+            FWeakObjectPtr tank_yard_level;
         };
         Pair standby;
         struct Operation
@@ -185,6 +187,7 @@ namespace kh3ap::character_pawn_pool
             {
                 throw std::runtime_error("pool_capture_lifetime");
             }
+            pair.tank_yard_level = make_uobject_weak(combat_target_handoff::tank_yard_battle_level(pawn));
             auto* state_field = properties.resolve(pair.controller.Get(), L"PlayerState");
             if (!state_field || state_field->GetOffset_Internal() != player_state_offset ||
                 state_field->GetElementSize() != sizeof(UObject*))
@@ -505,7 +508,11 @@ namespace kh3ap::character_pawn_pool
         }
         impl_ = std::make_unique<Impl>();
         impl_->operation.source = capture(outgoing);
-        if (parked_pawn(target))
+        // Reusing a pair parked during the preceding Heartless fight despawns
+        // Battle03's Unversed. Only reuse pairs parked inside this arena while
+        // fighting here. Keep the ordinary pool and collision order elsewhere.
+        auto* battle_level = impl_->operation.source.tank_yard_level.Get();
+        if (parked_pawn(target) && (!battle_level || standby.tank_yard_level.Get() == battle_level))
         {
             impl_->operation.destination = std::move(standby);
             standby = {};
