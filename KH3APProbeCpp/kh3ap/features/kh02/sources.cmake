@@ -12,6 +12,7 @@ target_sources(${TARGET} PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/combat/kh02_wayfinder.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/combat/kh02_battle_level_observer.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/combat/kh02_darkside_projectile_repair.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/combat/kh02_darkside_targets.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/combat/kh02_darkside_pillar_repair.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/combat/kh02_darkside_pillar_size.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/combat/kh02_enemy_stat_assets.cpp"
