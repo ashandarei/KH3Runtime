@@ -6,6 +6,47 @@
 int main()
 {
     using namespace kh3ap;
+    using character_reactions::move_encounter_listener;
+    using character_reactions::actor_event;
+    using character_reactions::player_event;
+    using character_reactions::animation_event;
+    constexpr auto xigbar = L"/Game/Levels/rg_DLC/rg_13/rg_13.rg_13";
+    constexpr auto xigbar_camera = L"rg_13_camera_ms140_C";
+    static_assert(move_encounter_listener(xigbar, xigbar_camera, animation_event));
+    static_assert(!move_encounter_listener(xigbar, xigbar_camera, actor_event));
+    static_assert(!move_encounter_listener(xigbar, xigbar_camera, player_event));
+    static_assert(!move_encounter_listener(xigbar, L"rg_13_enemy_01_C", animation_event));
+    static_assert(!move_encounter_listener(L"/Game/Levels/rg_DLC/rg_11/rg_11.rg_11", xigbar_camera, animation_event));
+    static_assert(!move_encounter_listener(L"/Game/Levels/ca/ca_02/ca_02.ca_02", L"ca_02_camera_ms030_C", animation_event));
+    constexpr auto city = L"/Game/Levels/bx/bx_02/bx_02.bx_02";
+    constexpr auto corona = L"/Game/Levels/ra/ra_01/ra_01.ra_01";
+    constexpr auto islands = L"/Game/Levels/ca/ca_02/ca_02.ca_02";
+    constexpr auto ship = L"/Game/Levels/ca/ca_03/ca_03.ca_03";
+    constexpr auto olympus = L"/Game/Levels/he/he_02/he_02.he_02";
+    constexpr auto graveyard = L"/Game/Levels/kg/kg_01/kg_01.kg_01";
+    static_assert(move_encounter_listener(city, L"bx_02_camera_ms050e_C", actor_event));
+    static_assert(!move_encounter_listener(city, L"bx_02_camera_ms050s_C", actor_event));
+    static_assert(!move_encounter_listener(city, L"bx_02_camera_ms050e_C", player_event));
+    static_assert(move_encounter_listener(corona, L"ra_01_camera_ms160_C", actor_event));
+    static_assert(!move_encounter_listener(city, L"ra_01_camera_ms160_C", actor_event));
+    static_assert(move_encounter_listener(olympus, L"he_02_enemy_rocktitan_C", player_event));
+    static_assert(move_encounter_listener(olympus, L"he_02_camera_ms070s_C", player_event));
+    static_assert(!move_encounter_listener(olympus, L"he_02_camera_ms070s_C", actor_event));
+    static_assert(move_encounter_listener(graveyard, L"kg_01_enemy_01_C", player_event));
+    static_assert(move_encounter_listener(graveyard, L"kg_01_camera_ms011_C", player_event));
+    static_assert(move_encounter_listener(islands, L"ca_02_camera_ms030_C", player_event));
+    static_assert(move_encounter_listener(islands, L"ca_02_camera_ms030_C", actor_event));
+    static_assert(move_encounter_listener(islands, L"ca_02_camera_ms040_C", actor_event));
+    static_assert(!move_encounter_listener(islands, L"ca_02_camera_ms040_C", player_event));
+    static_assert(move_encounter_listener(islands, L"ca_02_camera_ms056_C", player_event));
+    static_assert(move_encounter_listener(islands, L"ca_02_camera_ms070_C", actor_event));
+    static_assert(move_encounter_listener(islands, L"ca_02_camera_ms070_C", player_event));
+    static_assert(move_encounter_listener(islands, L"ca_02_camera_ms300_C", player_event));
+    static_assert(move_encounter_listener(ship, L"ca_03_camera_ms110_C", player_event));
+    static_assert(move_encounter_listener(ship, L"ca_03_camera_ms120_C", actor_event));
+    static_assert(move_encounter_listener(L"/Game/Levels/ca/ca_03/ca_03.CA_03", L"ca_03_camera_ms120_C", actor_event));
+    static_assert(!move_encounter_listener(ship, L"ca_03_camera_ms120_C", player_event));
+    static_assert(move_encounter_listener(L"/Game/Levels/ca/ca_05/ca_05.ca_05", L"ca_05_camera_ms020_C", player_event));
     // Only the four offered ship specials use the ship-state route. Boarding,
     // enemy-ship reactors and adjacent commands retain their own dispatch.
     for (int command = -1; command <= 255; ++command)

@@ -244,7 +244,7 @@ namespace kh3ap::character_swap::detail
             // possession, but crowds must still follow the actual local pawn.
             character_crowd::rebind(pawn);
             character_rails::rebind_doors(session.outgoing_rail_pawn.Get(), pawn);
-            character_reactions::rebind_scripted_coaster(session.outgoing_rail_pawn.Get(), pawn);
+            character_reactions::rebind_encounter_actions(session.outgoing_rail_pawn.Get(), pawn);
             session.outgoing_rail_pawn = {};
         }
 

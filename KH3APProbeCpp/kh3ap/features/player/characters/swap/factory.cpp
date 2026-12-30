@@ -448,7 +448,7 @@ namespace kh3ap::character_swap::detail
                 }
                 if (id(possessed) == target)
                 {
-                    character_reactions::rebind_scripted_coaster(pawn, possessed);
+                    character_reactions::rebind_encounter_actions(pawn, possessed);
                 }
                 character_shotlock::prepare_incoming_input(possessed);
             }
