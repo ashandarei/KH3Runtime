@@ -31,6 +31,10 @@ namespace kh3ap::character_reactions
     {
         FWeakObjectPtr sora_defaults;
         constexpr auto graveyard = L"/Game/Levels/kg/kg_01/kg_01.kg_01";
+        constexpr auto city = L"/Game/Levels/bx/bx_02/bx_02.bx_02";
+        constexpr auto corona = L"/Game/Levels/ra/ra_01/ra_01.ra_01";
+        constexpr auto grim_camera = L"/Game/Levels/ra/ra_01/umap/ra_01_camera_ms160.ra_01_camera_ms160_C";
+        constexpr auto chimera_camera = L"/Game/Levels/bx/bx_02/umap/bx_02_camera_ms050e.bx_02_camera_ms050e_C";
         constexpr auto remote_event = L"/Script/TresGame.TresGameBlueprintLibrary:RemoteEvent";
         constexpr auto enemy_type = L"/Game/Levels/kg/kg_01/umap/kg_01_enemy_01.kg_01_enemy_01_C";
         constexpr auto camera_type = L"/Game/Levels/kg/kg_01/umap/kg_01_camera_ms011.kg_01_camera_ms011_C";
@@ -66,44 +70,88 @@ namespace kh3ap::character_reactions
         }
     }
 
-    void rebind_scripted_coaster(UObject* outgoing, UObject* incoming)
+    void rebind_encounter_actions(UObject* outgoing, UObject* incoming)
     {
         auto* world = actor_owning_world(incoming);
-        if (!is_uobject_valid_fast(world) || world->GetPathName() != graveyard) { return; }
+        if (!is_uobject_valid_fast(world)) { return; }
+        const auto path = world->GetPathName();
         auto* controller = object(incoming, L"Controller");
         auto* player = object(controller, L"Player");
-        if (object(player, L"PlayerController") != controller || !controller || object(controller, L"Pawn") != incoming) { return; }
-        auto* field = incoming->GetPropertyByNameInChain(L"OnPlayerSpecificAction");
-        if (!field || !field->IsA<FMulticastDelegateProperty>() || field->GetElementSize() != sizeof(FMulticastScriptDelegate)) { return; }
-        auto& listeners = field->ContainerPtrToValuePtr<FMulticastScriptDelegate>(incoming)->InvocationList;
-        const FName callback(L"ReceivePlayerSpecificAction_Copy", FNAME_Add);
-        auto bind = [&](UObject* script) {
-            if (!is_uobject_valid_fast(script) || actor_owning_world(script) != world) { return false; }
-            const auto type = script->GetClassPrivate()->GetPathName();
-            if (type != enemy_type && type != camera_type) { return false; }
-            if (!listeners.ContainsByPredicate([&](const auto& entry) { return entry.Object.Get() == script && entry.FunctionName == callback; }))
-            {
-                listeners.Add(FScriptDelegate{make_uobject_weak(script), callback});
-                RC::Output::send<RC::LogLevel::Normal>(STR("[KH3APProbeCpp] Graveyard coaster bound {} to {}\n"), script->GetName(), incoming->GetName());
-            }
-            return true;
-        };
-        if (outgoing != incoming && is_uobject_valid_fast(outgoing) && actor_owning_world(outgoing) == world &&
-            outgoing->GetPropertyByNameInChain(L"OnPlayerSpecificAction") == field)
+        if (!controller || object(player, L"PlayerController") != controller || object(controller, L"Pawn") != incoming) { return; }
+
+        // These level scripts subscribe to the local pawn. Only transfer the
+        // level's own callbacks, leaving character and component bindings alone.
+        const bool can_move = outgoing != incoming && is_uobject_valid_fast(outgoing) && actor_owning_world(outgoing) == world;
+        const bool xigbar = data_xigbar_world(path);
+        for (const auto* event : {actor_event, player_event, animation_event})
         {
+            const bool animation = std::wstring_view(event) == animation_event;
+            if (animation != xigbar) { continue; }
+            const bool player_action = std::wstring_view(event) == player_event;
+            auto* field = incoming->GetPropertyByNameInChain(event);
+            if (!field || !field->IsA<FMulticastDelegateProperty>() || field->GetElementSize() != sizeof(FMulticastScriptDelegate)) { continue; }
+            auto& listeners = field->ContainerPtrToValuePtr<FMulticastScriptDelegate>(incoming)->InvocationList;
+            auto bind = [&](UObject* script, FName callback) {
+                if (!listeners.ContainsByPredicate([&](const auto& entry) { return entry.Object.Get() == script && entry.FunctionName == callback; }))
+                {
+                    listeners.Add(FScriptDelegate{make_uobject_weak(script), callback});
+                    RC::Output::send<RC::LogLevel::Normal>(STR("[KH3APProbeCpp] {} bound {} to {}\n"),
+                        event, script->GetName(), incoming->GetName());
+                }
+            };
+            // A retired pawn may already be gone at factory completion. Only
+            // restore known unconditional subscribers from their streamed level.
+            auto restore = [&](const wchar_t* package, const wchar_t* type, const wchar_t* handler) {
+                ReflectedFunctionCall stream(L"/Script/Engine.Default__GameplayStatics", L"GetStreamingLevel", "encounter_action", 128);
+                stream.object(L"WorldContextObject", incoming);
+                stream.name(L"PackageName", package);
+                stream.run();
+                auto* script = object(object(stream.result(), L"LoadedLevel"), L"LevelScriptActor");
+                if (is_uobject_valid_fast(script) && actor_owning_world(script) == world &&
+                    script->GetClassPrivate()->GetPathName() == type && script->GetFunctionByNameInChain(handler))
+                {
+                    bind(script, FName(handler, FNAME_Add));
+                }
+            };
+            if (animation)
+            {
+                // BeginPlay registers one handler for the two Quick Battle shots.
+                // Leave unrelated animation notifies on their original pawn.
+                restore(L"/Game/Levels/rg_DLC/rg_13/umap/rg_13_camera_ms140",
+                        L"/Game/Levels/rg_DLC/rg_13/umap/rg_13_camera_ms140.rg_13_camera_ms140_C", xigbar_notify);
+            }
+            else if (!player_action && path == city)
+            {
+                restore(L"/Game/Levels/bx/bx_02/umap/bx_02_camera_ms050e", chimera_camera, L"OnActorSpecificAction_Event_0");
+            }
+            else if (!player_action && path == corona)
+            {
+                restore(L"/Game/Levels/ra/ra_01/umap/ra_01_camera_ms160", grim_camera, L"OnActorSpecificAction");
+            }
+            else if (player_action && path == graveyard)
+            {
+                restore(L"/Game/Levels/kg/kg_01/umap/kg_01_enemy_01", enemy_type, L"ReceivePlayerSpecificAction_Copy");
+                restore(L"/Game/Levels/kg/kg_01/umap/kg_01_camera_ms011", camera_type, L"ReceivePlayerSpecificAction_Copy");
+            }
+
+            if (!can_move || outgoing->GetPropertyByNameInChain(event) != field) { continue; }
             auto& old = field->ContainerPtrToValuePtr<FMulticastScriptDelegate>(outgoing)->InvocationList;
-            for (int i = old.Num() - 1; i >= 0; --i)
+            // The Rock Titan camera and enemy scripts share the same event.
+            // Append in their original order and revisit the shifted slot.
+            for (int i = 0; i < old.Num();)
             {
-                if (old[i].FunctionName == callback && bind(old[i].Object.Get())) { old.RemoveAt(i); }
+                auto* script = old[i].Object.Get();
+                if (!is_uobject_valid_fast(script) || actor_owning_world(script) != world ||
+                    object(script->GetOuterPrivate(), L"LevelScriptActor") != script ||
+                    !move_encounter_listener(path, script->GetClassPrivate()->GetName(), event) ||
+                    (animation && old[i].FunctionName != FName(xigbar_notify, FNAME_Add)))
+                {
+                    ++i;
+                    continue;
+                }
+                bind(script, old[i].FunctionName);
+                old.RemoveAt(i);
             }
-        }
-        for (const auto* package : {L"/Game/Levels/kg/kg_01/umap/kg_01_enemy_01", L"/Game/Levels/kg/kg_01/umap/kg_01_camera_ms011"})
-        {
-            ReflectedFunctionCall stream(L"/Script/Engine.Default__GameplayStatics", L"GetStreamingLevel", "graveyard_coaster", 128);
-            stream.object(L"WorldContextObject", incoming);
-            stream.name(L"PackageName", package);
-            stream.run();
-            bind(object(object(stream.result(), L"LoadedLevel"), L"LevelScriptActor"));
         }
     }
 
