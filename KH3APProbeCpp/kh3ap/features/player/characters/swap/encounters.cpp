@@ -330,6 +330,13 @@ namespace kh3ap::character_swap
             {
                 return;
             }
+            if (trap.phase == CharacterTrapState::Phase::Preparing && rescue_transition_pending(now))
+            {
+                // Unskipped playback can outlast the normal preparation budget.
+                // Keep the receipt pending and defer pawn checks until landing.
+                trap_prepare_deadline = now + character_swap_prepare_timeout;
+                return;
+            }
 
             auto* pawn = player();
             if (trap_world.Get() != kh02_current_world())

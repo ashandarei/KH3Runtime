@@ -67,6 +67,23 @@ namespace kh3ap::character_swap
                 bool camera_finished{};
             };
             std::optional<BoardingRetry> boarding_retry;
+            HeroRescueTransition rescue;
+            FWeakObjectPtr rescue_world;
+        }
+
+        bool rescue_transition_pending(Clock::time_point now)
+        {
+            if (!rescue.pending(now))
+            {
+                return false;
+            }
+            auto* world = rescue_world.Get();
+            if (!world || world != kh02_current_world())
+            {
+                rescue = {};
+                return false;
+            }
+            return true;
         }
 
         bool in_final_world()
@@ -683,6 +700,7 @@ namespace kh3ap::character_swap
 
     void notify_player_started(UObject* controller)
     {
+        rescue = {};
         auto* world = is_uobject_valid_fast(controller) ? actor_owning_world(controller) : nullptr;
         if (is_uobject_valid_fast(world) && world->GetPathName() == L"/Game/Maps/TresGameTitle.TresGameTitle")
         {
@@ -849,6 +867,7 @@ namespace kh3ap::character_swap
 
     void notify_map_jump(UObject* source, std::wstring_view caller)
     {
+        rescue = {};
         character_cinematic_binding::release_all();
         betrayal_trap::cancel();
         if (trap.locked())
@@ -888,6 +907,10 @@ namespace kh3ap::character_swap
         {
             return;
         }
+        if (rescue_transition_pending(Clock::now()))
+        {
+            rescue.finish_camera(source->GetPathName());
+        }
         // The native pause-type hook also reports level camera scenes such
         // as Olympus's statue break (he_03_camera_ms027). Those scenes can
         // require a temporary Sora handoff just like movie assets. Type 0
@@ -917,12 +940,24 @@ namespace kh3ap::character_swap
         session.rebind_deadline = Clock::now() + character_swap_prepare_timeout;
     }
 
+    void notify_map_ready()
+    {
+        if (rescue_transition_pending(Clock::now()))
+        {
+            rescue.map_ready();
+        }
+    }
+
     void notify_cinematic_started(UObject* source)
     {
         betrayal_trap::cancel();
         if (is_uobject_valid_fast(source) &&
             actor_owning_world(source) == kh02_current_world())
         {
+            if (rescue.start_camera(source->GetPathName(), Clock::now()))
+            {
+                rescue_world = make_uobject_weak(kh02_current_world());
+            }
             if (session.handoff.pending() && session.target_id == session.travel_character_id)
             {
                 session.handoff.cinematic_started(Clock::now());

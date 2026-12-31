@@ -108,6 +108,7 @@ namespace kh3ap::character_swap::detail
     bool encounter_player_started();
     void reset_encounters();
     void tick_ascension(Clock::time_point now);
+    bool rescue_transition_pending(Clock::time_point now);
     void tick_character_trap(Clock::time_point now);
     void clear_trap();
     void fail_trap_initialization();
