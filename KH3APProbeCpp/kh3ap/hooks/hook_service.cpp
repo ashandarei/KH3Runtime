@@ -706,6 +706,7 @@ namespace kh3ap
             if (uip_callback)
             {
                 RuntimeSpaceService::notify_map_ready();
+                character_swap::notify_map_ready();
             }
             UObject* const frame_object = get_frame_object(callback_context.TheStack);
             const std::wstring context_hint =

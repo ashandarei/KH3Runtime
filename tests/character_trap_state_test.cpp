@@ -6,6 +6,34 @@ int main()
 {
     using namespace kh3ap;
     using character_swap::CharacterTrapState;
+    using character_swap::HeroRescueTransition;
+    using namespace std::chrono_literals;
+    const auto baseline = CharacterTrapState::Clock::now();
+    constexpr auto first = L"/Game/Levels/bx/bx_02/umap/bx_02_camera_ms070."
+                           L"bx_02_camera_ms070:PersistentLevel.bx_02_camera_ms070_C_0";
+    constexpr auto last = L"/Game/Levels/bx/bx_02/umap/bx_02_camera_ms074e."
+                          L"bx_02_camera_ms074e:PersistentLevel.bx_02_camera_ms074e_C_1";
+    HeroRescueTransition rescue;
+    assert(!rescue.start_camera(L"/Game/Levels/ca/ca_02/umap/ca_02_camera_ms070.other", baseline));
+    assert(!rescue.start_camera(L"/Game/Levels/bx/bx_02/umap/bx_02_camera_ms074.other", baseline));
+    assert(!rescue.start_camera(L"/Game/Levels/bx/bx_02/umap/bx_02_camera_ms070x.other", baseline));
+    assert(!rescue.pending(baseline));
+
+    // Automatic skip ends the camera before the map banner.
+    assert(rescue.start_camera(first, baseline));
+    rescue.finish_camera(first);
+    rescue.map_ready();
+    assert(rescue.pending(baseline + 5s));
+    assert(rescue.start_camera(last, baseline + 6s));
+    rescue.finish_camera(last);
+    assert(rescue.pending(baseline + 7s));
+    rescue.map_ready();
+    assert(!rescue.pending(baseline + 8s));
+
+    // A cancelled rescue cannot block later traps forever.
+    assert(rescue.start_camera(first, baseline + 10s));
+    assert(!rescue.pending(baseline + 3min));
+
     CharacterTrapState trap;
     const auto check_delivery = [&](bool deferred) {
         for (const auto& spec : runtime_trap_specs)
@@ -15,10 +43,19 @@ int main()
         assert(!defer_trap_for_mickey(trap.locked(), L"bp_tres_get_item"));
         assert(!defer_trap_for_mickey(trap.locked(), L"bp_tres_start_game_over"));
     };
-    const auto started = CharacterTrapState::Clock::now();
     assert(!trap.locked());
     check_delivery(false);
+    // During normal playback the map banner arrives before camera release.
+    assert(rescue.start_camera(first, baseline + 4min));
     trap.prepare(13, 42);
+    assert(rescue.start_camera(last, baseline + 4min + 7s));
+    rescue.map_ready();
+    rescue.finish_camera(first);
+    assert(rescue.pending(baseline + 4min + 31s));
+    assert(trap.receipt_index == 42 && !trap.due(baseline + 4min + 31s));
+    rescue.finish_camera(last);
+    assert(!rescue.pending(baseline + 4min + 32s));
+    const auto started = baseline + 4min + 33s;
     assert(!trap.check_water(started));
     check_delivery(true);
     assert(trap.locked() && trap.return_player == 13);

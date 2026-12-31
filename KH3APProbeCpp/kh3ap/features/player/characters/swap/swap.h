@@ -43,6 +43,7 @@ namespace kh3ap
         RC::Unreal::UObject* controlled_travel_pawn();
         void notify_cinematic_started(RC::Unreal::UObject* source);
         void notify_cinematic_finished(RC::Unreal::UObject* source);
+        void notify_map_ready();
         void refresh_victory_bonuses();
         void refresh_alternate_stats();
         bool start_king_mickey_trap(RC::Unreal::UObject* pawn, int64_t receipt_index = -1);
