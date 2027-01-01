@@ -60,7 +60,11 @@ namespace kh3ap
                                                    magic_commands_per_element * (metadata.element - fire_element) &&
                            metadata.command <=
                                last_fire_magic_command + magic_commands_per_element * (metadata.element - fire_element);
-        const bool counter = metadata.command == guard_counter_command ||
+        // Aqua's Counter Blast reports NONE on impact but retains its attack row.
+        const bool aqua_counter_blast = aqua &&
+                                        metadata.command == player_action_command_value(PlayerActionCommand::NONE) &&
+                                        metadata.attack == L"ATK_BARRIERCRACKER";
+        const bool counter = aqua_counter_blast || metadata.command == guard_counter_command ||
                              (metadata.command >= first_counter_command && metadata.command <= last_counter_command);
         return {magic, counter, aqua ? metadata.attack.starts_with(L"SCAQ_") : kh02_sora_style_attack(metadata.attack),
                 aqua && metadata.command == spellweaver_finish_command && metadata.attack.starts_with(L"SCAQ_FIN")};

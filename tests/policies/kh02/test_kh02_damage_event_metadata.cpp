@@ -76,6 +76,14 @@ int main()
                (command == 6 || (command >= 215 && command <= 217)));
     }
 
+    // Aqua's Castle Town Counter Blast hit on a Shadow has no command ID.
+    const Kh02DamageEventMetadata counter_blast{0, 7, 0, L"ATK_BARRIERCRACKER"};
+    assert(kh02_classify_damage_event(counter_blast, true).counter);
+    assert(!kh02_classify_damage_event(counter_blast, false).counter);
+    assert(!kh02_classify_damage_event({0, 7, 0, L"ATK_BARRIERCRACKER_OTHER"}, true).counter);
+    assert(!kh02_classify_damage_event({0, 7, 0, L"SCAQ_FINISH"}, true).counter);
+    assert(!kh02_classify_damage_event({27, 7, 0, L"ATK_BARRIERCRACKER"}, true).counter);
+
     const Kh02DamageEventMetadata finish{167, 0, 0, L"SCAQ_FIN_01"};
     const auto aqua_finish = kh02_classify_damage_event(finish, true);
     assert(aqua_finish.style && aqua_finish.spellweaver);
